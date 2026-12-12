@@ -297,6 +297,100 @@ function wantsBulkSimilarTargets(lower: string): boolean {
 }
 
 /**
+ * Detects if an annotation explicitly targets ONLY a CSS pseudo-state (:hover, :active, :focus)
+ * so we NEVER accidentally clobber default styles!
+ */
+export function detectTargetStateScope(
+  instruction: string
+): "hover" | "active" | "focus" | null {
+  const lower = instruction.toLowerCase();
+  // If user explicitly asks for both default and hover, don't restrict
+  if (/\b(?:default\s+and\s+hover|both\s+default|normal\s+and\s+hover)\b/i.test(lower)) {
+    return null;
+  }
+  if (
+    /\b(?:on\s+(?:card\s+|group\s+|button\s+|element\s+)?hover|when\s+(?:the\s+)?(?:card|button|this|it|element|user)\s+(?:is\s+)?hover(?:ed|s|ing)?|hover\s+state|while\s+hovering|during\s+hover|hover\s+(?:color|background|bg|border|shadow|style|text|radius|opacity))\b/i.test(
+      lower
+    )
+  ) {
+    return "hover";
+  }
+  if (/\b(?:on\s+(?:click|press|active)|when\s+(?:clicked|pressed)|active\s+state)\b/i.test(lower)) {
+    return "active";
+  }
+  if (/\b(?:on\s+focus|when\s+focused|focus\s+state)\b/i.test(lower)) {
+    return "focus";
+  }
+  return null;
+}
+
+/**
+ * Programmatic hard guard: if an annotation targets ONLY :hover/:active/:focus,
+ * hoist any top-level `patch.styles` into `patch.stateStyles[state]` and delete `patch.styles`
+ * so default styles can NEVER be accidentally clobbered by an LLM!
+ */
+export function enforceTargetStateOnPatches(
+  patches: DirectNodePatch[],
+  annotations: AnnotationEditItem[],
+  subtreeNodes: Record<string, SceneNode>
+): DirectNodePatch[] {
+  // Build map of nodeId -> locked pseudo-state
+  const lockedStateByNodeId = new Map<string, "hover" | "active" | "focus">();
+  for (const ann of annotations) {
+    const scope = detectTargetStateScope(ann.instruction);
+    if (!scope) continue;
+    const tNode = subtreeNodes[ann.targetNodeId];
+    if (!tNode) continue;
+    const targets = wantsBulkSimilarTargets(ann.instruction.toLowerCase())
+      ? findSimilarTargetsForAnnotation(tNode, ann.instruction, subtreeNodes)
+      : [tNode];
+    for (const t of targets) {
+      lockedStateByNodeId.set(t.id, scope);
+      for (const descTextId of collectDescendantTextIds(t.id, subtreeNodes)) {
+        lockedStateByNodeId.set(descTextId, scope);
+      }
+    }
+  }
+
+  return patches.map((patch) => {
+    const normalizedPatch: DirectNodePatch = { ...patch };
+    const cleanTop = sanitizeStyleMap(patch.styles);
+    if (cleanTop) normalizedPatch.styles = cleanTop;
+    else if (patch.styles) delete normalizedPatch.styles;
+
+    if (patch.stateStyles) {
+      const cleanStates: NonNullable<DirectNodePatch["stateStyles"]> = {};
+      const h = sanitizeStyleMap(patch.stateStyles.hover);
+      const a = sanitizeStyleMap(patch.stateStyles.active);
+      const f = sanitizeStyleMap(patch.stateStyles.focus);
+      if (h) cleanStates.hover = h;
+      if (a) cleanStates.active = a;
+      if (f) cleanStates.focus = f;
+      if (Object.keys(cleanStates).length > 0) normalizedPatch.stateStyles = cleanStates;
+      else delete normalizedPatch.stateStyles;
+    }
+
+    const locked = lockedStateByNodeId.get(normalizedPatch.nodeId);
+    if (!locked || !normalizedPatch.styles || Object.keys(normalizedPatch.styles).length === 0) {
+      return normalizedPatch;
+    }
+    const existingState = normalizedPatch.stateStyles?.[locked] ?? {};
+    const nextPatch: DirectNodePatch = {
+      ...normalizedPatch,
+      stateStyles: {
+        ...(normalizedPatch.stateStyles ?? {}),
+        [locked]: {
+          ...normalizedPatch.styles,
+          ...existingState,
+        },
+      },
+    };
+    delete nextPatch.styles;
+    return nextPatch;
+  });
+}
+
+/**
  * Deterministic fast-path patcher for crisp, unambiguous visual/style/copy/component-swap annotations.
  * Automatically fans out across structurally similar sibling/cousin layers when the user says
  * "every card", "all cards", "all quotes", etc.!
@@ -362,6 +456,7 @@ function parseSingleNodeDeterministicPatch(
 
   const raw = annotation.instruction.trim();
   const lower = raw.toLowerCase();
+  const targetState = detectTargetStateScope(lower);
 
   // 0. Component Swap Fast-Path ("replace with our button", "swap for Obsidian Contrast", "use our button component")
   const wantsComponentSwap =
@@ -454,8 +549,18 @@ function parseSingleNodeDeterministicPatch(
   }
 
   // 2. Background color vs Text color vs Border color
+  // Split compound sentences on `,`, `;`, `.`, ` and `, ` & `, ` + ` so "background to dark slate and text to white"
+  // isolates each color to its own property clause instead of leaking the first color into all properties.
+  const clauses = raw
+    .split(/(?:[,;.]|\band\b|&|\+)/i)
+    .map((c) => c.trim())
+    .filter(Boolean);
+
+  const findClause = (pattern: RegExp): string | undefined =>
+    clauses.find((c) => pattern.test(c));
+
   const mentionsBg = /\b(?:background|bg|fill|surface|card color|backdrop)\b/i.test(lower);
-  const mentionsText = /\b(?:text|font|copy|type|letter|foreground|headline|title|label)\b/i.test(
+  const mentionsText = /\b(?:text|font|copy|type|letter|foreground|headline|title|label|quote|author)\b/i.test(
     lower
   );
   const mentionsBorder = /\b(?:border|outline|stroke)\b/i.test(lower);
@@ -467,20 +572,35 @@ function parseSingleNodeDeterministicPatch(
       changes.push("background → transparent");
     } else {
       const bgClause =
-        raw.match(/[^,.;]*\b(?:background|bg|fill|surface)\b[^,.;]*/i)?.[0] ?? raw;
+        findClause(/\b(?:background|bg|fill|surface|card color|backdrop)\b/i) ?? raw;
       const bgColor =
-        extractColorFromClause(bgClause, tokens) ?? extractColorFromClause(raw, tokens);
+        extractColorFromClause(bgClause, tokens) ??
+        (!mentionsText && !mentionsBorder ? extractColorFromClause(raw, tokens) : null);
       if (bgColor) {
         mainStyles.background = bgColor;
         mainStyles.backgroundGradient = undefined;
         changes.push(`background → ${bgColor}`);
       }
     }
+  } else if (
+    targetState &&
+    !mentionsText &&
+    !mentionsBorder &&
+    node.type !== "text" &&
+    node.type !== "vector"
+  ) {
+    // e.g. "on hover turn indigo" / "make it dark on hover" on a card/button container
+    const implicitBg = extractColorFromClause(raw, tokens);
+    if (implicitBg) {
+      mainStyles.background = implicitBg;
+      mainStyles.backgroundGradient = undefined;
+      changes.push(`background → ${implicitBg}`);
+    }
   }
 
   if (mentionsText || (!mentionsBg && !mentionsBorder && node.type === "text")) {
     const textClause =
-      raw.match(/[^,.;]*\b(?:text|font|copy|headline|title|label)\b[^,.;]*/i)?.[0] ?? raw;
+      findClause(/\b(?:text|font|copy|foreground|headline|title|label|quote|author)\b/i) ?? raw;
     const color = extractColorFromClause(textClause, tokens);
     if (color && !quotedCopy) {
       mainStyles.color = color;
@@ -518,7 +638,7 @@ function parseSingleNodeDeterministicPatch(
       mainStyles.borderWidth = 0;
       changes.push("removed border");
     } else {
-      const borderClause = raw.match(/border[^,.;]*/i)?.[0] ?? raw;
+      const borderClause = findClause(/\b(?:border|outline|stroke)\b/i) ?? raw;
       const bColor = extractColorFromClause(borderClause, tokens);
       const bWidth = borderClause.match(/(\d+)\s*px/i);
       mainStyles.borderWidth = bWidth ? Number(bWidth[1]) : Math.max(1, node.styles.borderWidth ?? 1);
@@ -662,7 +782,7 @@ function parseSingleNodeDeterministicPatch(
     }
   }
 
-  const radPx = raw.match(/(?:radius|rounded|corner)\s*(?:to\s*)?(\d{1,3})\s*px/i);
+  const radPx = raw.match(/(?:border\s*-?\s*radius|radius|round(?:ed)?(?:\s+corners?)?|corners?)\s*(?:to\s*)?(\d{1,3})\s*px/i);
   if (radPx) {
     mainStyles.borderRadius = `${radPx[1]}px`;
     changes.push(`radius → ${radPx[1]}px`);
@@ -681,7 +801,7 @@ function parseSingleNodeDeterministicPatch(
     )
   ) {
     mainStyles.boxShadow = "none";
-    if (node.stateStyles?.hover?.boxShadow) {
+    if (!targetState && node.stateStyles?.hover?.boxShadow) {
       mainStateStyles = {
         ...(mainStateStyles ?? {}),
         hover: { ...(mainStateStyles?.hover ?? {}), boxShadow: "none" },
@@ -693,42 +813,21 @@ function parseSingleNodeDeterministicPatch(
     changes.push("shadow → card");
   }
 
+  const opacityPct = raw.match(/(?:opacity\s*(?:to\s*)?(\d{1,3})\s*%|(\d{1,3})\s*%\s*opacity)/i);
+  const opacityDec = raw.match(/opacity\s*(?:to\s*)?(0?\.\d+|1(?:\.0)?)\b/i);
+  if (opacityPct) {
+    const pct = Math.max(0, Math.min(100, Number(opacityPct[1] ?? opacityPct[2])));
+    mainStyles.opacity = Number((pct / 100).toFixed(2));
+    changes.push(`opacity → ${pct}%`);
+  } else if (opacityDec) {
+    const op = Math.max(0, Math.min(1, Number(opacityDec[1])));
+    mainStyles.opacity = op;
+    changes.push(`opacity → ${op}`);
+  }
+
   if (/\b(?:hide|remove\s+this|delete\s+this)\b/i.test(lower) && !mentionsBg && !mentionsBorder) {
     mainHidden = true;
     changes.push("hidden layer");
-  }
-
-  // Hover-state text/background color fast-path ("on hover change text to white", "when card is hovered make text white")
-  if (/\b(?:on\s+(?:card\s+|group\s+)?hover|when\s+(?:the\s+)?(?:card|this|it)\s+is\s+hovered)\b/i.test(lower)) {
-    const hoverColor = extractColorFromClause(raw, tokens);
-    if (hoverColor) {
-      const wantsTextHover = /\b(?:text|quote|copy|title|font|heading|author|label)\b/i.test(lower);
-      const wantsBgHover = /\b(?:background|bg|fill|surface|card)\b/i.test(lower) && !wantsTextHover;
-      if (wantsTextHover) {
-        const textIds =
-          node.type === "text" ? [node.id] : collectDescendantTextIds(node.id, subtreeNodes);
-        const hoverPatches: DirectNodePatch[] = textIds.map((tid) => ({
-          nodeId: tid,
-          stateStyles: { hover: { color: hoverColor } },
-        }));
-        if (node.type === "stack" || node.type === "grid") {
-          hoverPatches.unshift({
-            nodeId: node.id,
-            stateStyles: { hover: { color: hoverColor } },
-          });
-        }
-        return {
-          patches: hoverPatches,
-          summary: `group-hover text color → ${hoverColor}`,
-        };
-      }
-      if (wantsBgHover) {
-        return {
-          patches: [{ nodeId: node.id, stateStyles: { hover: { background: hoverColor } } }],
-          summary: `hover background → ${hoverColor}`,
-        };
-      }
-    }
   }
 
   // Sizing fast-path ("extend the full height", "fill height", "stretch", "full width", "hug")
@@ -1001,6 +1100,50 @@ function parseSingleNodeDeterministicPatch(
 
   if (changes.length === 0) return null;
 
+  // Hover/Active/Focus state isolation: if the user asked to change styles ONLY on :hover/:active/:focus,
+  // route ALL visual style changes exclusively into `stateStyles[targetState]` — NEVER touching default `styles`!
+  if (targetState) {
+    const isolatedStateStyles: Partial<StyleProps> = {
+      ...mainStyles,
+      ...(mainStateStyles?.[targetState] ?? {}),
+    };
+
+    const isolatedPatches: DirectNodePatch[] = [];
+    const mainPatch: DirectNodePatch = { nodeId: node.id };
+    if (Object.keys(isolatedStateStyles).length > 0) {
+      mainPatch.stateStyles = { [targetState]: isolatedStateStyles };
+    }
+    if (mainMotion !== undefined) mainPatch.motion = mainMotion;
+    if (mainFx !== undefined) mainPatch.fx = mainFx;
+    if (mainShader !== undefined) mainPatch.shader = mainShader;
+
+    if (
+      mainPatch.stateStyles ||
+      mainPatch.motion !== undefined ||
+      mainPatch.fx !== undefined ||
+      mainPatch.shader !== undefined
+    ) {
+      isolatedPatches.push(mainPatch);
+    }
+
+    // Re-route any descendant text color patches strictly into stateStyles[targetState] too!
+    for (const p of patches) {
+      if (p.styles && Object.keys(p.styles).length > 0) {
+        isolatedPatches.push({
+          nodeId: p.nodeId,
+          stateStyles: { [targetState]: p.styles },
+        });
+      }
+    }
+
+    if (isolatedPatches.length > 0) {
+      return {
+        patches: isolatedPatches,
+        summary: `[:${targetState}] ${changes.join(", ")}`,
+      };
+    }
+  }
+
   const mainPatch: DirectNodePatch = { nodeId: node.id };
   if (Object.keys(mainStyles).length > 0) mainPatch.styles = mainStyles;
   if (Object.keys(mainSizing).length > 0) mainPatch.sizing = mainSizing;
@@ -1043,6 +1186,19 @@ const ALLOWED_STYLE_KEYS = new Set([
   "transform",
 ]);
 
+function sanitizeStyleMap(rawStyles: unknown): Partial<StyleProps> | undefined {
+  if (!rawStyles || typeof rawStyles !== "object") return undefined;
+  const cleanStyles: Partial<StyleProps> = {};
+  for (const [rawKey, v] of Object.entries(rawStyles as Record<string, unknown>)) {
+    if (v === undefined) continue;
+    const k = rawKey === "backgroundColor" ? "background" : rawKey;
+    if (ALLOWED_STYLE_KEYS.has(k)) {
+      (cleanStyles as Record<string, unknown>)[k] = v;
+    }
+  }
+  return Object.keys(cleanStyles).length > 0 ? cleanStyles : undefined;
+}
+
 function sanitizePatch(raw: DirectNodePatch): DirectNodePatch | null {
   if (!raw || typeof raw.nodeId !== "string") return null;
   const out: DirectNodePatch = { nodeId: raw.nodeId };
@@ -1056,17 +1212,10 @@ function sanitizePatch(raw: DirectNodePatch): DirectNodePatch | null {
     out.hidden = raw.hidden;
     hasRealChange = true;
   }
-  if (raw.styles && typeof raw.styles === "object") {
-    const cleanStyles: Partial<StyleProps> = {};
-    for (const [k, v] of Object.entries(raw.styles)) {
-      if (ALLOWED_STYLE_KEYS.has(k) && v !== undefined) {
-        (cleanStyles as Record<string, unknown>)[k] = v;
-      }
-    }
-    if (Object.keys(cleanStyles).length > 0) {
-      out.styles = cleanStyles;
-      hasRealChange = true;
-    }
+  const cleanStyles = sanitizeStyleMap(raw.styles);
+  if (cleanStyles) {
+    out.styles = cleanStyles;
+    hasRealChange = true;
   }
   if (raw.sizing && typeof raw.sizing === "object" && Object.keys(raw.sizing).length > 0) {
     out.sizing = raw.sizing;
@@ -1089,8 +1238,17 @@ function sanitizePatch(raw: DirectNodePatch): DirectNodePatch | null {
     hasRealChange = true;
   }
   if (raw.stateStyles && typeof raw.stateStyles === "object") {
-    out.stateStyles = raw.stateStyles;
-    hasRealChange = true;
+    const cleanStateStyles: NonNullable<DirectNodePatch["stateStyles"]> = {};
+    const h = sanitizeStyleMap(raw.stateStyles.hover);
+    const a = sanitizeStyleMap(raw.stateStyles.active);
+    const f = sanitizeStyleMap(raw.stateStyles.focus);
+    if (h) cleanStateStyles.hover = h;
+    if (a) cleanStateStyles.active = a;
+    if (f) cleanStateStyles.focus = f;
+    if (Object.keys(cleanStateStyles).length > 0) {
+      out.stateStyles = cleanStateStyles;
+      hasRealChange = true;
+    }
   }
   if (raw.replaceWithInstance && typeof raw.replaceWithInstance.componentId === "string") {
     out.replaceWithInstance = raw.replaceWithInstance;
@@ -1167,25 +1325,61 @@ export async function callLocalQwenDirectPatches(params: {
   const key = params.apiKey?.trim() || (isMlx ? "local-mlx" : "");
   if (key) headers.Authorization = `Bearer ${key}`;
 
-  const compactNodes = Object.values(params.subtreeNodes).map((n) => ({
-    id: n.id,
-    name: n.name,
-    type: n.type,
-    parentId: n.parentId,
-    children: n.children,
-    sizing: n.sizing,
-    styles: n.styles,
-    stateStyles: n.stateStyles,
-    stack: n.stack,
-    grid: n.grid,
-    text: n.text,
-    instance: n.instance,
-    fx: n.fx,
-    shader: n.shader,
-    motion: n.motion,
-    widget: n.widget,
-    dials: n.dials,
-  }));
+  // Token-diet subgraph selector: send ONLY the pinned nodes, their parent, their descendants,
+  // and their similar sibling nodes (strips ~60% prompt bloat on large components!)
+  const relevantIds = new Set<string>();
+  const addTree = (id: string, maxDepth = 4) => {
+    if (maxDepth < 0 || relevantIds.has(id)) return;
+    const n = params.subtreeNodes[id];
+    if (!n) return;
+    relevantIds.add(id);
+    for (const cid of n.children) addTree(cid, maxDepth - 1);
+  };
+
+  const enrichedAnnotations = params.annotations.map((ann) => {
+    const tNode = params.subtreeNodes[ann.targetNodeId];
+    const similar = tNode
+      ? findSimilarTargetsForAnnotation(tNode, ann.instruction, params.subtreeNodes)
+      : [];
+    if (tNode) {
+      addTree(tNode.id, 4);
+      if (tNode.parentId && params.subtreeNodes[tNode.parentId]) {
+        relevantIds.add(tNode.parentId);
+      }
+      for (const s of similar) addTree(s.id, 3);
+    }
+    const targetState = detectTargetStateScope(ann.instruction) ?? "default";
+    return {
+      ...ann,
+      targetState,
+      similarNodeIds: similar.map((n) => n.id),
+    };
+  });
+
+  const compactNodes = Array.from(relevantIds)
+    .map((id) => params.subtreeNodes[id])
+    .filter((n): n is SceneNode => Boolean(n))
+    .map((n) => {
+      const entry: Record<string, unknown> = {
+        id: n.id,
+        name: n.name,
+        type: n.type,
+        parentId: n.parentId,
+        sizing: n.sizing,
+      };
+      if (n.children.length > 0) entry.children = n.children;
+      if (Object.keys(n.styles).length > 0) entry.styles = n.styles;
+      if (n.stateStyles && Object.keys(n.stateStyles).length > 0) entry.stateStyles = n.stateStyles;
+      if (n.stack) entry.stack = n.stack;
+      if (n.grid) entry.grid = n.grid;
+      if (n.text) entry.text = n.text;
+      if (n.instance) entry.instance = n.instance;
+      if (n.fx) entry.fx = n.fx;
+      if (n.shader) entry.shader = n.shader;
+      if (n.motion) entry.motion = n.motion;
+      if (n.widget) entry.widget = n.widget;
+      return entry;
+    });
 
   const tokenSummary = params.tokens.colors
     .map((c) => `${c.name}: var(${c.cssVar}) (${c.value})`)
@@ -1203,24 +1397,12 @@ export async function callLocalQwenDirectPatches(params: {
     "REUSABLE COMPONENT LIBRARY (use `replaceWithInstance` whenever the user asks to swap/replace an element with an existing component!):",
     catalogBlock,
     formatApprovedLibrariesForPrompt(),
-    'Return ONLY a single raw JSON object with this exact shape: {"patches":[{"nodeId":"...","sizing":{"widthMode":"fill|hug|fixed","heightMode":"fill|hug|fixed","width":320,"height":200},"styles":{"color":"#FFFFFF","background":"...","borderRadius":"...","borderWidth":1,"borderColor":"...","boxShadow":"..."},"stateStyles":{"hover":{"background":"...","transform":"translateY(-2px)"}},"text":{"content":"...","style":{"fontSize":32,"fontWeight":600,"fontFamily":"...","textAlign":"center"}},"stack":{"direction":"row","gap":"16px","align":"stretch","paddingTop":"24px","paddingRight":"24px","paddingBottom":"24px","paddingLeft":"24px"},"fx":{"kind":"pixel-grid","color":"#FFFFFF","cellSize":18,"intensity":0.85,"interactive":true},"motion":{"preset":"float","hoverEffect":"lift","tapEffect":"press","spring":"snappy"},"replaceWithInstance":{"componentId":"<id from library>","propOverrides":{"title":"..."}}}],"summaries":{"<annotationId>":"concise 4-8 word summary of what changed"}}',
-    "- BULK / SIMILAR ELEMENT AWARENESS: Each annotation includes `similarNodeIds` (sibling cards or matching elements across cards). Whenever the user says 'every card', 'all cards', 'all quotes', 'each item', or similar plural language, emit patches for EVERY ID in `similarNodeIds`, not just the single `targetNodeId`!",
+    'Return ONLY a single raw minified JSON object: {"patches":[{"nodeId":"...","sizing":{...},"styles":{...},"stateStyles":{"hover":{...}},"text":{...},"stack":{...},"fx":{...},"shader":{...},"motion":{...},"replaceWithInstance":{...}}],"summaries":{"<annotationId>":"concise 4-8 word summary"}}',
+    '- STRICT STATE ISOLATION: When an annotation has `targetState: "hover"` (or `"active"` / `"focus"`), put ALL style changes EXCLUSIVELY inside `stateStyles.hover` (or `stateStyles[targetState]`) and DO NOT emit top-level `styles`!',
+    "- BULK / SIMILAR ELEMENT AWARENESS: Whenever the user says 'every card', 'all cards', 'all quotes', or plural language, emit patches for EVERY ID in `similarNodeIds`, not just `targetNodeId`!",
     "- For full-height / stretching inside a horizontal row, patch `sizing: { heightMode: \"fill\" }` on the child AND `stack: { align: \"stretch\" }` on its row parent.",
-    "- For interactive/animated backgrounds or hover motion, ALWAYS emit real `fx` and/or `motion` objects from the Approved Libraries above — NEVER fake them with just `cursor: crosshair`!",
-    "- If an annotation asks to replace a button/element with an existing component from the library, emit `replaceWithInstance` with that exact `componentId` and preserve the existing label via `propOverrides`.",
-    "- If an annotation asks to change text color on a container stack, patch both the container and its descendant text node IDs so every text node updates cleanly.",
+    "- For interactive/animated backgrounds or hover motion, ALWAYS emit real `shader`, `fx`, and/or `motion` objects from the Approved Libraries above.",
   ].join("\n");
-
-  const enrichedAnnotations = params.annotations.map((ann) => {
-    const tNode = params.subtreeNodes[ann.targetNodeId];
-    const similar = tNode
-      ? findSimilarTargetsForAnnotation(tNode, ann.instruction, params.subtreeNodes)
-      : [];
-    return {
-      ...ann,
-      similarNodeIds: similar.map((n) => n.id),
-    };
-  });
 
   const userPrompt = JSON.stringify({
     annotations: enrichedAnnotations,
@@ -1258,10 +1440,14 @@ export async function callLocalQwenDirectPatches(params: {
       patches?: DirectNodePatch[];
       summaries?: Record<string, string>;
     };
-    const validPatches = (Array.isArray(parsed?.patches) ? parsed.patches : [])
-      .filter((p) => p && typeof p.nodeId === "string" && Boolean(params.subtreeNodes[p.nodeId]))
-      .map(sanitizePatch)
-      .filter((p): p is DirectNodePatch => p !== null);
+    const validPatches = enforceTargetStateOnPatches(
+      (Array.isArray(parsed?.patches) ? parsed.patches : [])
+        .filter((p) => p && typeof p.nodeId === "string" && Boolean(params.subtreeNodes[p.nodeId]))
+        .map(sanitizePatch)
+        .filter((p): p is DirectNodePatch => p !== null),
+      params.annotations,
+      params.subtreeNodes
+    );
     return {
       patches: validPatches,
       summaries: parsed?.summaries && typeof parsed.summaries === "object" ? parsed.summaries : {},

@@ -12,6 +12,7 @@ import type {
 import { createDefaultTokens } from "@/data/starter-project";
 import {
   callLocalQwenDirectPatches,
+  enforceTargetStateOnPatches,
   parseDeterministicDirectPatches,
   type AnnotationApplyResult,
   type AnnotationEditItem,
@@ -129,8 +130,12 @@ export async function POST(req: Request) {
             patches?: DirectNodePatch[];
             summaries?: Record<string, string>;
           };
-          const valid = (Array.isArray(parsed?.patches) ? parsed.patches : []).filter(
-            (p) => p && typeof p.nodeId === "string" && Boolean(subtreeNodes[p.nodeId])
+          const valid = enforceTargetStateOnPatches(
+            (Array.isArray(parsed?.patches) ? parsed.patches : []).filter(
+              (p) => p && typeof p.nodeId === "string" && Boolean(subtreeNodes[p.nodeId])
+            ),
+            remainingForLlm,
+            subtreeNodes
           );
           allPatches.push(...valid);
           llmProviderLabel = pref === "anthropic" ? "Claude" : pref === "google" ? "Gemini" : "OpenAI";

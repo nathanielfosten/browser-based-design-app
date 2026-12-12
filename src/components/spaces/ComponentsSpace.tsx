@@ -12,6 +12,7 @@ import {
   Layers,
   Loader2,
   MousePointer2,
+  Pencil,
   Pin,
   Plus,
   RotateCcw,
@@ -899,10 +900,12 @@ export function ComponentsSpace() {
   const setSelectedNodeIds = useStudioStore((s) => s.setSelectedNodeIds);
   const setActiveSpace = useStudioStore((s) => s.setActiveSpace);
   const setActiveInteractiveState = useStudioStore((s) => s.setActiveInteractiveState);
+  const renameComponent = useStudioStore((s) => s.renameComponent);
   const addComponentVariant = useStudioStore((s) => s.addComponentVariant);
   const addNode = useStudioStore((s) => s.addNode);
   const instantiateComponent = useStudioStore((s) => s.instantiateComponent);
   const addAnnotation = useStudioStore((s) => s.addAnnotation);
+  const updateAnnotationInstruction = useStudioStore((s) => s.updateAnnotationInstruction);
   const removeAnnotation = useStudioStore((s) => s.removeAnnotation);
   const clearAnnotations = useStudioStore((s) => s.clearAnnotations);
   const setAnnotationStatus = useStudioStore((s) => s.setAnnotationStatus);
@@ -927,11 +930,14 @@ export function ComponentsSpace() {
   const [draftTarget, setDraftTarget] = useState<DraftAnnotationTarget | null>(null);
   const [draftInstruction, setDraftInstruction] = useState("");
   const [activePinDetail, setActivePinDetail] = useState<ActivePinDetail | null>(null);
+  const [editingPinText, setEditingPinText] = useState("");
   const [queueDrawerOpen, setQueueDrawerOpen] = useState(false);
 
   const [addingVariant, setAddingVariant] = useState(false);
   const [newVariantName, setNewVariantName] = useState("");
   const [targetAxisName, setTargetAxisName] = useState<string>("");
+  const [isRenamingComp, setIsRenamingComp] = useState(false);
+  const [renameCompDraft, setRenameCompDraft] = useState("");
 
   const composerTextareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -951,6 +957,11 @@ export function ComponentsSpace() {
     }
     ensureGoogleFontsLoaded(Array.from(fams));
   }, [doc.tokens.typography, doc.nodes]);
+
+  useEffect(() => {
+    setIsRenamingComp(false);
+    setRenameCompDraft(activeComponent?.name ?? "");
+  }, [activeComponent?.id, activeComponent?.name]);
 
   useEffect(() => {
     if (activeComponent?.variantAxes[0]) {
@@ -1147,6 +1158,7 @@ export function ComponentsSpace() {
     (ann: ComponentAnnotation, e: React.MouseEvent) => {
       setDraftTarget(null);
       setSelectedNodeIds([ann.targetNodeId]);
+      setEditingPinText(ann.instruction);
       const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
       setActivePinDetail({
         annotationId: ann.id,
@@ -1447,9 +1459,50 @@ export function ComponentsSpace() {
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-purple-500/15 bg-white/95 px-5 py-2.5">
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-[13px] font-semibold tracking-tight text-slate-900">
-                    {activeComponent.name}
-                  </span>
+                  {isRenamingComp ? (
+                    <input
+                      type="text"
+                      autoFocus
+                      value={renameCompDraft}
+                      onChange={(e) => setRenameCompDraft(e.target.value)}
+                      onBlur={() => {
+                        const clean = renameCompDraft.trim();
+                        if (clean && clean !== activeComponent.name) {
+                          renameComponent(activeComponent.id, clean);
+                        }
+                        setIsRenamingComp(false);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          const clean = renameCompDraft.trim();
+                          if (clean && clean !== activeComponent.name) {
+                            renameComponent(activeComponent.id, clean);
+                          }
+                          setIsRenamingComp(false);
+                        } else if (e.key === "Escape") {
+                          e.preventDefault();
+                          setRenameCompDraft(activeComponent.name);
+                          setIsRenamingComp(false);
+                        }
+                      }}
+                      aria-label="Rename component"
+                      className="h-7 min-w-[180px] rounded-md border border-purple-400 bg-white px-2 text-[13px] font-semibold tracking-tight text-slate-900 shadow-2xs outline-none ring-2 ring-purple-500/20"
+                    />
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRenameCompDraft(activeComponent.name);
+                        setIsRenamingComp(true);
+                      }}
+                      title="Click to rename component"
+                      className="group/rename inline-flex cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-0.5 -ml-1.5 text-[13px] font-semibold tracking-tight text-slate-900 transition-colors hover:bg-purple-50 hover:text-purple-900"
+                    >
+                      <span>{activeComponent.name}</span>
+                      <Pencil className="h-3 w-3 text-slate-400 opacity-60 transition-opacity group-hover/rename:text-purple-600 group-hover/rename:opacity-100" />
+                    </button>
+                  )}
                   <span className="rounded-full border border-slate-900/10 bg-[#F4F5F8] px-2.5 py-0.5 font-mono text-[10px] tabular-nums text-slate-600">
                     Used {activeInstanceCount}× across pages
                   </span>
@@ -2227,9 +2280,33 @@ export function ComponentsSpace() {
               </button>
             </div>
 
-            <p className="mt-2 rounded-lg border border-slate-900/8 bg-[#F8F9FB] px-2.5 py-2 text-[11.5px] leading-snug text-slate-800">
-              &ldquo;{activePinAnnotation.instruction}&rdquo;
-            </p>
+            <div className="mt-2">
+              <textarea
+                rows={3}
+                value={editingPinText}
+                onChange={(e) => setEditingPinText(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") {
+                    setActivePinDetail(null);
+                  } else if (e.key === "Enter" && !e.shiftKey) {
+                    e.preventDefault();
+                    const cleaned = editingPinText.trim();
+                    if (!cleaned || isApplyingAnnotations) return;
+                    updateAnnotationInstruction(activePinAnnotation.id, cleaned);
+                    const updated: ComponentAnnotation = {
+                      ...activePinAnnotation,
+                      instruction: cleaned,
+                      status: "queued",
+                      summary: undefined,
+                    };
+                    setActivePinDetail(null);
+                    void applyAnnotationsBatch([updated]);
+                  }
+                }}
+                placeholder="Edit your feedback instruction…"
+                className="w-full resize-none rounded-lg border border-slate-900/12 bg-[#F8F9FB] px-2.5 py-2 text-[11.5px] leading-snug text-slate-900 outline-none transition-colors focus:border-purple-500 focus:bg-white"
+              />
+            </div>
 
             {activePinAnnotation.summary && (
               <div
@@ -2256,25 +2333,56 @@ export function ComponentsSpace() {
                 className="inline-flex cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium text-rose-600 transition-colors hover:bg-rose-50"
               >
                 <Trash2 className="h-3 w-3" />
-                Delete Pin
+                Delete
               </button>
 
-              {(activePinAnnotation.status === "queued" ||
-                activePinAnnotation.status === "error") && (
+              <div className="flex items-center gap-1.5">
+                {editingPinText.trim() !== activePinAnnotation.instruction.trim() && (
+                  <button
+                    type="button"
+                    disabled={!editingPinText.trim()}
+                    onClick={() => {
+                      const cleaned = editingPinText.trim();
+                      if (!cleaned) return;
+                      updateAnnotationInstruction(activePinAnnotation.id, cleaned);
+                      setActivePinDetail(null);
+                      showToast("Updated pinned feedback");
+                    }}
+                    className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-purple-200 bg-purple-50 px-2 py-1 text-[11px] font-semibold text-purple-700 hover:bg-purple-100 disabled:opacity-45"
+                  >
+                    Save
+                  </button>
+                )}
                 <button
                   type="button"
-                  disabled={isApplyingAnnotations}
+                  disabled={!editingPinText.trim() || isApplyingAnnotations}
                   onClick={() => {
-                    const target = activePinAnnotation;
+                    const cleaned = editingPinText.trim();
+                    if (!cleaned) return;
+                    if (cleaned !== activePinAnnotation.instruction.trim()) {
+                      updateAnnotationInstruction(activePinAnnotation.id, cleaned);
+                    }
+                    const target: ComponentAnnotation = {
+                      ...activePinAnnotation,
+                      instruction: cleaned,
+                      status: "queued",
+                      summary: undefined,
+                    };
                     setActivePinDetail(null);
                     void applyAnnotationsBatch([target]);
                   }}
                   className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-purple-600 px-2.5 py-1 text-[11px] font-semibold text-white shadow-xs transition-colors hover:bg-purple-700 disabled:opacity-50"
                 >
                   <RotateCcw className="h-3 w-3" />
-                  {activePinAnnotation.status === "error" ? "Retry" : "Apply Now"}
+                  {editingPinText.trim() !== activePinAnnotation.instruction.trim()
+                    ? "Update & Apply"
+                    : activePinAnnotation.status === "applied"
+                      ? "Re-apply"
+                      : activePinAnnotation.status === "error"
+                        ? "Retry"
+                        : "Apply Now"}
                 </button>
-              )}
+              </div>
             </div>
           </div>
         </>

@@ -155,6 +155,7 @@ export interface StudioState {
   addAnnotation: (
     ann: Omit<ComponentAnnotation, "id" | "createdAt" | "status">
   ) => ComponentAnnotation;
+  updateAnnotationInstruction: (id: string, instruction: string) => void;
   removeAnnotation: (id: string) => void;
   clearAnnotations: (componentId?: string, onlyApplied?: boolean) => void;
   setAnnotationStatus: (
@@ -218,6 +219,7 @@ export interface StudioState {
   // Actions: Reusable Components, Variants, Slots & Overrides
   // -------------------------------------------------------------------------
   createComponentFromNode: (nodeId: string, name?: string) => string | null;
+  renameComponent: (componentId: string, name: string) => void;
   addComponentVariant: (componentId: string, axisName: string, optionName: string) => void;
   instantiateComponent: (
     componentId: string,
@@ -790,6 +792,16 @@ export const useStudioStore = create<StudioState>()(
         });
         return created;
       },
+
+      updateAnnotationInstruction: (id, instruction) =>
+        set((s) => {
+          const target = s.annotations.find((a) => a.id === id);
+          if (target) {
+            target.instruction = instruction;
+            target.status = "queued";
+            target.summary = undefined;
+          }
+        }),
 
       removeAnnotation: (id) =>
         set((s) => {
@@ -1540,6 +1552,39 @@ export const useStudioStore = create<StudioState>()(
         scheduleSave();
         if (createdComponentId) get().showToast("Created Reusable Component (⌘⌥K)");
         return createdComponentId;
+      },
+
+      renameComponent: (componentId, name) => {
+        const trimmed = name.trim();
+        if (!trimmed) return;
+        const current = get().doc.components[componentId];
+        if (!current || current.name === trimmed) return;
+        const oldName = current.name;
+
+        set((s) => {
+          const comp = s.doc.components[componentId];
+          if (!comp) return;
+          pushSnapshot(s);
+          comp.name = trimmed;
+          // Keep variant root node names & default-named instances in sync
+          for (const rootId of Object.values(comp.variants)) {
+            const rootNode = s.doc.nodes[rootId];
+            if (!rootNode) continue;
+            if (rootNode.name === oldName) {
+              rootNode.name = trimmed;
+            } else if (rootNode.name.startsWith(`${oldName} / `)) {
+              rootNode.name = `${trimmed}${rootNode.name.slice(oldName.length)}`;
+            }
+          }
+          for (const node of Object.values(s.doc.nodes)) {
+            if (node.type === "instance" && node.instance?.componentId === componentId && node.name === oldName) {
+              node.name = trimmed;
+            }
+          }
+          s.doc.updatedAt = new Date().toISOString();
+        });
+        scheduleSave();
+        get().showToast(`Renamed component to "${trimmed}"`);
       },
 
       addComponentVariant: (componentId, axisName, optionName) => {

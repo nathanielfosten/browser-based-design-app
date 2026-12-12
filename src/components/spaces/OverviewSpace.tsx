@@ -196,11 +196,14 @@ export function OverviewSpace() {
   const setSelectedNodeIds = useStudioStore((s) => s.setSelectedNodeIds);
   const setActivePageId = useStudioStore((s) => s.setActivePageId);
   const instantiateComponent = useStudioStore((s) => s.instantiateComponent);
+  const renameComponent = useStudioStore((s) => s.renameComponent);
   const addPage = useStudioStore((s) => s.addPage);
 
   const [isAddingPageHeader, setIsAddingPageHeader] = useState(false);
   const [isAddingPageCard, setIsAddingPageCard] = useState(false);
   const [newPageName, setNewPageName] = useState("");
+  const [renamingCompId, setRenamingCompId] = useState<string | null>(null);
+  const [renameCompDraft, setRenameCompDraft] = useState("");
   const headerInputRef = useRef<HTMLInputElement | null>(null);
   const cardInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -477,10 +480,54 @@ export function OverviewSpace() {
                     {/* Card Footer */}
                     <div className="flex flex-1 flex-col justify-between gap-3 p-3.5">
                       <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <h3 className="truncate text-[13px] font-semibold tracking-tight text-slate-900">
-                            {comp.name}
-                          </h3>
+                        <div className="min-w-0 flex-1">
+                          {renamingCompId === comp.id ? (
+                            <input
+                              type="text"
+                              autoFocus
+                              value={renameCompDraft}
+                              onChange={(e) => setRenameCompDraft(e.target.value)}
+                              onClick={(e) => e.stopPropagation()}
+                              onBlur={() => {
+                                const clean = renameCompDraft.trim();
+                                if (clean && clean !== comp.name) {
+                                  renameComponent(comp.id, clean);
+                                }
+                                setRenamingCompId(null);
+                              }}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter") {
+                                  e.preventDefault();
+                                  const clean = renameCompDraft.trim();
+                                  if (clean && clean !== comp.name) {
+                                    renameComponent(comp.id, clean);
+                                  }
+                                  setRenamingCompId(null);
+                                } else if (e.key === "Escape") {
+                                  e.preventDefault();
+                                  setRenamingCompId(null);
+                                }
+                              }}
+                              aria-label={`Rename ${comp.name}`}
+                              className="h-6.5 w-full rounded-md border border-purple-400 bg-white px-2 text-[12.5px] font-semibold tracking-tight text-slate-900 shadow-2xs outline-none ring-2 ring-purple-500/20"
+                            />
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setRenameCompDraft(comp.name);
+                                setRenamingCompId(comp.id);
+                              }}
+                              title="Click to rename component"
+                              className="group/name -ml-1 inline-flex max-w-full cursor-pointer items-center gap-1.5 rounded-md px-1 py-0.5 text-left transition-colors hover:bg-purple-50"
+                            >
+                              <h3 className="truncate text-[13px] font-semibold tracking-tight text-slate-900 group-hover/name:text-purple-900">
+                                {comp.name}
+                              </h3>
+                              <Pencil className="h-3 w-3 shrink-0 text-slate-400 opacity-0 transition-opacity group-hover:opacity-70 group-hover/name:text-purple-600 group-hover/name:opacity-100" />
+                            </button>
+                          )}
                           <p className="mt-0.5 truncate text-[11px] text-slate-500">
                             {comp.category || "Custom"}
                           </p>

@@ -1,0 +1,566 @@
+"use client";
+
+import React, { useEffect, useRef, useState } from "react";
+import {
+  ArrowUpRight,
+  Check,
+  ChevronDown,
+  Circle,
+  Code2,
+  Diamond,
+  FilePlus2,
+  FolderOpen,
+  Grid3x3,
+  Hand,
+  HelpCircle,
+  Hexagon,
+  LayoutTemplate,
+  MessageSquare,
+  Minus,
+  MousePointer2,
+  Palette,
+  PenTool,
+  Pencil,
+  Redo2,
+  Share2,
+  Sparkles,
+  Square,
+  Star,
+  Type,
+  Undo2,
+} from "lucide-react";
+import { useStudioStore } from "@/store/studio-store";
+import type { StudioSpace, ToolId } from "@/types/document";
+
+interface ShapeToolOption {
+  id: ToolId;
+  label: string;
+  shortcut?: string;
+  icon: React.ReactNode;
+}
+
+const SHAPE_TOOLS: ShapeToolOption[] = [
+  { id: "rect", label: "Rectangle", shortcut: "R", icon: <Square className="w-3.5 h-3.5" /> },
+  { id: "ellipse", label: "Ellipse", shortcut: "O", icon: <Circle className="w-3.5 h-3.5" /> },
+  { id: "line", label: "Line", shortcut: "L", icon: <Minus className="w-3.5 h-3.5" /> },
+  { id: "arrow", label: "Arrow", icon: <ArrowUpRight className="w-3.5 h-3.5" /> },
+  { id: "polygon", label: "Polygon", icon: <Hexagon className="w-3.5 h-3.5" /> },
+  { id: "star", label: "Star", icon: <Star className="w-3.5 h-3.5" /> },
+];
+
+const SHAPE_TOOL_IDS = new Set<ToolId>(SHAPE_TOOLS.map((s) => s.id));
+
+export function TopBar() {
+  const doc = useStudioStore((s) => s.doc);
+  const projects = useStudioStore((s) => s.projects);
+  const isSaving = useStudioStore((s) => s.isSaving);
+  const pastCount = useStudioStore((s) => s.past.length);
+  const futureCount = useStudioStore((s) => s.future.length);
+  const activeSpace = useStudioStore((s) => s.activeSpace);
+  const activeTool = useStudioStore((s) => s.activeTool);
+  const viewport = useStudioStore((s) => s.viewport);
+  const showComments = useStudioStore((s) => s.showComments);
+
+  const setActiveSpace = useStudioStore((s) => s.setActiveSpace);
+  const setActiveTool = useStudioStore((s) => s.setActiveTool);
+  const undo = useStudioStore((s) => s.undo);
+  const redo = useStudioStore((s) => s.redo);
+  const setViewport = useStudioStore((s) => s.setViewport);
+  const zoomToFit = useStudioStore((s) => s.zoomToFit);
+  const zoomTo100 = useStudioStore((s) => s.zoomTo100);
+  const setShowComments = useStudioStore((s) => s.setShowComments);
+  const setModalOpen = useStudioStore((s) => s.setModalOpen);
+  const switchProject = useStudioStore((s) => s.switchProject);
+  const createNewProject = useStudioStore((s) => s.createNewProject);
+  const renameProject = useStudioStore((s) => s.renameProject);
+  const showToast = useStudioStore((s) => s.showToast);
+
+  const [projectMenuOpen, setProjectMenuOpen] = useState(false);
+  const [shapesMenuOpen, setShapesMenuOpen] = useState(false);
+  const [zoomMenuOpen, setZoomMenuOpen] = useState(false);
+  const [lastShapeTool, setLastShapeTool] = useState<ToolId>("rect");
+  const [renaming, setRenaming] = useState(false);
+  const [renameDraft, setRenameDraft] = useState(doc.name);
+
+  const projectMenuRef = useRef<HTMLDivElement | null>(null);
+  const shapesMenuRef = useRef<HTMLDivElement | null>(null);
+  const zoomMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    setRenameDraft(doc.name);
+  }, [doc.name]);
+
+  useEffect(() => {
+    if (SHAPE_TOOL_IDS.has(activeTool)) {
+      setLastShapeTool(activeTool);
+    }
+  }, [activeTool]);
+
+  useEffect(() => {
+    const onDocClick = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (projectMenuRef.current && !projectMenuRef.current.contains(target)) {
+        setProjectMenuOpen(false);
+        setRenaming(false);
+      }
+      if (shapesMenuRef.current && !shapesMenuRef.current.contains(target)) {
+        setShapesMenuOpen(false);
+      }
+      if (zoomMenuRef.current && !zoomMenuRef.current.contains(target)) {
+        setZoomMenuOpen(false);
+      }
+    };
+    window.addEventListener("mousedown", onDocClick);
+    return () => window.removeEventListener("mousedown", onDocClick);
+  }, []);
+
+  const openCommentCount = doc.comments.filter((c) => !c.resolved).length;
+  const zoomPct = Math.round(viewport.zoom * 100);
+
+  const activeShapeMeta =
+    SHAPE_TOOLS.find((s) => s.id === (SHAPE_TOOL_IDS.has(activeTool) ? activeTool : lastShapeTool)) ??
+    SHAPE_TOOLS[0];
+
+  const handleSharePrototype = async () => {
+    const url = `${window.location.origin}/p/${encodeURIComponent(doc.shareId)}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      showToast(`Copied prototype link: /p/${doc.shareId}`);
+    } catch {
+      showToast(`Prototype ready: /p/${doc.shareId}`);
+    }
+    window.open(url, "_blank", "noopener,noreferrer");
+  };
+
+  const commitRename = () => {
+    const trimmed = renameDraft.trim();
+    if (trimmed && trimmed !== doc.name) {
+      renameProject(trimmed);
+      showToast(`Renamed project to "${trimmed}"`);
+    }
+    setRenaming(false);
+  };
+
+  const spaces: Array<{ id: StudioSpace; label: string; icon: React.ReactNode }> = [
+    { id: "pages", label: "Pages", icon: <LayoutTemplate className="w-3 h-3" /> },
+    { id: "components", label: "Components", icon: <Diamond className="w-3 h-3" /> },
+    { id: "tokens", label: "Design System", icon: <Palette className="w-3 h-3" /> },
+  ];
+
+  const renderToolBtn = (
+    id: ToolId,
+    label: string,
+    shortcut: string,
+    icon: React.ReactNode
+  ) => {
+    const isActive = activeTool === id;
+    return (
+      <button
+        key={id}
+        type="button"
+        onClick={() => setActiveTool(id)}
+        title={`${label} (${shortcut})`}
+        className={`relative flex items-center justify-center w-7 h-7 rounded-md transition-colors cursor-pointer ${
+          isActive
+            ? "bg-[#5e72ff] text-white shadow-sm"
+            : "text-[#9aa2b1] hover:text-white hover:bg-white/[0.06]"
+        }`}
+      >
+        {icon}
+      </button>
+    );
+  };
+
+  return (
+    <header className="h-[46px] shrink-0 bg-[#12141a] border-b border-white/[0.08] px-2.5 flex items-center justify-between gap-2 select-none z-40">
+      {/* LEFT: Atelier Monogram + Project Switcher + Space Switcher */}
+      <div className="flex items-center gap-2 min-w-0">
+        {/* Atelier Monogram */}
+        <div
+          className="w-7 h-7 rounded-lg bg-[#181b23] border border-white/[0.1] flex items-center justify-center shrink-0"
+          title="Atelier — HTML/CSS-Native Design Studio"
+        >
+          <span className="font-mono text-[12px] font-bold tracking-tight text-white">
+            A<span className="text-[#5e72ff]">.</span>
+          </span>
+        </div>
+
+        {/* Project Switcher Dropdown */}
+        <div className="relative" ref={projectMenuRef}>
+          <button
+            type="button"
+            onClick={() => setProjectMenuOpen((v) => !v)}
+            className="flex items-center gap-1.5 px-2 py-1 rounded-md hover:bg-white/[0.06] text-[12px] font-medium text-[#f2f4f8] max-w-[180px] transition-colors cursor-pointer"
+          >
+            <span className="truncate">{doc.name}</span>
+            {isSaving && (
+              <span className="w-1.5 h-1.5 rounded-full bg-[#5e72ff] animate-pulse shrink-0" />
+            )}
+            <ChevronDown className="w-3.5 h-3.5 text-[#666e7e] shrink-0" />
+          </button>
+
+          {projectMenuOpen && (
+            <div className="absolute left-0 top-full mt-1.5 w-64 rounded-xl bg-[#161922] border border-white/[0.10] shadow-2xl p-1.5 z-50">
+              {/* Inline Rename */}
+              <div className="px-2 py-1.5 border-b border-white/[0.08] mb-1">
+                {renaming ? (
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      commitRename();
+                    }}
+                    className="flex items-center gap-1"
+                  >
+                    <input
+                      autoFocus
+                      value={renameDraft}
+                      onChange={(e) => setRenameDraft(e.target.value)}
+                      onBlur={commitRename}
+                      className="flex-1 min-w-0 px-2 py-1 rounded bg-[#0b0c0f] border border-[#5e72ff]/60 text-[11px] text-white focus:outline-none"
+                    />
+                    <button
+                      type="submit"
+                      className="p-1 rounded bg-[#5e72ff] text-white cursor-pointer"
+                    >
+                      <Check className="w-3 h-3" />
+                    </button>
+                  </form>
+                ) : (
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-[10px] uppercase tracking-wider text-[#666e7e]">
+                        Active Project
+                      </div>
+                      <div className="text-[12px] font-medium text-white truncate">
+                        {doc.name}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setRenaming(true)}
+                      title="Rename Project"
+                      className="p-1.5 rounded hover:bg-white/[0.08] text-[#9aa2b1] hover:text-white cursor-pointer"
+                    >
+                      <Pencil className="w-3 h-3" />
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {/* Saved Projects List */}
+              {projects.length > 0 && (
+                <div className="max-h-44 overflow-y-auto space-y-0.5 mb-1">
+                  {projects.map((p) => {
+                    const isCurr = p.id === doc.id;
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => {
+                          setProjectMenuOpen(false);
+                          if (!isCurr) void switchProject(p.id);
+                        }}
+                        className={`w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-md text-left text-[11px] transition-colors cursor-pointer ${
+                          isCurr
+                            ? "bg-[#5e72ff]/15 text-white font-medium"
+                            : "text-[#c7cdd9] hover:bg-white/[0.06]"
+                        }`}
+                      >
+                        <span className="flex items-center gap-2 min-w-0">
+                          <FolderOpen className="w-3.5 h-3.5 text-[#7c89a6] shrink-0" />
+                          <span className="truncate">{p.name}</span>
+                        </span>
+                        <span className="text-[10px] text-[#666e7e] font-mono tabular-nums shrink-0">
+                          {p.pageCount}p
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* Create Actions */}
+              <div className="pt-1 border-t border-white/[0.08] space-y-0.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setProjectMenuOpen(false);
+                    void createNewProject("blank", "Untitled Studio");
+                  }}
+                  className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-[11px] text-[#c7cdd9] hover:bg-white/[0.06] hover:text-white transition-colors cursor-pointer"
+                >
+                  <FilePlus2 className="w-3.5 h-3.5 text-[#9aa2b1]" />
+                  <span>+ New Blank Project</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setProjectMenuOpen(false);
+                    void createNewProject("starter", "Kinetic Studio Copy");
+                  }}
+                  className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-[11px] text-[#c7cdd9] hover:bg-white/[0.06] hover:text-white transition-colors cursor-pointer"
+                >
+                  <Sparkles className="w-3.5 h-3.5 text-[#5e72ff]" />
+                  <span>+ New Starter Copy</span>
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+
+        <div className="h-4 w-[1px] bg-white/[0.08] mx-0.5" />
+
+        {/* Space Switcher Segmented Pill */}
+        <div className="flex items-center p-0.5 rounded-lg bg-[#0b0c0f] border border-white/[0.07]">
+          {spaces.map((sp) => {
+            const isActive = activeSpace === sp.id;
+            return (
+              <button
+                key={sp.id}
+                type="button"
+                onClick={() => setActiveSpace(sp.id)}
+                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer ${
+                  isActive
+                    ? "bg-[#181b23] text-white ring-1 ring-white/[0.08]"
+                    : "text-[#8b93a5] hover:text-[#e4e8f0]"
+                }`}
+              >
+                <span
+                  className={
+                    isActive
+                      ? sp.id === "components"
+                        ? "text-[#a855f7]"
+                        : "text-[#5e72ff]"
+                      : "text-[#666e7e]"
+                  }
+                >
+                  {sp.icon}
+                </span>
+                <span>{sp.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* CENTER: Figma-Standard Tool Rail */}
+      <div className="flex items-center gap-0.5 px-1.5 py-1 rounded-lg bg-[#0b0c0f] border border-white/[0.08]">
+        {renderToolBtn("select", "Select", "V", <MousePointer2 className="w-3.5 h-3.5" />)}
+        {renderToolBtn("hand", "Hand / Pan", "H", <Hand className="w-3.5 h-3.5" />)}
+
+        <div className="h-4 w-[1px] bg-white/[0.08] mx-1" />
+
+        {renderToolBtn("stack", "Stack Container (Flexbox)", "F", <LayoutTemplate className="w-3.5 h-3.5" />)}
+        {renderToolBtn("grid", "Grid Container", "G", <Grid3x3 className="w-3.5 h-3.5" />)}
+        {renderToolBtn("text", "Text Layer", "T", <Type className="w-3.5 h-3.5" />)}
+
+        {/* Shapes Dropdown */}
+        <div className="relative flex items-center" ref={shapesMenuRef}>
+          <button
+            type="button"
+            onClick={() => setActiveTool(activeShapeMeta.id)}
+            title={`${activeShapeMeta.label}${activeShapeMeta.shortcut ? ` (${activeShapeMeta.shortcut})` : ""}`}
+            className={`flex items-center justify-center w-7 h-7 rounded-l-md transition-colors cursor-pointer ${
+              SHAPE_TOOL_IDS.has(activeTool)
+                ? "bg-[#5e72ff] text-white"
+                : "text-[#9aa2b1] hover:text-white hover:bg-white/[0.06]"
+            }`}
+          >
+            {activeShapeMeta.icon}
+          </button>
+          <button
+            type="button"
+            onClick={() => setShapesMenuOpen((v) => !v)}
+            title="More Shapes (R / O / L / Arrow / Polygon / Star)"
+            className={`flex items-center justify-center w-4 h-7 rounded-r-md transition-colors cursor-pointer ${
+              SHAPE_TOOL_IDS.has(activeTool)
+                ? "bg-[#5e72ff] text-white/90 hover:bg-[#4f62f0]"
+                : "text-[#666e7e] hover:text-white hover:bg-white/[0.06]"
+            }`}
+          >
+            <ChevronDown className="w-2.5 h-2.5" />
+          </button>
+
+          {shapesMenuOpen && (
+            <div className="absolute left-0 top-full mt-1.5 w-44 rounded-xl bg-[#161922] border border-white/[0.10] shadow-2xl p-1 z-50">
+              {SHAPE_TOOLS.map((sh) => {
+                const selected = activeTool === sh.id;
+                return (
+                  <button
+                    key={sh.id}
+                    type="button"
+                    onClick={() => {
+                      setActiveTool(sh.id);
+                      setLastShapeTool(sh.id);
+                      setShapesMenuOpen(false);
+                    }}
+                    className={`w-full flex items-center justify-between px-2 py-1.5 rounded-md text-[11px] transition-colors cursor-pointer ${
+                      selected
+                        ? "bg-[#5e72ff]/20 text-white font-medium"
+                        : "text-[#c7cdd9] hover:bg-white/[0.06] hover:text-white"
+                    }`}
+                  >
+                    <span className="flex items-center gap-2">
+                      {sh.icon}
+                      <span>{sh.label}</span>
+                    </span>
+                    {sh.shortcut && (
+                      <kbd className="text-[10px] font-mono text-[#666e7e]">
+                        {sh.shortcut}
+                      </kbd>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {renderToolBtn("pen", "Pen Tool", "P", <PenTool className="w-3.5 h-3.5" />)}
+        {renderToolBtn("icon", "Icon Picker", "I", <Sparkles className="w-3.5 h-3.5" />)}
+
+        <div className="h-4 w-[1px] bg-white/[0.08] mx-1" />
+
+        {renderToolBtn("comment", "Pin Comment", "C", <MessageSquare className="w-3.5 h-3.5" />)}
+      </div>
+
+      {/* RIGHT: Undo/Redo, Zoom Pill, Comments, Share Prototype, Export Code, Cheatsheet */}
+      <div className="flex items-center gap-1.5 shrink-0">
+        {/* Undo / Redo */}
+        <div className="flex items-center gap-0.5">
+          <button
+            type="button"
+            disabled={pastCount === 0}
+            onClick={undo}
+            title="Undo (⌘Z)"
+            className="w-7 h-7 flex items-center justify-center rounded-md text-[#9aa2b1] hover:text-white hover:bg-white/[0.06] disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
+          >
+            <Undo2 className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            disabled={futureCount === 0}
+            onClick={redo}
+            title="Redo (⌘⇧Z)"
+            className="w-7 h-7 flex items-center justify-center rounded-md text-[#9aa2b1] hover:text-white hover:bg-white/[0.06] disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
+          >
+            <Redo2 className="w-3.5 h-3.5" />
+          </button>
+        </div>
+
+        {/* Zoom Pill */}
+        <div className="relative" ref={zoomMenuRef}>
+          <button
+            type="button"
+            onClick={() => setZoomMenuOpen((v) => !v)}
+            title="Zoom Controls"
+            className="flex items-center gap-1 px-2 py-1 rounded-md bg-[#181b23] border border-white/[0.08] hover:border-white/[0.16] text-[11px] font-mono tabular-nums text-[#dce1ec] transition-colors cursor-pointer"
+          >
+            <span>{zoomPct}%</span>
+            <ChevronDown className="w-3 h-3 text-[#666e7e]" />
+          </button>
+
+          {zoomMenuOpen && (
+            <div className="absolute right-0 top-full mt-1.5 w-44 rounded-xl bg-[#161922] border border-white/[0.10] shadow-2xl p-1 z-50">
+              <button
+                type="button"
+                onClick={() => {
+                  zoomToFit();
+                  setZoomMenuOpen(false);
+                }}
+                className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-md text-[11px] text-[#dce1ec] hover:bg-white/[0.06] cursor-pointer"
+              >
+                <span>Zoom to Fit</span>
+                <kbd className="text-[10px] font-mono text-[#666e7e]">⇧1</kbd>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  zoomTo100();
+                  setZoomMenuOpen(false);
+                }}
+                className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-md text-[11px] text-[#dce1ec] hover:bg-white/[0.06] cursor-pointer"
+              >
+                <span>Zoom to 100%</span>
+                <kbd className="text-[10px] font-mono text-[#666e7e]">⌘0</kbd>
+              </button>
+              <div className="my-1 h-[1px] bg-white/[0.08]" />
+              <button
+                type="button"
+                onClick={() => {
+                  setViewport({ zoom: viewport.zoom * 1.2 });
+                  setZoomMenuOpen(false);
+                }}
+                className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-md text-[11px] text-[#dce1ec] hover:bg-white/[0.06] cursor-pointer"
+              >
+                <span>Zoom In</span>
+                <span className="text-[10px] font-mono text-[#666e7e]">+20%</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setViewport({ zoom: viewport.zoom * 0.8 });
+                  setZoomMenuOpen(false);
+                }}
+                className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-md text-[11px] text-[#dce1ec] hover:bg-white/[0.06] cursor-pointer"
+              >
+                <span>Zoom Out</span>
+                <span className="text-[10px] font-mono text-[#666e7e]">-20%</span>
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* Comments Toggle */}
+        <button
+          type="button"
+          onClick={() => setShowComments(!showComments)}
+          title={showComments ? "Hide Canvas Comments" : "Show Canvas Comments"}
+          className={`flex items-center gap-1.5 px-2 py-1 rounded-md border text-[11px] transition-colors cursor-pointer ${
+            showComments
+              ? "bg-[#181b23] border-white/[0.12] text-[#f2f4f8]"
+              : "bg-transparent border-transparent text-[#848c9d] hover:bg-white/[0.05] hover:text-white"
+          }`}
+        >
+          <MessageSquare className="w-3.5 h-3.5" />
+          {openCommentCount > 0 && (
+            <span className="px-1.5 py-0 rounded-full bg-[#5e72ff]/25 text-[#9aa8ff] text-[10px] font-mono tabular-nums">
+              {openCommentCount}
+            </span>
+          )}
+        </button>
+
+        {/* Share Prototype */}
+        <button
+          type="button"
+          onClick={() => void handleSharePrototype()}
+          className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#181b23] hover:bg-[#202430] border border-white/[0.10] text-[11px] font-medium text-[#e4e8f0] transition-colors cursor-pointer"
+        >
+          <Share2 className="w-3.5 h-3.5 text-[#9aa2b1]" />
+          <span>Share Prototype</span>
+        </button>
+
+        {/* Export Code */}
+        <button
+          type="button"
+          onClick={() => setModalOpen("exportDrawerOpen", true)}
+          title="Export Production Code (⌘E)"
+          className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#5e72ff] hover:bg-[#4e61f0] text-[11px] font-medium text-white shadow-sm transition-colors cursor-pointer"
+        >
+          <Code2 className="w-3.5 h-3.5" />
+          <span>Export Code</span>
+        </button>
+
+        {/* Shortcut Cheatsheet (?) */}
+        <button
+          type="button"
+          onClick={() => setModalOpen("shortcutSheetOpen", true)}
+          title="Keyboard Shortcuts (?)"
+          className="w-7 h-7 flex items-center justify-center rounded-md text-[#9aa2b1] hover:text-white hover:bg-white/[0.06] transition-colors cursor-pointer"
+        >
+          <HelpCircle className="w-3.5 h-3.5" />
+        </button>
+      </div>
+    </header>
+  );
+}

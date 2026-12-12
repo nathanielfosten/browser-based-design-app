@@ -468,7 +468,12 @@ export function TopBar() {
 
           <div className="h-4 w-[1px] bg-slate-900/10 mx-1" />
 
-          {renderToolBtn("comment", "Pin Comment", "C", <MessageSquare className="w-3.5 h-3.5" />)}
+          {renderToolBtn(
+            "comment",
+            activeSpace === "edit-component" ? "Agent Feedback Pin" : "Pin Comment",
+            "C",
+            <MessageSquare className="w-3.5 h-3.5" />
+          )}
         </div>
       )}
 

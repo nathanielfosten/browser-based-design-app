@@ -27,6 +27,7 @@ import type {
   InteractiveState,
   SceneNode,
   SceneNodeType,
+  ToolId,
 } from "@/types/document";
 import type { AnnotationApplyResult } from "@/lib/direct-component-editor";
 import { buildComponentCatalog } from "@/lib/freeform-ai-tree";
@@ -726,10 +727,167 @@ function VariantPreviewSurface({
   );
 }
 
+const INSERTABLE_EDIT_TOOLS = new Set<ToolId>([
+  "stack",
+  "grid",
+  "text",
+  "rect",
+  "ellipse",
+  "line",
+  "arrow",
+  "polygon",
+  "star",
+]);
+
+function createEditToolNodeSpec(
+  tool: ToolId
+): Omit<SceneNode, "id" | "parentId" | "children"> | null {
+  switch (tool) {
+    case "stack":
+      return {
+        name: "Auto Layout Stack",
+        type: "stack",
+        sizing: { widthMode: "fill", heightMode: "hug", minHeight: 56 },
+        positioning: { mode: "flow" },
+        stack: {
+          direction: "row",
+          gap: "12px",
+          paddingTop: "12px",
+          paddingRight: "12px",
+          paddingBottom: "12px",
+          paddingLeft: "12px",
+          align: "center",
+          justify: "start",
+          wrap: false,
+        },
+        styles: {
+          background: "rgba(15, 23, 42, 0.03)",
+          borderRadius: "8px",
+          borderWidth: 1,
+          borderColor: "var(--color-border)",
+        },
+      };
+    case "grid":
+      return {
+        name: "CSS Grid",
+        type: "grid",
+        sizing: { widthMode: "fill", heightMode: "hug", minHeight: 72 },
+        positioning: { mode: "flow" },
+        grid: {
+          columns: 2,
+          gap: "16px",
+          paddingTop: "12px",
+          paddingRight: "12px",
+          paddingBottom: "12px",
+          paddingLeft: "12px",
+          align: "stretch",
+        },
+        styles: {
+          background: "rgba(15, 23, 42, 0.03)",
+          borderRadius: "8px",
+          borderWidth: 1,
+          borderColor: "var(--color-border)",
+        },
+      };
+    case "text":
+      return {
+        name: "Text",
+        type: "text",
+        sizing: { widthMode: "hug", heightMode: "hug" },
+        positioning: { mode: "flow" },
+        styles: { color: "var(--color-text)" },
+        text: {
+          content: "New text",
+          style: { fontFamily: "Inter", fontSize: 15, fontWeight: 500 },
+        },
+      };
+    case "rect":
+      return {
+        name: "Rectangle",
+        type: "vector",
+        sizing: { widthMode: "fixed", heightMode: "fixed", width: 96, height: 64 },
+        positioning: { mode: "flow" },
+        styles: {},
+        vector: {
+          shapeKind: "rect",
+          viewBox: { width: 96, height: 64 },
+          pathData: "M 10 1 H 86 A 9 9 0 0 1 95 10 V 54 A 9 9 0 0 1 86 63 H 10 A 9 9 0 0 1 1 54 V 10 A 9 9 0 0 1 10 1 Z",
+          closed: true,
+          fill: "var(--color-accent)",
+          stroke: "none",
+          strokeWidth: 0,
+        },
+      };
+    case "ellipse":
+      return {
+        name: "Ellipse",
+        type: "vector",
+        sizing: { widthMode: "fixed", heightMode: "fixed", width: 64, height: 64 },
+        positioning: { mode: "flow" },
+        styles: {},
+        vector: {
+          shapeKind: "ellipse",
+          viewBox: { width: 64, height: 64 },
+          pathData: "M 32 1 A 31 31 0 1 0 32 63 A 31 31 0 1 0 32 1 Z",
+          closed: true,
+          fill: "var(--color-accent)",
+          stroke: "none",
+          strokeWidth: 0,
+        },
+      };
+    case "line":
+    case "arrow":
+      return {
+        name: tool === "arrow" ? "Arrow" : "Line",
+        type: "vector",
+        sizing: { widthMode: "fixed", heightMode: "fixed", width: 24, height: 24 },
+        positioning: { mode: "flow" },
+        styles: {},
+        vector: {
+          shapeKind: tool,
+          viewBox: { width: 24, height: 24 },
+          pathData:
+            tool === "arrow"
+              ? "M 5 12 H 19 M 13 6 L 19 12 L 13 18"
+              : "M 2 12 H 22",
+          fill: "none",
+          stroke: "var(--color-text)",
+          strokeWidth: 2,
+          strokeLinecap: "round",
+          strokeLinejoin: "round",
+        },
+      };
+    case "polygon":
+    case "star":
+      return {
+        name: tool === "star" ? "Star" : "Polygon",
+        type: "vector",
+        sizing: { widthMode: "fixed", heightMode: "fixed", width: 48, height: 48 },
+        positioning: { mode: "flow" },
+        styles: {},
+        vector: {
+          shapeKind: tool,
+          viewBox: { width: 48, height: 48 },
+          pathData:
+            tool === "star"
+              ? "M 24 4 L 29.8 16.2 L 43.2 18.1 L 33.6 27.4 L 35.9 40.8 L 24 34.4 L 12.1 40.8 L 14.4 27.4 L 4.8 18.1 L 18.2 16.2 Z"
+              : "M 24 4 L 42 15 L 42 33 L 24 44 L 6 33 L 6 15 Z",
+          closed: true,
+          fill: "var(--color-accent)",
+          stroke: "none",
+          strokeWidth: 0,
+        },
+      };
+    default:
+      return null;
+  }
+}
+
 export function ComponentsSpace() {
   const doc = useStudioStore((s) => s.doc);
   const past = useStudioStore((s) => s.past);
   const activeComponentId = useStudioStore((s) => s.activeComponentId);
+  const activeTool = useStudioStore((s) => s.activeTool);
   const selectedNodeIds = useStudioStore((s) => s.selectedNodeIds);
   const activeInteractiveState = useStudioStore((s) => s.activeInteractiveState);
   const previewFontFamily = useStudioStore((s) => s.previewFontFamily);
@@ -737,11 +895,12 @@ export function ComponentsSpace() {
   const annotations = useStudioStore((s) => s.annotations);
   const isApplyingAnnotations = useStudioStore((s) => s.isApplyingAnnotations);
 
-  const setActiveComponentId = useStudioStore((s) => s.setActiveComponentId);
+  const setActiveTool = useStudioStore((s) => s.setActiveTool);
   const setSelectedNodeIds = useStudioStore((s) => s.setSelectedNodeIds);
   const setActiveSpace = useStudioStore((s) => s.setActiveSpace);
   const setActiveInteractiveState = useStudioStore((s) => s.setActiveInteractiveState);
   const addComponentVariant = useStudioStore((s) => s.addComponentVariant);
+  const addNode = useStudioStore((s) => s.addNode);
   const instantiateComponent = useStudioStore((s) => s.instantiateComponent);
   const addAnnotation = useStudioStore((s) => s.addAnnotation);
   const removeAnnotation = useStudioStore((s) => s.removeAnnotation);
@@ -754,9 +913,17 @@ export function ComponentsSpace() {
   const persistNow = useStudioStore((s) => s.persistNow);
   const showToast = useStudioStore((s) => s.showToast);
 
-  // Agentation interaction mode (Annotate ON by default!)
-  const [interactionMode, setInteractionMode] =
-    useState<EditInteractionMode>("annotate");
+  // Synced directly to the global TopBar activeTool!
+  // Default ("select") lets you click & dial in Right Inspector; "comment" (C) drops Agent Feedback pins!
+  const interactionMode: EditInteractionMode =
+    activeTool === "comment" ? "annotate" : "select";
+  const setInteractionMode = useCallback(
+    (mode: EditInteractionMode) => {
+      setActiveTool(mode === "annotate" ? "comment" : "select");
+      if (mode === "select") setDraftTarget(null);
+    },
+    [setActiveTool]
+  );
   const [draftTarget, setDraftTarget] = useState<DraftAnnotationTarget | null>(null);
   const [draftInstruction, setDraftInstruction] = useState("");
   const [activePinDetail, setActivePinDetail] = useState<ActivePinDetail | null>(null);
@@ -1202,102 +1369,35 @@ export function ComponentsSpace() {
     ? getQuickChipsForNodeType(draftTarget.targetNodeType)
     : [];
 
+  const handleSelectOrInsertNode = useCallback(
+    (nodeId: string) => {
+      if (INSERTABLE_EDIT_TOOLS.has(activeTool)) {
+        const spec = createEditToolNodeSpec(activeTool);
+        if (spec) {
+          const clicked = doc.nodes[nodeId];
+          const targetParentId =
+            clicked && (clicked.type === "stack" || clicked.type === "grid")
+              ? clicked.id
+              : clicked?.parentId ?? nodeId;
+          const newId = addNode(targetParentId, spec);
+          if (newId) {
+            setSelectedNodeIds([newId]);
+            showToast(`Added ${spec.name} inside component`);
+          }
+          setActiveTool("select");
+          return;
+        }
+      }
+      setSelectedNodeIds([nodeId]);
+    },
+    [activeTool, doc.nodes, addNode, setSelectedNodeIds, setActiveTool, showToast]
+  );
+
   return (
     <div className="flex h-full flex-1 flex-col overflow-hidden bg-[#ECEAF4] text-slate-900">
       <style dangerouslySetInnerHTML={{ __html: compiledCss }} />
 
-      {/* ── CLEAN HORIZONTAL COMPONENT LIBRARY STRIP ── */}
-      <div className="flex shrink-0 items-center justify-between gap-3 border-b border-purple-500/15 bg-white px-4 py-2">
-        <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto">
-          <span className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-purple-200 bg-purple-50 px-2 py-1 font-mono text-[10px] font-semibold uppercase tracking-[0.06em] text-purple-700">
-            <Component className="h-3 w-3 text-purple-600" />
-            Components
-            <span className="rounded bg-white/80 px-1 text-[9px] tabular-nums text-purple-800">
-              {componentList.length}
-            </span>
-          </span>
-
-          <div className="h-4 w-[1px] shrink-0 bg-slate-900/10" />
-
-          {componentList.length === 0 ? (
-            <span className="text-[11px] text-slate-400">
-              No saved components yet — build one with AI or start from blank
-            </span>
-          ) : (
-            <div className="flex items-center gap-1.5">
-              {componentList.map((comp) => {
-                const isSelected = activeComponent?.id === comp.id;
-                const count = getAllComponentInstances(doc, comp.id).length;
-                const variantCount = Object.keys(comp.variants).length;
-                const queuedCount = annotations.filter(
-                  (a) => a.componentId === comp.id && a.status === "queued"
-                ).length;
-
-                return (
-                  <button
-                    key={comp.id}
-                    type="button"
-                    onClick={() => {
-                      setActiveComponentId(comp.id);
-                      const rootId = getComponentVariantRootId(
-                        comp,
-                        comp.defaultVariant
-                      );
-                      if (rootId) setSelectedNodeIds([rootId]);
-                    }}
-                    className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-medium transition-all ${
-                      isSelected
-                        ? "border-purple-400 bg-purple-50 text-purple-900 shadow-xs"
-                        : "border-slate-900/10 bg-[#F7F8FA] text-slate-700 hover:border-purple-300 hover:bg-purple-50/40 hover:text-slate-900"
-                    }`}
-                  >
-                    <Component
-                      className={`h-3 w-3 shrink-0 ${
-                        isSelected ? "text-purple-600" : "text-purple-500/70"
-                      }`}
-                    />
-                    <span>{comp.name}</span>
-                    <span className="font-mono text-[9.5px] tabular-nums text-slate-400">
-                      {variantCount}v
-                    </span>
-                    {count > 0 && (
-                      <span className="rounded-full bg-white px-1.5 py-0.2 font-mono text-[9px] tabular-nums text-purple-700 ring-1 ring-purple-200">
-                        {count}×
-                      </span>
-                    )}
-                    {queuedCount > 0 && (
-                      <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-purple-600 px-1 font-mono text-[9px] font-bold tabular-nums text-white">
-                        {queuedCount}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          )}
-        </div>
-
-        <div className="flex shrink-0 items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => setActiveSpace("build-component")}
-            className="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-md bg-purple-600 px-2.5 text-[11px] font-semibold text-white shadow-xs transition-colors hover:bg-purple-700"
-          >
-            <Sparkles className="h-3 w-3" />
-            + Build with AI
-          </button>
-          <button
-            type="button"
-            onClick={handleCreateNewComponent}
-            className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-md border border-slate-900/12 bg-white px-2.5 text-[11px] font-semibold text-slate-700 transition-colors hover:border-purple-300 hover:bg-purple-50 hover:text-purple-800"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            Blank
-          </button>
-        </div>
-      </div>
-
-      {/* ── MAIN STAGE: AGENTATION DIRECT EDIT STUDIO + LIVE VARIANT MATRIX ── */}
+      {/* ── MAIN STAGE: DIRECT COMPONENT EDIT STUDIO + LIVE VARIANT MATRIX ── */}
       <div className="relative flex flex-1 flex-col overflow-hidden">
         {!activeComponent ? (
           <div
@@ -1564,7 +1664,7 @@ export function ComponentsSpace() {
                                 pinNumberById={pinNumberById}
                                 draftTarget={draftTarget}
                                 activePinId={activePinDetail?.annotationId ?? null}
-                                onSelectNode={(id) => setSelectedNodeIds([id])}
+                                onSelectNode={handleSelectOrInsertNode}
                                 onOpenDraft={handleOpenDraft}
                                 onSelectPin={handleSelectPin}
                                 emptyLabel="Fallback variant"
@@ -1656,7 +1756,7 @@ export function ComponentsSpace() {
                                   pinNumberById={pinNumberById}
                                   draftTarget={draftTarget}
                                   activePinId={activePinDetail?.annotationId ?? null}
-                                  onSelectNode={(id) => setSelectedNodeIds([id])}
+                                  onSelectNode={handleSelectOrInsertNode}
                                   onOpenDraft={handleOpenDraft}
                                   onSelectPin={handleSelectPin}
                                   className={`flex flex-1 overflow-x-auto p-6 ${
@@ -1908,34 +2008,43 @@ export function ComponentsSpace() {
                         className={`inline-block h-2 w-2 rounded-full ${
                           interactionMode === "annotate"
                             ? "bg-purple-600 shadow-[0_0_0_3px_rgba(147,51,234,0.18)]"
-                            : "bg-slate-400"
+                            : INSERTABLE_EDIT_TOOLS.has(activeTool)
+                              ? "bg-indigo-600 shadow-[0_0_0_3px_rgba(79,70,229,0.18)]"
+                              : "bg-slate-400"
                         }`}
                       />
                       {interactionMode === "annotate" ? (
                         <span>
                           <strong className="font-semibold text-slate-900">
-                            Annotate Mode:
+                            Feedback Pin Mode (C):
                           </strong>{" "}
-                          click any element on the component to edit directly
+                          click any element to leave an Agent edit pin
+                        </span>
+                      ) : INSERTABLE_EDIT_TOOLS.has(activeTool) ? (
+                        <span>
+                          <strong className="font-semibold text-slate-900">
+                            Insert {activeTool}:
+                          </strong>{" "}
+                          click any container on the component to add it
                         </span>
                       ) : (
                         <span>
                           <strong className="font-semibold text-slate-900">
-                            Select Mode:
+                            Select Mode (V):
                           </strong>{" "}
-                          click any layer to adjust in the Right Inspector
+                          click any layer to adjust in the Right Sidebar
                         </span>
                       )}
                     </div>
 
-                    {interactionMode === "select" && (
+                    {interactionMode === "select" && !INSERTABLE_EDIT_TOOLS.has(activeTool) && (
                       <button
                         type="button"
                         onClick={() => setInteractionMode("annotate")}
                         className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-purple-50 px-2.5 py-1 text-[11px] font-semibold text-purple-700 ring-1 ring-purple-200 transition-colors hover:bg-purple-100"
                       >
                         <Crosshair className="h-3 w-3" />
-                        Switch to Annotate
+                        Feedback Pin (C)
                       </button>
                     )}
 

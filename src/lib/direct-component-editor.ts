@@ -178,12 +178,179 @@ function findMatchingCatalogComponent(
   return null;
 }
 
+function normalizeNameStem(name: string): string {
+  return name
+    .toLowerCase()
+    .replace(/\b(?:#?\d+|one|two|three|four|five|six|first|second|third|fourth|a|b|c)\b/g, "")
+    .replace(/[^a-z]+/g, " ")
+    .trim();
+}
+
+function findDirectSimilarSiblings(
+  node: SceneNode,
+  subtreeNodes: Record<string, SceneNode>
+): SceneNode[] {
+  if (!node.parentId) return [node];
+  const parent = subtreeNodes[node.parentId];
+  if (!parent) return [node];
+
+  const sameTypeSiblings = parent.children
+    .map((cid) => subtreeNodes[cid])
+    .filter((s): s is SceneNode => Boolean(s && s.type === node.type));
+
+  if (sameTypeSiblings.length <= 1) return [node];
+
+  // 1. Name-stem grouping (e.g. "Testimonial 1..4", "Card 1..3", "Tier 1..3")
+  const stem = normalizeNameStem(node.name);
+  if (stem.length >= 2) {
+    const byStem = sameTypeSiblings.filter((s) => normalizeNameStem(s.name) === stem);
+    if (byStem.length >= 2) return byStem;
+  }
+
+  // 2. Structural sibling similarity (same border/hover/shadow card fingerprint)
+  const hasCardLook = (n: SceneNode) =>
+    Boolean(
+      (n.styles.borderWidth && n.styles.borderWidth > 0) ||
+        n.styles.boxShadow ||
+        n.stateStyles?.hover?.background ||
+        n.stateStyles?.hover?.boxShadow
+    );
+  if (hasCardLook(node)) {
+    const cardLike = sameTypeSiblings.filter((s) => s.id === node.id || hasCardLook(s));
+    if (cardLike.length >= 2) return cardLike;
+  }
+
+  return sameTypeSiblings;
+}
+
 /**
- * Deterministic fast-path patcher for crisp, unambiguous visual/style/copy/component-swap annotations
- * (e.g. "change the text to white", "replace this with our button component", "padding 32px").
- * Returns null if the annotation requires creative LLM reasoning.
+ * Finds all structurally similar nodes in the component subtree when an annotation
+ * targets "every card", "all cards", "all quotes", "every button", etc.
+ */
+export function findSimilarTargetsForAnnotation(
+  targetNode: SceneNode,
+  instruction: string,
+  subtreeNodes: Record<string, SceneNode>
+): SceneNode[] {
+  const lower = instruction.toLowerCase();
+
+  // If the user explicitly references cards/tiles/items/testimonials while clicking a child inside one,
+  // walk up to the card container first and collect all its sibling cards!
+  const mentionsCardNoun = /\b(?:cards?|tiles?|testimonials?|tiers?|items?|boxes?)\b/i.test(lower);
+  if (mentionsCardNoun) {
+    let cur: SceneNode | undefined = targetNode;
+    let depth = 0;
+    while (cur && depth < 5) {
+      const sibs = findDirectSimilarSiblings(cur, subtreeNodes);
+      if (sibs.length >= 2 && (cur.type === "stack" || cur.type === "grid")) {
+        return sibs;
+      }
+      cur = cur.parentId ? subtreeNodes[cur.parentId] : undefined;
+      depth++;
+    }
+  }
+
+  // Direct similar siblings (e.g. Testimonial 1 -> Testimonial 1..4)
+  const directSibs = findDirectSimilarSiblings(targetNode, subtreeNodes);
+  if (directSibs.length >= 2) {
+    return directSibs;
+  }
+
+  // Cousin matching: e.g. user pinned "Quote" or "Author" inside Testimonial 1 and asked to update all quotes/authors!
+  let ancestor = targetNode.parentId ? subtreeNodes[targetNode.parentId] : undefined;
+  let depth = 0;
+  const targetStem = normalizeNameStem(targetNode.name);
+  while (ancestor && depth < 4) {
+    const ancestorSibs = findDirectSimilarSiblings(ancestor, subtreeNodes);
+    if (ancestorSibs.length >= 2) {
+      const cousins: SceneNode[] = [];
+      for (const sibCard of ancestorSibs) {
+        const walk = (id: string) => {
+          const n = subtreeNodes[id];
+          if (!n) return;
+          if (
+            n.type === targetNode.type &&
+            (n.id === targetNode.id ||
+              (targetStem.length >= 2 && normalizeNameStem(n.name) === targetStem))
+          ) {
+            cousins.push(n);
+          }
+          for (const cid of n.children) walk(cid);
+        };
+        walk(sibCard.id);
+      }
+      if (cousins.length >= 2) return cousins;
+    }
+    ancestor = ancestor.parentId ? subtreeNodes[ancestor.parentId] : undefined;
+    depth++;
+  }
+
+  return [targetNode];
+}
+
+function wantsBulkSimilarTargets(lower: string): boolean {
+  return (
+    /\b(?:every|all|each)\b/i.test(lower) ||
+    /\b(?:cards|tiles|items|testimonials|quotes|authors|buttons|badges|tiers|boxes)\b/i.test(lower) ||
+    /\b(?:across\s+the\s+grid|all\s+of\s+them|the\s+rest|other\s+cards)\b/i.test(lower)
+  );
+}
+
+/**
+ * Deterministic fast-path patcher for crisp, unambiguous visual/style/copy/component-swap annotations.
+ * Automatically fans out across structurally similar sibling/cousin layers when the user says
+ * "every card", "all cards", "all quotes", etc.!
  */
 export function parseDeterministicDirectPatches(
+  annotation: AnnotationEditItem,
+  subtreeNodes: Record<string, SceneNode>,
+  tokens: DesignTokens,
+  componentCatalog?: ComponentCatalogEntry[],
+  activeComponentId?: string | null
+): { patches: DirectNodePatch[]; summary: string } | null {
+  const rootTarget = subtreeNodes[annotation.targetNodeId];
+  if (!rootTarget) return null;
+
+  const lower = annotation.instruction.trim().toLowerCase();
+  const bulk = wantsBulkSimilarTargets(lower);
+  const targets = bulk
+    ? findSimilarTargetsForAnnotation(rootTarget, annotation.instruction, subtreeNodes)
+    : [rootTarget];
+
+  if (targets.length === 1) {
+    return parseSingleNodeDeterministicPatch(
+      { ...annotation, targetNodeId: targets[0].id, targetNodeName: targets[0].name },
+      subtreeNodes,
+      tokens,
+      componentCatalog,
+      activeComponentId
+    );
+  }
+
+  const mergedPatches: DirectNodePatch[] = [];
+  let firstSummary = "";
+  for (const t of targets) {
+    const res = parseSingleNodeDeterministicPatch(
+      { ...annotation, targetNodeId: t.id, targetNodeName: t.name },
+      subtreeNodes,
+      tokens,
+      componentCatalog,
+      activeComponentId
+    );
+    if (res && res.patches.length > 0) {
+      mergedPatches.push(...res.patches);
+      if (!firstSummary) firstSummary = res.summary;
+    }
+  }
+
+  if (mergedPatches.length === 0) return null;
+  return {
+    patches: mergedPatches,
+    summary: `Applied to all ${targets.length} similar layers: ${firstSummary}`,
+  };
+}
+
+function parseSingleNodeDeterministicPatch(
   annotation: AnnotationEditItem,
   subtreeNodes: Record<string, SceneNode>,
   tokens: DesignTokens,
@@ -507,10 +674,21 @@ export function parseDeterministicDirectPatches(
     changes.push("radius → 0px");
   }
 
-  if (/\b(?:remove|no)\s+shadow\b/i.test(lower)) {
+  let mainStateStyles: DirectNodePatch["stateStyles"] | undefined;
+  if (
+    /\b(?:remove|no|clear|strip|delete)\s+(?:the\s+|all\s+)?(?:drop\s+|box\s+|hard\s+|offset\s+)?shadows?\b/i.test(
+      lower
+    )
+  ) {
     mainStyles.boxShadow = "none";
-    changes.push("removed shadow");
-  } else if (/\b(?:add|more|elevated|drop)\s+shadow\b/i.test(lower)) {
+    if (node.stateStyles?.hover?.boxShadow) {
+      mainStateStyles = {
+        ...(mainStateStyles ?? {}),
+        hover: { ...(mainStateStyles?.hover ?? {}), boxShadow: "none" },
+      };
+    }
+    changes.push("removed drop shadow");
+  } else if (/\b(?:add|more|elevated)\s+(?:a\s+)?(?:drop\s+)?shadow\b/i.test(lower)) {
     mainStyles.boxShadow = "var(--shadow-card)";
     changes.push("shadow → card");
   }
@@ -840,6 +1018,7 @@ export function parseDeterministicDirectPatches(
   if (mainShader !== undefined) mainPatch.shader = mainShader;
   if (mainMotion !== undefined) mainPatch.motion = mainMotion;
   if (mainWidget !== undefined) mainPatch.widget = mainWidget;
+  if (mainStateStyles !== undefined) mainPatch.stateStyles = mainStateStyles;
 
   return {
     patches: [mainPatch, ...patches],
@@ -1025,14 +1204,26 @@ export async function callLocalQwenDirectPatches(params: {
     catalogBlock,
     formatApprovedLibrariesForPrompt(),
     'Return ONLY a single raw JSON object with this exact shape: {"patches":[{"nodeId":"...","sizing":{"widthMode":"fill|hug|fixed","heightMode":"fill|hug|fixed","width":320,"height":200},"styles":{"color":"#FFFFFF","background":"...","borderRadius":"...","borderWidth":1,"borderColor":"...","boxShadow":"..."},"stateStyles":{"hover":{"background":"...","transform":"translateY(-2px)"}},"text":{"content":"...","style":{"fontSize":32,"fontWeight":600,"fontFamily":"...","textAlign":"center"}},"stack":{"direction":"row","gap":"16px","align":"stretch","paddingTop":"24px","paddingRight":"24px","paddingBottom":"24px","paddingLeft":"24px"},"fx":{"kind":"pixel-grid","color":"#FFFFFF","cellSize":18,"intensity":0.85,"interactive":true},"motion":{"preset":"float","hoverEffect":"lift","tapEffect":"press","spring":"snappy"},"replaceWithInstance":{"componentId":"<id from library>","propOverrides":{"title":"..."}}}],"summaries":{"<annotationId>":"concise 4-8 word summary of what changed"}}',
+    "- BULK / SIMILAR ELEMENT AWARENESS: Each annotation includes `similarNodeIds` (sibling cards or matching elements across cards). Whenever the user says 'every card', 'all cards', 'all quotes', 'each item', or similar plural language, emit patches for EVERY ID in `similarNodeIds`, not just the single `targetNodeId`!",
     "- For full-height / stretching inside a horizontal row, patch `sizing: { heightMode: \"fill\" }` on the child AND `stack: { align: \"stretch\" }` on its row parent.",
     "- For interactive/animated backgrounds or hover motion, ALWAYS emit real `fx` and/or `motion` objects from the Approved Libraries above — NEVER fake them with just `cursor: crosshair`!",
     "- If an annotation asks to replace a button/element with an existing component from the library, emit `replaceWithInstance` with that exact `componentId` and preserve the existing label via `propOverrides`.",
     "- If an annotation asks to change text color on a container stack, patch both the container and its descendant text node IDs so every text node updates cleanly.",
   ].join("\n");
 
+  const enrichedAnnotations = params.annotations.map((ann) => {
+    const tNode = params.subtreeNodes[ann.targetNodeId];
+    const similar = tNode
+      ? findSimilarTargetsForAnnotation(tNode, ann.instruction, params.subtreeNodes)
+      : [];
+    return {
+      ...ann,
+      similarNodeIds: similar.map((n) => n.id),
+    };
+  });
+
   const userPrompt = JSON.stringify({
-    annotations: params.annotations,
+    annotations: enrichedAnnotations,
     nodes: compactNodes,
   });
 

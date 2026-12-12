@@ -1,3 +1,4 @@
+import { jsonrepair } from "jsonrepair";
 import {
   aiBlueprintSchema,
   type AIBlueprintResponse,
@@ -7,7 +8,7 @@ import type {
   FreeformVariationPayload,
 } from "@/lib/freeform-ai-tree";
 import {
-  formatCreativeSeedDirective,
+  formatSingleSeededDirection,
   type CreativeSeedRoll,
 } from "@/lib/creative-seed";
 
@@ -450,69 +451,28 @@ export function extractJsonFromLlmOutput(raw: string): unknown {
         : cleaned.slice(firstBrace);
   }
 
-  // Attempt 1: direct parse
+  // Attempt 1: direct strict parse
   try {
     return JSON.parse(cleaned);
   } catch {
-    // continue to repairs
+    // continue to battle-tested jsonrepair
   }
 
-  // Attempt 2: strip trailing commas, escape literal control chars inside strings,
-  // and repair missing commas between adjacent objects/arrays outside strings
-  let inStr = false;
-  let esc = false;
-  let lastNonWs = "";
-  let repaired = "";
-  for (let i = 0; i < cleaned.length; i++) {
-    const ch = cleaned[i];
-    if (esc) {
-      repaired += ch;
-      esc = false;
-      continue;
-    }
-    if (ch === "\\" && inStr) {
-      repaired += ch;
-      esc = true;
-      continue;
-    }
-    if (ch === '"') {
-      if (!inStr && (lastNonWs === "}" || lastNonWs === "]" || lastNonWs === '"')) {
-        repaired += ",";
-      }
-      inStr = !inStr;
-      repaired += ch;
-      if (!inStr) lastNonWs = '"';
-      continue;
-    }
-    if (inStr) {
-      if (ch === "\n") repaired += "\\n";
-      else if (ch === "\r") repaired += "";
-      else if (ch === "\t") repaired += "\\t";
-      else repaired += ch;
-      continue;
-    }
-    if ((ch === "{" || ch === "[") && (lastNonWs === "}" || lastNonWs === "]")) {
-      repaired += ",";
-    }
-    repaired += ch;
-    if (!/\s/.test(ch)) {
-      lastNonWs = ch;
-    }
-  }
-  repaired = repaired.replace(/,\s*([}\]])/g, "$1");
+  // Attempt 2: jsonrepair handles missing commas, unquoted keys, single quotes,
+  // trailing commas, unescaped newlines, and truncated tails reliably
   try {
-    return JSON.parse(repaired);
+    return JSON.parse(jsonrepair(cleaned));
   } catch {
-    // continue to balanced truncation recovery
+    // continue to balanced truncation fallback
   }
 
-  // Attempt 3: close truncated or unbalanced JSON cleanly
-  const closed = tryCloseTruncatedJson(repaired);
+  // Attempt 3: balanced truncation closure + jsonrepair
+  const closed = tryCloseTruncatedJson(cleaned);
   if (closed) {
-    return JSON.parse(closed.replace(/,\s*([}\]])/g, "$1"));
+    return JSON.parse(jsonrepair(closed));
   }
 
-  return JSON.parse(repaired);
+  throw new Error("Could not repair or parse model JSON output");
 }
 
 const VALID_STYLES = ["editorial", "minimal", "bold"] as const;
@@ -831,8 +791,9 @@ export async function callLocalQwenChatReply(params: {
 
 /**
  * Unified, freeform Qwen 4 MLX design-director turn!
- * Qwen decides whether to converse/respond to feedback (`kind: "reply"`) OR author
- * 3 genuinely creative, structurally distinct recursive HTML/CSS Auto-Layout trees (`kind: "variations"`).
+ * Generates each variation (A, B, C) as a focused, compact single-tree call that shares
+ * an identical system prompt prefix (taking full advantage of Apple Silicon MLX APC caching!).
+ * This avoids giant 10KB JSON syntax failures while maximizing creative fidelity per direction.
  */
 export async function callLocalQwenFreeformTurn(params: {
   baseUrl: string;
@@ -864,153 +825,221 @@ export async function callLocalQwenFreeformTurn(params: {
         typeof entry.content === "string" &&
         entry.content.trim().length > 0
     )
-    .slice(-8)
+    .slice(-6)
     .map((entry) => ({
       role: entry.role,
-      content: entry.content.trim().slice(0, 600),
+      content: entry.content.trim().slice(0, 450),
     }));
 
-  // Neutral minimal structural schema example (deliberately generic so it never biases aesthetics!)
-  const schemaTemplate = JSON.stringify({
-    kind: "variations",
-    summary: "1 crisp sentence summarizing the 3 rolled directions.",
-    variations: [
-      {
-        label: "<Direction Name>",
-        subtitle: "<3-5 word visual cue>",
-        rationale: "<1 concise sentence explaining the craft decision>",
-        tree: {
-          type: "stack",
-          name: "Root",
-          direction: "row",
-          gap: "8px",
-          padding: "12px 20px",
-          align: "center",
-          justify: "center",
-          width: "hug",
-          styles: {
-            background: "var(--color-surface)",
-            borderRadius: "8px",
-            borderWidth: 1,
-            borderColor: "var(--color-border)",
-          },
-          hoverStyles: { borderColor: "var(--color-accent)" },
-          children: [
-            {
-              type: "text",
-              name: "Label",
-              content: "Action",
-              fontSize: 14,
-              fontWeight: 600,
-              color: "var(--color-text)",
-            },
-          ],
-        },
+  // Neutral minimal single-variation schema (shared prefix across calls A, B, C -> 100% MLX APC cache hit!)
+  const singleSchemaExample = JSON.stringify({
+    kind: "variation",
+    label: "<Direction Name>",
+    subtitle: "<3-5 word visual summary>",
+    rationale: "<1 crisp sentence on why this craft direction works>",
+    tree: {
+      type: "stack",
+      name: "Root",
+      direction: "row",
+      gap: "12px",
+      padding: "16px 24px",
+      align: "center",
+      justify: "center",
+      width: "hug",
+      styles: {
+        background: "var(--color-surface)",
+        borderRadius: "8px",
+        borderWidth: 1,
+        borderColor: "var(--color-border)",
       },
-    ],
+      hoverStyles: { borderColor: "var(--color-accent)" },
+      children: [
+        {
+          type: "text",
+          name: "Label",
+          content: "Action",
+          fontSize: 14,
+          fontWeight: 600,
+          color: "var(--color-text)",
+        },
+      ],
+    },
   });
 
-  const seedSection = params.seedRoll
-    ? ["", formatCreativeSeedDirective(params.seedRoll)]
-    : [];
-
-  const contract = [
+  const sharedSystemPrompt = [
     params.systemPrompt,
-    ...seedSection,
     "",
-    "OUTPUT CONTRACT — Return ONLY a single raw JSON object (no markdown fences, no commentary outside JSON):",
+    "SINGLE-VARIATION OUTPUT CONTRACT — Return ONLY a single raw JSON object (no markdown fences, no commentary outside JSON):",
+    '- For a design variation: {"kind":"variation","label":"...","subtitle":"...","rationale":"...","tree":{...}}',
     params.forceBuild
-      ? 'Always return {"kind":"variations","summary":"...","variations":[...EXACTLY 3 objects matching Variation A, B, C above...]}'
-      : [
-          '1. If the user is giving feedback, critiquing, rejecting options (e.g. "I don\'t like any of your options", "too generic", "no"), asking a question, or conversing: return {"kind":"reply","message":"Your concise, direct, helpful response"} — DO NOT generate variations!',
-          '2. If the user is asking to design/build/create a component, widget, or page section: return {"kind":"variations","summary":"1-2 crisp sentences","variations":[...EXACTLY 3 distinct objects following Variation A, B, and C above...]}',
-        ].join("\n"),
+      ? ""
+      : '- ONLY if the user message is conversational feedback/critique/rejection/question (NOT a design request): {"kind":"reply","message":"Your concise, helpful response"}',
     "",
-    "CRITICAL DESIGN RULES FOR VARIATIONS:",
-    "- MATCH THE EXACT SCALE & SCOPE OF WHAT WAS ASKED: If asked for a button -> build 3 SINGLE STANDALONE BUTTONS (width: \"hug\", 2–5 nodes each), NEVER a 3-card landing section! If asked for a search input -> build 3 standalone inputs (width: 340–400)! If asked for a badge/toast/toggle/avatar -> build 3 compact standalone widgets (width: \"hug\" or fixed 280–420px)! Only use width: \"fill\" for full-width page sections, heroes, navbars, pricing tables, or bento grids.",
-    "- STAY HARMONIOUS WITH THE ACTIVE DESIGN SYSTEM TOKENS while faithfully executing the distinct seeded directions A, B, and C (each must look unmistakably different in surface polarity, corner geometry, typography, and micro-detail).",
-    "- KEEP JSON COMPACT & VALID: Use crisp, realistic copy (never lorem ipsum). Keep trees clean and purposeful (2–6 nodes per compact widget, 6–16 nodes per larger section).",
-    "- Every node in `tree` has `type`: \"stack\" | \"grid\" | \"text\" | \"vector\". Stacks use `direction` (\"row\"|\"col\"), `gap`, `padding`, `align`, `justify`, `width` (\"hug\"|\"fill\"|number), `styles`, `hoverStyles`, `children`. Grids use `columns`, `gap`, `padding`, `width`, `styles`, `children`. Text nodes use `content`, `fontFamily`, `fontSize`, `fontWeight`, `letterSpacing`, `lineHeight`, `color`. Vector nodes use `pathData`, `viewBox`, `fill`, `stroke`, `strokeWidth`, `width`, `height`.",
-    `JSON shape reference: ${schemaTemplate}`,
-  ].join("\n");
+    "DESIGN & AUTO-LAYOUT RULES:",
+    '- MATCH EXACT ELEMENT SCALE: button -> single standalone button (width: "hug", 2–5 nodes); input -> standalone input (width: 340–400); toast/badge/toggle -> compact widget (width: "hug" or 300–420); hero/navbar/pricing/section -> full-width (width: "fill", 8–14 crisp, high-impact nodes).',
+    "- STAY HARMONIOUS WITH ACTIVE DESIGN SYSTEM TOKENS (`var(--color-accent)`, `var(--color-surface)`, `var(--color-canvas)`, `var(--color-text)`, `var(--color-border)`, active font families) while faithfully executing the specific rolled art-direction brief in the user message.",
+    "- STRICT AUTO LAYOUT NODE DSL: `type`: \"stack\" | \"grid\" | \"text\" | \"vector\". Stacks: `direction` (\"row\"|\"col\"), `gap`, `padding`, `align`, `justify`, `width` (\"hug\"|\"fill\"|number), `styles`, `hoverStyles`, `children`. Grids: `columns`, `gap`, `padding`, `width`, `styles`, `children`. Text: `content`, `fontFamily`, `fontSize`, `fontWeight`, `letterSpacing`, `lineHeight`, `color`. Vector: `pathData`, `viewBox`, `fill`, `stroke`, `strokeWidth`, `width`, `height`.",
+    "- Output compact, minified single-line JSON (no pretty-printing whitespace) with crisp, authentic copy (never lorem ipsum).",
+    `Schema reference: ${singleSchemaExample}`,
+  ]
+    .filter(Boolean)
+    .join("\n");
 
-  const messages: Array<{ role: "system" | "user" | "assistant"; content: string }> = [
-    { role: "system", content: contract },
-    ...sanitizedHistory,
-    { role: "user", content: params.userPrompt },
-  ];
+  const runSingleCall = async (
+    slotIdx: 0 | 1 | 2,
+    temperatureOverride?: number
+  ): Promise<
+    | { kind: "reply"; message: string }
+    | { kind: "variation"; payload: FreeformVariationPayload }
+  > => {
+    const slotBrief = params.seedRoll
+      ? formatSingleSeededDirection(params.seedRoll, slotIdx)
+      : `Craft Variation ${["A", "B", "C"][slotIdx]} with a bold, distinctive studio aesthetic.`;
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), params.timeoutMs ?? 150_000);
-  try {
-    const requestBody: Record<string, unknown> = {
-      model: params.modelId,
-      messages,
-      temperature: params.seedRoll?.temperature ?? 0.62,
-      top_p: 0.92,
-      max_tokens: 5200,
-      stream: false,
-      enable_thinking: false,
-    };
-    if (params.seedRoll) {
-      requestBody.seed = params.seedRoll.seed;
-    }
+    const userMessage = [
+      `DESIGN REQUEST: "${params.userPrompt}"`,
+      "",
+      slotBrief,
+      "",
+      "Return ONLY the single JSON object for this ONE variation.",
+    ].join("\n");
 
-    const res = await fetch(endpoint, {
-      method: "POST",
-      headers,
-      body: JSON.stringify(requestBody),
-      signal: controller.signal,
-    });
-    if (!res.ok) {
-      const errText = await res.text().catch(() => "");
-      throw new Error(`HTTP ${res.status}: ${errText.slice(0, 240)}`);
-    }
-    const data = (await res.json()) as {
-      choices?: Array<{ message?: { content?: string } }>;
-    };
-    const raw = data.choices?.[0]?.message?.content ?? "";
-    if (!raw.trim()) {
-      throw new Error("Local MLX Qwen returned an empty response");
-    }
+    const messages: Array<{ role: "system" | "user" | "assistant"; content: string }> = [
+      { role: "system", content: sharedSystemPrompt },
+      ...(slotIdx === 0 ? sanitizedHistory : []),
+      { role: "user", content: userMessage },
+    ];
 
-    // Try JSON extraction; if model replied in natural prose (conversational), treat cleanly as a reply!
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), params.timeoutMs ?? 90_000);
     try {
-      const parsed = extractJsonFromLlmOutput(raw) as Record<string, unknown>;
-      if (parsed?.kind === "reply" || (typeof parsed?.message === "string" && !Array.isArray(parsed?.variations))) {
-        return {
-          kind: "reply",
-          message: String(parsed.message ?? parsed.summary ?? stripThinkingTags(raw)),
-        };
-      }
-      const rawVars = Array.isArray(parsed?.variations)
-        ? (parsed.variations as FreeformVariationPayload[])
-        : [];
-      const usableVars = rawVars.filter((v) => v && (v.tree || v.root));
-      if (usableVars.length > 0) {
-        return {
-          kind: "variations",
-          summary: String(
-            parsed.summary ?? "Designed 3 genuinely distinct variations tailored to your prompt."
-          ),
-          variations: usableVars,
-        };
-      }
-    } catch (parseErr) {
-      const textOnly = stripThinkingTags(raw);
-      const looksLikeJson =
-        /^\s*[{[]/.test(textOnly) ||
-        /"variations"\s*:/.test(textOnly) ||
-        /"kind"\s*:\s*"variations"/.test(textOnly);
-      if (textOnly && !params.forceBuild && !looksLikeJson) {
-        return { kind: "reply", message: textOnly };
-      }
-      const detail = parseErr instanceof Error ? parseErr.message : String(parseErr);
-      throw new Error(`Invalid variation tree JSON: ${detail}`);
-    }
+      const derivedSeed = params.seedRoll
+        ? (params.seedRoll.seed + slotIdx * 7919) >>> 0
+        : undefined;
 
-    throw new Error("Model JSON contained no valid component trees");
-  } finally {
-    clearTimeout(timer);
+      const requestBody: Record<string, unknown> = {
+        model: params.modelId,
+        messages,
+        temperature: temperatureOverride ?? params.seedRoll?.temperature ?? 0.6,
+        top_p: 0.92,
+        max_tokens: 2200,
+        stream: false,
+        enable_thinking: false,
+      };
+      if (derivedSeed !== undefined) {
+        requestBody.seed = derivedSeed;
+      }
+
+      const res = await fetch(endpoint, {
+        method: "POST",
+        headers,
+        body: JSON.stringify(requestBody),
+        signal: controller.signal,
+      });
+      if (!res.ok) {
+        const errText = await res.text().catch(() => "");
+        throw new Error(`HTTP ${res.status}: ${errText.slice(0, 240)}`);
+      }
+      const data = (await res.json()) as {
+        choices?: Array<{ message?: { content?: string } }>;
+      };
+      const raw = data.choices?.[0]?.message?.content ?? "";
+      if (!raw.trim()) {
+        throw new Error("Local MLX Qwen returned an empty response");
+      }
+
+      try {
+        const parsed = extractJsonFromLlmOutput(raw) as Record<string, unknown>;
+        if (
+          slotIdx === 0 &&
+          !params.forceBuild &&
+          (parsed?.kind === "reply" ||
+            (typeof parsed?.message === "string" && !parsed?.tree && !parsed?.root && !Array.isArray(parsed?.variations)))
+        ) {
+          return {
+            kind: "reply",
+            message: String(parsed.message ?? stripThinkingTags(raw)),
+          };
+        }
+
+        // Accept either single-variation shape `{ label, tree }` or wrapped `{ variations: [v] }`
+        if (parsed?.tree || parsed?.root) {
+          return {
+            kind: "variation",
+            payload: parsed as unknown as FreeformVariationPayload,
+          };
+        }
+        if (Array.isArray(parsed?.variations)) {
+          const first = (parsed.variations as FreeformVariationPayload[]).find(
+            (v) => v && (v.tree || v.root)
+          );
+          if (first) {
+            return { kind: "variation", payload: first };
+          }
+        }
+        throw new Error("Missing `tree` node in single-variation JSON");
+      } catch (parseErr) {
+        const textOnly = stripThinkingTags(raw);
+        const looksLikeJson =
+          /^\s*[{[]/.test(textOnly) ||
+          /"tree"\s*:/.test(textOnly) ||
+          /"variations"\s*:/.test(textOnly);
+        if (slotIdx === 0 && textOnly && !params.forceBuild && !looksLikeJson) {
+          return { kind: "reply", message: textOnly };
+        }
+        throw parseErr;
+      }
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
+  const collected: FreeformVariationPayload[] = [];
+  const slots: Array<0 | 1 | 2> = [0, 1, 2];
+  let lastError: unknown = null;
+
+  for (const slotIdx of slots) {
+    try {
+      const outcome = await runSingleCall(slotIdx);
+      if (outcome.kind === "reply") {
+        return { kind: "reply", message: outcome.message };
+      }
+      collected.push(outcome.payload);
+    } catch (err) {
+      lastError = err;
+      // Network/connection errors should fail fast without retrying 3x
+      const msg = err instanceof Error ? err.message : String(err);
+      if (/fetch failed|ECONNREFUSED|ENOTFOUND|network/i.test(msg)) {
+        throw err;
+      }
+      // Single clean retry at lower temperature for just this 1 variation
+      try {
+        const retryOutcome = await runSingleCall(slotIdx, 0.35);
+        if (retryOutcome.kind === "reply") {
+          return { kind: "reply", message: retryOutcome.message };
+        }
+        collected.push(retryOutcome.payload);
+      } catch (retryErr) {
+        lastError = retryErr;
+        console.warn(`[Studio AI] Variation ${["A", "B", "C"][slotIdx]} failed after retry:`, retryErr);
+      }
+    }
   }
+
+  if (collected.length === 0) {
+    throw lastError instanceof Error
+      ? lastError
+      : new Error("Local MLX Qwen produced no valid variations");
+  }
+
+  const labels = collected
+    .map((v, i) => v.label?.trim() || params.seedRoll?.directions[i]?.movement.name || `Option ${i + 1}`)
+    .join(", ");
+  const seedTag = params.seedRoll ? ` (${params.seedRoll.seedCode})` : "";
+
+  return {
+    kind: "variations",
+    summary: `Crafted ${collected.length} distinct art-directed variations${seedTag}: ${labels}.`,
+    variations: collected,
+  };
 }

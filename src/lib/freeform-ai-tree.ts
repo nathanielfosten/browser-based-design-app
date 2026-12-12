@@ -1212,3 +1212,365 @@ export function generateOfflineCompactWidgetVariations(
 
   return null;
 }
+
+/**
+ * Fully seed-driven offline section generator so even when Local Studio runs offline
+ * (without an LLM), every Re-roll Seed produces genuinely different structures,
+ * surface polarities, typography pairings, and corner grammars!
+ */
+export function generateOfflineSeededSectionVariations(
+  prompt: string,
+  context: AIVariationContext,
+  workflowMode: "build-component" | "edit-component" | "build-page",
+  seedRoll: CreativeSeedRoll
+): AIExplorationResult {
+  const rng = createSeededRng(seedRoll.seed ^ 0x517cc1b7);
+  const cleanTitle =
+    prompt
+      .trim()
+      .replace(/^(?:create|build|make|design|generate|give me|i want|let'?s do)\s+(?:a|an|some|the)?\s*/i, "")
+      .replace(/[.!?]+$/, "")
+      .slice(0, 64) || "Studio Component";
+  const titled = cleanTitle.charAt(0).toUpperCase() + cleanTitle.slice(1);
+
+  const radiusByGeom: Record<string, string> = {
+    sharp: "2px",
+    chamfer: "8px",
+    rounded: "16px",
+    pill: "24px",
+  };
+
+  const layouts: Array<"split" | "centered" | "rows" | "grid3"> = [
+    "split",
+    "centered",
+    "rows",
+    "grid3",
+  ];
+  // Shuffle layouts deterministically with seed
+  for (let i = layouts.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [layouts[i], layouts[j]] = [layouts[j], layouts[i]];
+  }
+
+  const variations: FreeformVariationPayload[] = seedRoll.directions.map((dir, idx) => {
+    const m = dir.movement;
+    const layout = layouts[idx % layouts.length];
+    const outerRadius = radiusByGeom[m.geometry] ?? "14px";
+    const cardRadius = m.geometry === "sharp" ? "2px" : m.geometry === "chamfer" ? "6px" : "12px";
+    const isDark = m.polarity === "dark" || m.polarity === "accent";
+    const innerCardBg = isDark ? "rgba(255,255,255,0.07)" : "var(--color-surface)";
+    const innerCardBorder = isDark ? "rgba(255,255,255,0.14)" : "var(--color-border)";
+    const ctaBg = m.polarity === "accent" ? "#FFFFFF" : "var(--color-accent)";
+    const ctaFg = m.polarity === "accent" ? "var(--color-accent)" : "#FFFFFF";
+
+    const eyebrowNode: RawAiNode = {
+      type: "text",
+      name: "Eyebrow",
+      content: `${seedRoll.seedCode} · ${m.name.toUpperCase()}`,
+      fontFamily: "JetBrains Mono",
+      fontSize: 11,
+      fontWeight: 600,
+      letterSpacing: 0.08,
+      color: isDark ? "rgba(255,255,255,0.72)" : "var(--color-accent)",
+    };
+
+    const headlineNode: RawAiNode = {
+      type: "text",
+      name: "Headline",
+      content: titled,
+      fontFamily: dir.fontFamily,
+      fontSize: layout === "centered" ? 44 : 36,
+      fontWeight: /serif/i.test(dir.fontFamily) ? 500 : 700,
+      lineHeight: 1.08,
+      textAlign: layout === "centered" ? "center" : "left",
+      color: m.offlineFg,
+    };
+
+    const bodyNode: RawAiNode = {
+      type: "text",
+      name: "Subcopy",
+      content: `${m.craftNotes} Bound cleanly to your active Design System tokens.`,
+      fontFamily: "Inter",
+      fontSize: 15,
+      lineHeight: 1.55,
+      textAlign: layout === "centered" ? "center" : "left",
+      color: m.offlineMuted,
+    };
+
+    const ctaRow: RawAiNode = {
+      type: "stack",
+      name: "Actions",
+      direction: "row",
+      gap: "12px",
+      align: "center",
+      justify: layout === "centered" ? "center" : "start",
+      width: "hug",
+      children: [
+        {
+          type: "stack",
+          name: "Primary CTA",
+          direction: "row",
+          padding: "11px 22px",
+          align: "center",
+          justify: "center",
+          width: "hug",
+          styles: {
+            background: ctaBg,
+            borderRadius: m.geometry === "sharp" ? "2px" : "999px",
+            cursor: "pointer",
+          },
+          children: [
+            {
+              type: "text",
+              name: "CTA Label",
+              content: "Explore Direction",
+              fontFamily: dir.fontFamily,
+              fontSize: 13,
+              fontWeight: 600,
+              color: ctaFg,
+            },
+          ],
+        },
+        {
+          type: "stack",
+          name: "Secondary Action",
+          direction: "row",
+          padding: "11px 18px",
+          align: "center",
+          justify: "center",
+          width: "hug",
+          styles: {
+            background: "transparent",
+            borderRadius: m.geometry === "sharp" ? "2px" : "999px",
+            borderWidth: 1,
+            borderColor: innerCardBorder,
+            cursor: "pointer",
+          },
+          children: [
+            {
+              type: "text",
+              name: "Secondary Label",
+              content: "Inspect Tokens",
+              fontFamily: "Inter",
+              fontSize: 13,
+              fontWeight: 500,
+              color: m.offlineFg,
+            },
+          ],
+        },
+      ],
+    };
+
+    let bodyStructure: RawAiNode[];
+    if (layout === "split") {
+      bodyStructure = [
+        {
+          type: "grid",
+          name: "Split Grid",
+          columns: 2,
+          gap: "28px",
+          width: "fill",
+          align: "center",
+          children: [
+            {
+              type: "stack",
+              name: "Lead Column",
+              direction: "col",
+              gap: "16px",
+              width: "fill",
+              children: [eyebrowNode, headlineNode, bodyNode, ctaRow],
+            },
+            {
+              type: "stack",
+              name: "Focal Stage Card",
+              direction: "col",
+              gap: "14px",
+              padding: "24px",
+              width: "fill",
+              styles: {
+                background: innerCardBg,
+                borderRadius: cardRadius,
+                borderWidth: 1,
+                borderColor: innerCardBorder,
+              },
+              children: [
+                {
+                  type: "text",
+                  name: "Stage Metric",
+                  content: "98.4%",
+                  fontFamily: dir.fontFamily,
+                  fontSize: 40,
+                  fontWeight: 600,
+                  color: m.offlineFg,
+                },
+                {
+                  type: "text",
+                  name: "Stage Caption",
+                  content: "Interactive token-bound Auto Layout stage ready for refinement.",
+                  fontSize: 13,
+                  color: m.offlineMuted,
+                },
+              ],
+            },
+          ],
+        },
+      ];
+    } else if (layout === "centered") {
+      bodyStructure = [
+        {
+          type: "stack",
+          name: "Centered Hero Stack",
+          direction: "col",
+          gap: "18px",
+          align: "center",
+          width: "fill",
+          children: [eyebrowNode, headlineNode, bodyNode, ctaRow],
+        },
+      ];
+    } else if (layout === "rows") {
+      bodyStructure = [
+        eyebrowNode,
+        headlineNode,
+        {
+          type: "stack",
+          name: "Editorial Rows",
+          direction: "col",
+          gap: "10px",
+          width: "fill",
+          children: [
+            { idx: "01", title: "Live Token Harmony", desc: "Bound directly to active colors, radii, and type scales." },
+            { idx: "02", title: "Strict Auto Layout", desc: "Pure Flexbox and CSS Grid flow across all breakpoints." },
+          ].map((row) => ({
+            type: "stack",
+            name: `Row ${row.idx}`,
+            direction: "row",
+            gap: "18px",
+            padding: "16px 20px",
+            align: "center",
+            justify: "between",
+            width: "fill",
+            styles: {
+              background: innerCardBg,
+              borderRadius: cardRadius,
+              borderWidth: 1,
+              borderColor: innerCardBorder,
+            },
+            children: [
+              {
+                type: "text",
+                name: "Index",
+                content: row.idx,
+                fontFamily: "JetBrains Mono",
+                fontSize: 12,
+                fontWeight: 600,
+                color: isDark ? "rgba(255,255,255,0.65)" : "var(--color-accent)",
+              },
+              {
+                type: "text",
+                name: "Row Title",
+                content: row.title,
+                fontFamily: dir.fontFamily,
+                fontSize: 16,
+                fontWeight: 600,
+                color: m.offlineFg,
+              },
+              {
+                type: "text",
+                name: "Row Desc",
+                content: row.desc,
+                fontSize: 13,
+                color: m.offlineMuted,
+              },
+            ],
+          })),
+        },
+      ];
+    } else {
+      bodyStructure = [
+        eyebrowNode,
+        headlineNode,
+        bodyNode,
+        {
+          type: "grid",
+          name: "3-Col Spec Grid",
+          columns: 3,
+          gap: "16px",
+          width: "fill",
+          children: ["Structure", "Interaction", "Precision"].map((label, i) => ({
+            type: "stack",
+            name: `Tile ${i + 1}`,
+            direction: "col",
+            gap: "8px",
+            padding: "20px",
+            width: "fill",
+            styles: {
+              background: innerCardBg,
+              borderRadius: cardRadius,
+              borderWidth: 1,
+              borderColor: innerCardBorder,
+            },
+            children: [
+              {
+                type: "text",
+                name: "Num",
+                content: `0${i + 1}`,
+                fontFamily: "JetBrains Mono",
+                fontSize: 11,
+                fontWeight: 600,
+                color: isDark ? "rgba(255,255,255,0.65)" : "var(--color-accent)",
+              },
+              {
+                type: "text",
+                name: "Title",
+                content: label,
+                fontFamily: dir.fontFamily,
+                fontSize: 17,
+                fontWeight: 600,
+                color: m.offlineFg,
+              },
+              {
+                type: "text",
+                name: "Desc",
+                content: "Modular Auto Layout block designed for clean code export.",
+                fontSize: 13,
+                color: m.offlineMuted,
+              },
+            ],
+          })),
+        },
+      ];
+    }
+
+    return {
+      label: m.name,
+      subtitle: `${layout} · ${m.polarity} · ${dir.fontFamily}`,
+      rationale: m.craftNotes,
+      tree: {
+        type: "stack",
+        name: `${m.name} Section`,
+        direction: "col",
+        gap: "24px",
+        padding: "44px 40px",
+        width: "fill",
+        styles: {
+          background: m.offlineBg,
+          borderRadius: outerRadius,
+          borderColor: m.offlineBorder,
+          borderWidth: m.offlineBorderWidth,
+          boxShadow: m.offlineShadow,
+        },
+        children: bodyStructure,
+      },
+    };
+  });
+
+  return hydrateFreeformVariations(
+    variations,
+    `Rolled **${seedRoll.seedCode}** to explore 3 distinct directions: ${seedRoll.directions.map((d) => d.movement.name).join(", ")}.`,
+    prompt,
+    context,
+    "Local Studio",
+    workflowMode,
+    seedRoll
+  );
+}

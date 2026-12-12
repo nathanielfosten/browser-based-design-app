@@ -515,3 +515,24 @@ export function formatCreativeSeedDirective(roll: CreativeSeedRoll): string {
 
   return lines.join("\n");
 }
+
+/**
+ * Formats a single rolled option (A, B, or C) for focused per-variation LLM generation.
+ * Keeps each completion compact (~500–900 tokens), dramatically increasing JSON reliability
+ * and creative fidelity while sharing a cacheable system prompt prefix on MLX APC!
+ */
+export function formatSingleSeededDirection(
+  roll: CreativeSeedRoll,
+  index: 0 | 1 | 2
+): string {
+  const d = roll.directions[index];
+  return [
+    `SEED ${roll.seedCode} · VARIATION ${d.slot} BRIEF — "${d.movement.name}" [${d.movement.polarity.toUpperCase()} / ${d.movement.geometry.toUpperCase()}]:`,
+    `- Surface & Radius: ${d.movement.surfaceRule} | Corner Radius: ${d.movement.radiusHint}`,
+    `- Typography: ${d.typeTreatment}`,
+    `- Craft & Micro-Detail: ${d.movement.craftNotes} ${d.microDetail}`,
+    `- Hover Interaction: ${d.hoverBehavior}`,
+    `- Multi-Element Composition (for sections/cards): ${d.sectionComposition}`,
+    `- Use "${d.movement.name}" (or a crisp bespoke variation of it) as \`label\`. Stay harmonious with the project's active Design System tokens.`,
+  ].join("\n");
+}

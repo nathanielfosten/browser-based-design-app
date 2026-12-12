@@ -13,11 +13,11 @@ import type {
 import { createDefaultTokens } from "@/data/starter-project";
 import { resolveTextStyle } from "@/lib/css-compiler";
 import {
-  generateLocalThreeVariations,
   type AIVariationContext,
 } from "@/lib/ai-variations";
 import {
   generateOfflineCompactWidgetVariations,
+  generateOfflineSeededSectionVariations,
   hydrateFreeformVariations,
   type FreeformVariationPayload,
 } from "@/lib/freeform-ai-tree";
@@ -25,6 +25,8 @@ import {
   formatCreativeSeedDirective,
   rollCreativeSeed,
 } from "@/lib/creative-seed";
+
+export const maxDuration = 300;
 import {
   callLocalQwenChatReply,
   callLocalQwenFreeformTurn,
@@ -691,7 +693,12 @@ export async function POST(req: Request) {
       if (compact) {
         return decorateExploration({ ...compact, provider: providerLabel });
       }
-      const fallbackSection = generateLocalThreeVariations(prompt, generationContext);
+      const fallbackSection = generateOfflineSeededSectionVariations(
+        prompt,
+        generationContext,
+        decision.workflowMode,
+        seedRoll
+      );
       return decorateExploration({ ...fallbackSection, provider: providerLabel });
     };
 

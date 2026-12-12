@@ -1,0 +1,398 @@
+export type StudioSpace = "pages" | "components" | "tokens";
+
+export type BreakpointKey = "desktop" | "tablet" | "mobile";
+
+export const BREAKPOINT_WIDTHS: Record<BreakpointKey, number> = {
+  desktop: 1440,
+  tablet: 834,
+  mobile: 390,
+};
+
+export const BREAKPOINT_LABELS: Record<BreakpointKey, string> = {
+  desktop: "Desktop · 1440",
+  tablet: "Tablet · 834",
+  mobile: "Mobile · 390",
+};
+
+export type ToolId =
+  | "select"
+  | "hand"
+  | "stack"
+  | "grid"
+  | "text"
+  | "rect"
+  | "ellipse"
+  | "line"
+  | "arrow"
+  | "polygon"
+  | "star"
+  | "pen"
+  | "icon"
+  | "comment";
+
+export type InteractiveState = "default" | "hover" | "active" | "focus";
+
+export type SizingMode = "hug" | "fill" | "fixed";
+
+export interface SizingSpec {
+  widthMode: SizingMode;
+  heightMode: SizingMode;
+  width?: number;
+  height?: number;
+  minWidth?: number;
+  maxWidth?: number;
+  minHeight?: number;
+  maxHeight?: number;
+}
+
+export interface PositionSpec {
+  /** Strict Flow-First: 'flow' by default. 'absolute' / 'sticky' require explicit opt-out. */
+  mode: "flow" | "absolute" | "sticky";
+  top?: number | null;
+  right?: number | null;
+  bottom?: number | null;
+  left?: number | null;
+  zIndex?: number;
+}
+
+export interface StackLayoutSpec {
+  direction: "row" | "col";
+  gap: string;
+  paddingTop: string;
+  paddingRight: string;
+  paddingBottom: string;
+  paddingLeft: string;
+  align: "start" | "center" | "end" | "stretch" | "baseline";
+  justify: "start" | "center" | "end" | "between" | "around";
+  wrap: boolean;
+}
+
+export interface GridLayoutSpec {
+  columns: number;
+  gap: string;
+  rowGap?: string;
+  paddingTop: string;
+  paddingRight: string;
+  paddingBottom: string;
+  paddingLeft: string;
+  align: "start" | "center" | "end" | "stretch";
+}
+
+export interface StyleProps {
+  background?: string;
+  backgroundGradient?: string;
+  color?: string;
+  opacity?: number;
+  borderRadius?: string;
+  borderColor?: string;
+  borderWidth?: number;
+  borderStyle?: "solid" | "dashed" | "dotted";
+  boxShadow?: string;
+  backdropBlur?: number;
+  overflow?: "visible" | "hidden" | "auto";
+  cursor?: string;
+  transition?: string;
+}
+
+export interface VariableAxes {
+  wght?: number;
+  wdth?: number;
+  opsz?: number;
+  slnt?: number;
+}
+
+export interface OpenTypeFeatures {
+  tnum?: boolean;
+  liga?: boolean;
+  ss01?: boolean;
+  smcp?: boolean;
+}
+
+export interface TextStyleSpec {
+  typographyTokenId?: string;
+  fontFamily?: string;
+  fontSize?: number;
+  fontWeight?: number;
+  lineHeight?: number;
+  letterSpacing?: number;
+  textAlign?: "left" | "center" | "right";
+  textTransform?: "none" | "uppercase" | "lowercase" | "capitalize";
+  italic?: boolean;
+  variableAxes?: VariableAxes;
+  openType?: OpenTypeFeatures;
+}
+
+export interface BezierPoint {
+  id: string;
+  x: number;
+  y: number;
+  handleIn?: { x: number; y: number } | null;
+  handleOut?: { x: number; y: number } | null;
+  kind: "corner" | "smooth";
+}
+
+export type VectorShapeKind =
+  | "rect"
+  | "ellipse"
+  | "line"
+  | "arrow"
+  | "polygon"
+  | "star"
+  | "path"
+  | "icon";
+
+export interface VectorSpec {
+  shapeKind: VectorShapeKind;
+  viewBox: { width: number; height: number };
+  pathData: string;
+  points?: BezierPoint[];
+  closed?: boolean;
+  fill: string;
+  stroke: string;
+  strokeWidth: number;
+  strokeDasharray?: string;
+  strokeLinecap?: "butt" | "round" | "square";
+  strokeLinejoin?: "miter" | "round" | "bevel";
+  cornerRadius?: number;
+  sides?: number;
+  innerRadius?: number;
+  iconName?: string;
+  rawSvgInner?: string;
+}
+
+export interface PrototypeInteraction {
+  trigger: "click";
+  action: "navigate" | "scrollTo" | "overlay" | "url";
+  targetId: string;
+  transition: "instant" | "fade" | "slide";
+}
+
+export type SceneNodeType =
+  | "stack"
+  | "grid"
+  | "text"
+  | "vector"
+  | "image"
+  | "instance"
+  | "slot";
+
+export interface InstanceSpec {
+  componentId: string;
+  variantSelection: Record<string, string>;
+  propOverrides: Record<string, string | boolean>;
+  nodeOverrides: Record<string, NodeOverride>;
+  slotChildren: Record<string, string[]>;
+}
+
+export interface SceneNode {
+  id: string;
+  name: string;
+  type: SceneNodeType;
+  parentId: string | null;
+  children: string[];
+  hidden?: boolean;
+  locked?: boolean;
+  sizing: SizingSpec;
+  positioning: PositionSpec;
+  styles: StyleProps;
+  stateStyles?: Partial<Record<Exclude<InteractiveState, "default">, Partial<StyleProps>>>;
+  stack?: StackLayoutSpec;
+  grid?: GridLayoutSpec;
+  text?: {
+    content: string;
+    style: TextStyleSpec;
+  };
+  vector?: VectorSpec;
+  image?: {
+    src: string;
+    alt: string;
+    objectFit: "cover" | "contain";
+  };
+  instance?: InstanceSpec;
+  slot?: {
+    slotName: string;
+    description?: string;
+  };
+  boundPropKey?: string;
+  interaction?: PrototypeInteraction;
+}
+
+export interface NodeOverride {
+  hidden?: boolean;
+  sizing?: Partial<SizingSpec>;
+  positioning?: Partial<PositionSpec>;
+  styles?: Partial<StyleProps>;
+  stack?: Partial<StackLayoutSpec>;
+  grid?: Partial<GridLayoutSpec>;
+  text?: {
+    content?: string;
+    style?: Partial<TextStyleSpec>;
+  };
+  vector?: Partial<VectorSpec>;
+}
+
+export interface ColorToken {
+  id: string;
+  name: string;
+  cssVar: string;
+  value: string;
+  group: "surface" | "text" | "accent" | "border" | "status";
+}
+
+export interface TypographyToken {
+  id: string;
+  name: string;
+  role: "display" | "heading" | "body" | "label" | "mono";
+  fontFamily: string;
+  fontSize: number;
+  fontWeight: number;
+  lineHeight: number;
+  letterSpacing: number;
+  variableAxes?: VariableAxes;
+  openType?: OpenTypeFeatures;
+}
+
+export interface SpacingToken {
+  id: string;
+  name: string;
+  cssVar: string;
+  value: string;
+}
+
+export interface RadiusToken {
+  id: string;
+  name: string;
+  cssVar: string;
+  value: string;
+}
+
+export interface ShadowToken {
+  id: string;
+  name: string;
+  cssVar: string;
+  value: string;
+}
+
+export interface DesignTokens {
+  colors: ColorToken[];
+  typography: TypographyToken[];
+  spacing: SpacingToken[];
+  radii: RadiusToken[];
+  shadows: ShadowToken[];
+}
+
+export interface ComponentVariantAxis {
+  id: string;
+  name: string;
+  options: string[];
+}
+
+export interface ComponentPropDef {
+  id: string;
+  key: string;
+  label: string;
+  type: "text" | "boolean" | "slot";
+  defaultValue: string | boolean;
+}
+
+export interface ComponentDefinition {
+  id: string;
+  name: string;
+  category: string;
+  description: string;
+  variantAxes: ComponentVariantAxis[];
+  /** Key format: "axisName=optionValue|axisName2=optionValue2" -> rootNodeId */
+  variants: Record<string, string>;
+  defaultVariant: Record<string, string>;
+  props: ComponentPropDef[];
+}
+
+export interface PageDefinition {
+  id: string;
+  name: string;
+  slug: string;
+  rootNodeId: string;
+  breakpointOverrides: {
+    tablet: Record<string, NodeOverride>;
+    mobile: Record<string, NodeOverride>;
+  };
+}
+
+export interface AIExplorationOption {
+  id: string;
+  label: string;
+  subtitle: string;
+  rationale: string;
+  rootNodeId: string;
+  componentId?: string;
+}
+
+export interface AIExploration {
+  id: string;
+  prompt: string;
+  createdAt: string;
+  targetSpace: StudioSpace;
+  targetPageId: string;
+  targetParentId: string | null;
+  replaceNodeId?: string | null;
+  options: AIExplorationOption[];
+  status: "active" | "resolved";
+}
+
+export interface CommentMessage {
+  id: string;
+  author: string;
+  text: string;
+  createdAt: string;
+}
+
+export interface CommentThread {
+  id: string;
+  pageId: string;
+  breakpoint: BreakpointKey;
+  anchorNodeId: string | null;
+  /** Coordinates relative to artboard top-left in px */
+  x: number;
+  y: number;
+  resolved: boolean;
+  createdAt: string;
+  messages: CommentMessage[];
+}
+
+export interface AIChatMessage {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  createdAt: string;
+  explorationId?: string;
+  provider?: string;
+}
+
+export interface DesignDocument {
+  id: string;
+  name: string;
+  shareId: string;
+  updatedAt: string;
+  tokens: DesignTokens;
+  components: Record<string, ComponentDefinition>;
+  pages: PageDefinition[];
+  nodes: Record<string, SceneNode>;
+  comments: CommentThread[];
+  explorations: AIExploration[];
+  chatHistory: AIChatMessage[];
+}
+
+export interface AIProviderSettings {
+  provider: "auto" | "anthropic" | "google" | "openai" | "local";
+  model: string;
+  apiKey: string;
+}
+
+export interface ProjectSummary {
+  id: string;
+  name: string;
+  shareId: string;
+  updatedAt: string;
+  pageCount: number;
+  componentCount: number;
+}

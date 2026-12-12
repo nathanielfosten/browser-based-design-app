@@ -6,6 +6,10 @@ import type {
   FreeformLlmStudioTurn,
   FreeformVariationPayload,
 } from "@/lib/freeform-ai-tree";
+import {
+  formatCreativeSeedDirective,
+  type CreativeSeedRoll,
+} from "@/lib/creative-seed";
 
 export function defaultMlxOrigin(env: NodeJS.ProcessEnv = process.env): string {
   if (env.STUDIO_MLX_ORIGIN?.trim()) {
@@ -838,6 +842,7 @@ export async function callLocalQwenFreeformTurn(params: {
   userPrompt: string;
   history?: LocalChatHistoryEntry[];
   forceBuild?: boolean;
+  seedRoll?: CreativeSeedRoll;
   timeoutMs?: number;
 }): Promise<FreeformLlmStudioTurn> {
   const baseUrl = normalizeBaseUrl(params.baseUrl);
@@ -865,38 +870,39 @@ export async function callLocalQwenFreeformTurn(params: {
       content: entry.content.trim().slice(0, 600),
     }));
 
-  const exampleButton = JSON.stringify({
+  // Neutral minimal structural schema example (deliberately generic so it never biases aesthetics!)
+  const schemaTemplate = JSON.stringify({
     kind: "variations",
-    summary: "Three genuinely different button styles.",
+    summary: "1 crisp sentence summarizing the 3 rolled directions.",
     variations: [
       {
-        label: "Tactile Pill",
-        subtitle: "Soft shadow + arrow icon",
-        rationale: "High-craft primary action pill.",
+        label: "<Direction Name>",
+        subtitle: "<3-5 word visual cue>",
+        rationale: "<1 concise sentence explaining the craft decision>",
         tree: {
           type: "stack",
-          name: "Button",
+          name: "Root",
           direction: "row",
           gap: "8px",
-          padding: "12px 24px",
+          padding: "12px 20px",
           align: "center",
           justify: "center",
           width: "hug",
           styles: {
-            background: "var(--color-accent)",
-            borderRadius: "999px",
-            boxShadow: "0 8px 20px rgba(79,70,229,0.28)",
-            cursor: "pointer",
+            background: "var(--color-surface)",
+            borderRadius: "8px",
+            borderWidth: 1,
+            borderColor: "var(--color-border)",
           },
-          hoverStyles: { background: "var(--color-accent-hover)" },
+          hoverStyles: { borderColor: "var(--color-accent)" },
           children: [
             {
               type: "text",
               name: "Label",
-              content: "Get Started",
+              content: "Action",
               fontSize: 14,
               fontWeight: 600,
-              color: "#FFFFFF",
+              color: "var(--color-text)",
             },
           ],
         },
@@ -904,23 +910,28 @@ export async function callLocalQwenFreeformTurn(params: {
     ],
   });
 
+  const seedSection = params.seedRoll
+    ? ["", formatCreativeSeedDirective(params.seedRoll)]
+    : [];
+
   const contract = [
     params.systemPrompt,
+    ...seedSection,
     "",
     "OUTPUT CONTRACT — Return ONLY a single raw JSON object (no markdown fences, no commentary outside JSON):",
     params.forceBuild
-      ? 'Always return {"kind":"variations","summary":"...","variations":[...3 objects...]}'
+      ? 'Always return {"kind":"variations","summary":"...","variations":[...EXACTLY 3 objects matching Variation A, B, C above...]}'
       : [
           '1. If the user is giving feedback, critiquing, rejecting options (e.g. "I don\'t like any of your options", "too generic", "no"), asking a question, or conversing: return {"kind":"reply","message":"Your concise, direct, helpful response"} — DO NOT generate variations!',
-          '2. If the user is asking to design/build/create a component, widget, or page section: return {"kind":"variations","summary":"1-2 crisp sentences","variations":[...EXACTLY 3 genuinely distinct objects...]}',
+          '2. If the user is asking to design/build/create a component, widget, or page section: return {"kind":"variations","summary":"1-2 crisp sentences","variations":[...EXACTLY 3 distinct objects following Variation A, B, and C above...]}',
         ].join("\n"),
     "",
     "CRITICAL DESIGN RULES FOR VARIATIONS:",
-    "- MATCH THE EXACT SCALE & SCOPE OF WHAT WAS ASKED: If asked for a button -> build 3 SINGLE STANDALONE BUTTONS (width: \"hug\", 2–4 nodes each), NEVER a 3-card landing section! If asked for a search input -> build 3 standalone inputs (width: 340–400)! If asked for a badge/toast/toggle/avatar -> build 3 compact standalone widgets (width: \"hug\" or fixed 280–420px)! Only use width: \"fill\" for full-width page sections, heroes, navbars, pricing tables, or bento grids.",
-    "- BE GENUINELY CREATIVE & STRUCTURALLY DIVERSE across the 3 variations: each option must have a truly distinct visual personality and geometry (e.g., tactile pill vs sharp brutalist offset-shadow vs hairline editorial vs dark obsidian contrast vs split asymmetric vs oversized typographic poster). Vary fontFamily (Inter, Instrument Serif, Space Grotesk, Playfair Display, JetBrains Mono, Plus Jakarta Sans), borderRadius, borders, shadows, colors, and hoverStyles. NEVER repeat the same 3-card template!",
+    "- MATCH THE EXACT SCALE & SCOPE OF WHAT WAS ASKED: If asked for a button -> build 3 SINGLE STANDALONE BUTTONS (width: \"hug\", 2–5 nodes each), NEVER a 3-card landing section! If asked for a search input -> build 3 standalone inputs (width: 340–400)! If asked for a badge/toast/toggle/avatar -> build 3 compact standalone widgets (width: \"hug\" or fixed 280–420px)! Only use width: \"fill\" for full-width page sections, heroes, navbars, pricing tables, or bento grids.",
+    "- STAY HARMONIOUS WITH THE ACTIVE DESIGN SYSTEM TOKENS while faithfully executing the distinct seeded directions A, B, and C (each must look unmistakably different in surface polarity, corner geometry, typography, and micro-detail).",
     "- KEEP JSON COMPACT & VALID: Use crisp, realistic copy (never lorem ipsum). Keep trees clean and purposeful (2–6 nodes per compact widget, 6–16 nodes per larger section).",
     "- Every node in `tree` has `type`: \"stack\" | \"grid\" | \"text\" | \"vector\". Stacks use `direction` (\"row\"|\"col\"), `gap`, `padding`, `align`, `justify`, `width` (\"hug\"|\"fill\"|number), `styles`, `hoverStyles`, `children`. Grids use `columns`, `gap`, `padding`, `width`, `styles`, `children`. Text nodes use `content`, `fontFamily`, `fontSize`, `fontWeight`, `letterSpacing`, `lineHeight`, `color`. Vector nodes use `pathData`, `viewBox`, `fill`, `stroke`, `strokeWidth`, `width`, `height`.",
-    `Compact example: ${exampleButton}`,
+    `JSON shape reference: ${schemaTemplate}`,
   ].join("\n");
 
   const messages: Array<{ role: "system" | "user" | "assistant"; content: string }> = [
@@ -932,18 +943,23 @@ export async function callLocalQwenFreeformTurn(params: {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), params.timeoutMs ?? 150_000);
   try {
+    const requestBody: Record<string, unknown> = {
+      model: params.modelId,
+      messages,
+      temperature: params.seedRoll?.temperature ?? 0.62,
+      top_p: 0.92,
+      max_tokens: 5200,
+      stream: false,
+      enable_thinking: false,
+    };
+    if (params.seedRoll) {
+      requestBody.seed = params.seedRoll.seed;
+    }
+
     const res = await fetch(endpoint, {
       method: "POST",
       headers,
-      body: JSON.stringify({
-        model: params.modelId,
-        messages,
-        temperature: 0.55,
-        top_p: 0.9,
-        max_tokens: 5200,
-        stream: false,
-        enable_thinking: false,
-      }),
+      body: JSON.stringify(requestBody),
       signal: controller.signal,
     });
     if (!res.ok) {

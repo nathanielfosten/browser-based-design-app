@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Check, Component, Layers, RotateCcw, Sparkles } from "lucide-react";
+import { Check, Component, Dices, Layers, RotateCcw, Sparkles } from "lucide-react";
 import { useStudioStore } from "@/store/studio-store";
 import { DomNodeRenderer } from "./DomNodeRenderer";
 import { ensureGoogleFontsLoaded } from "@/lib/google-fonts";
@@ -125,9 +125,11 @@ export const ExplorationStrip: React.FC<ExplorationStripProps> = ({
   layout = "row",
 }) => {
   const doc = useStudioStore((s) => s.doc);
+  const isAiGenerating = useStudioStore((s) => s.isAiGenerating);
   const pickExplorationWinner = useStudioStore((s) => s.pickExplorationWinner);
   const keepAllExplorationOptions = useStudioStore((s) => s.keepAllExplorationOptions);
   const revertExploration = useStudioStore((s) => s.revertExploration);
+  const setPendingAiPrompt = useStudioStore((s) => s.setPendingAiPrompt);
 
   const activeExplorations = doc.explorations.filter((e) => {
     if (e.status !== "active") return false;
@@ -225,6 +227,15 @@ export const ExplorationStrip: React.FC<ExplorationStripProps> = ({
                         Target: Page · {targetPage?.name ?? "Home"}
                       </span>
                     )}
+                    {exp.seedCode && (
+                      <span
+                        title={`Random creative seed ${exp.seed ?? ""} — click Re-roll for 3 brand-new directions`}
+                        className="inline-flex items-center gap-1 rounded-full border border-slate-900/10 bg-[#f5f6f9] px-2 py-0.5 font-mono text-[10px] font-medium text-slate-600"
+                      >
+                        <Dices className="h-2.5 w-2.5 text-slate-500" />
+                        {exp.seedCode}
+                      </span>
+                    )}
                   </div>
                   <p className="mt-0.5 max-w-[780px] truncate text-[12px] text-slate-600">
                     “{exp.prompt}”
@@ -233,6 +244,21 @@ export const ExplorationStrip: React.FC<ExplorationStripProps> = ({
               </div>
 
               <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={isAiGenerating}
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={() => {
+                    const promptToReroll = exp.prompt;
+                    revertExploration(exp.id);
+                    setPendingAiPrompt(promptToReroll);
+                  }}
+                  title="Spin a new random seed and generate 3 completely fresh directions"
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-900/12 bg-[#f5f6f9] px-3 py-1.5 text-[11px] font-medium text-slate-700 transition-colors hover:border-purple-300 hover:bg-purple-50 hover:text-purple-700 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  <Dices className="h-3.5 w-3.5" />
+                  Re-roll Seed
+                </button>
                 {!isComponentTarget && (
                   <button
                     type="button"

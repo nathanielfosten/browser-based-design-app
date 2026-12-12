@@ -264,10 +264,13 @@ export function AIStudioChat() {
           provider: data.provider || providerBadge.label,
         });
 
+        const seedSuffix = data.exploration.seedCode
+          ? ` (${data.exploration.seedCode})`
+          : "";
         showToast(
           wf === "build-page"
-            ? "3 variations ready — approve one to save & add to page"
-            : "3 component variations ready to approve"
+            ? `3 variations ready${seedSuffix} — approve one to save & add to page`
+            : `3 component variations ready${seedSuffix}`
         );
       } catch {
         addChatMessage({

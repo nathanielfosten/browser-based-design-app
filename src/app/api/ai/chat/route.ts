@@ -22,6 +22,10 @@ import {
   type FreeformVariationPayload,
 } from "@/lib/freeform-ai-tree";
 import {
+  formatCreativeSeedDirective,
+  rollCreativeSeed,
+} from "@/lib/creative-seed";
+import {
   callLocalQwenChatReply,
   callLocalQwenFreeformTurn,
   DEFAULT_MLX_BASE_URL,
@@ -43,6 +47,8 @@ interface ChatRequestBody {
   prompt?: string;
   mode?: AIChatMode;
   workflowMode?: AIWorkflowMode;
+  /** Optional explicit numeric seed for reproducible art-direction rolls */
+  seed?: number;
   activeComponentId?: string | null;
   activeComponentName?: string | null;
   recentHistory?: ChatHistoryItem[];
@@ -658,6 +664,9 @@ export async function POST(req: Request) {
       )
       .slice(-8);
 
+    // Spin a fresh stochastic PRNG seed for this generation (or honor explicit seed)
+    const seedRoll = rollCreativeSeed(generationContext.tokens, body.seed);
+
     const decorateExploration = <T extends { exploration: import("@/types/document").AIExploration }>(
       res: T
     ): T => ({
@@ -667,6 +676,8 @@ export async function POST(req: Request) {
         targetSpace: decision.targetSpace,
         workflowMode: decision.workflowMode,
         replaceComponentId: decision.replaceComponentId,
+        seed: seedRoll.seed,
+        seedCode: seedRoll.seedCode,
       },
     });
 
@@ -674,7 +685,8 @@ export async function POST(req: Request) {
       const compact = generateOfflineCompactWidgetVariations(
         prompt,
         generationContext,
-        decision.workflowMode
+        decision.workflowMode,
+        seedRoll
       );
       if (compact) {
         return decorateExploration({ ...compact, provider: providerLabel });
@@ -724,6 +736,7 @@ export async function POST(req: Request) {
           userPrompt: prompt,
           history: recentHistory,
           forceBuild: mode === "create",
+          seedRoll,
         });
 
         if (turn.kind === "reply") {
@@ -741,13 +754,14 @@ export async function POST(req: Request) {
             prompt,
             generationContext,
             resolved.label,
-            decision.workflowMode
+            decision.workflowMode,
+            seedRoll
           )
         );
         return NextResponse.json({ kind: "variations" as const, ...hydrated });
       }
 
-      // Cloud providers (Anthropic / Google / OpenAI) use the same freeform recursive tree contract
+      // Cloud providers (Anthropic / Google / OpenAI) use the same seeded freeform tree contract
       const model =
         resolved.kind === "anthropic"
           ? createAnthropic({ apiKey: resolved.apiKey })(resolved.modelId)
@@ -758,16 +772,20 @@ export async function POST(req: Request) {
       const cloudContract = [
         systemPrompt,
         "",
+        formatCreativeSeedDirective(seedRoll),
+        "",
         "Return ONLY raw JSON (no markdown fences):",
         mode === "create"
           ? '{"kind":"variations","summary":"...","variations":[{"label":"...","subtitle":"...","rationale":"...","tree":{...}}, ...3 total]}'
-          : 'Either {"kind":"reply","message":"..."} for feedback/questions, OR {"kind":"variations","summary":"...","variations":[...3 genuinely distinct recursive Auto-Layout trees...]} for design requests.',
-        'Match the exact scale requested: a button -> 3 standalone buttons (width: "hug"); an input -> 3 standalone inputs; a toast/badge -> 3 compact widgets; sections -> width: "fill". Make all 3 variations structurally and aesthetically distinct.',
+          : 'Either {"kind":"reply","message":"..."} for feedback/questions, OR {"kind":"variations","summary":"...","variations":[...3 genuinely distinct recursive Auto-Layout trees following Variation A, B, C above...]} for design requests.',
+        'Match the exact scale requested: a button -> 3 standalone buttons (width: "hug"); an input -> 3 standalone inputs; a toast/badge -> 3 compact widgets; sections -> width: "fill".',
       ].join("\n");
 
       const { text } = await generateText({
         model,
         system: cloudContract,
+        temperature: seedRoll.temperature,
+        seed: seedRoll.seed,
         messages: [
           ...recentHistory.map((m) => ({
             role: m.role,
@@ -803,7 +821,8 @@ export async function POST(req: Request) {
           prompt,
           generationContext,
           resolved.label,
-          decision.workflowMode
+          decision.workflowMode,
+          seedRoll
         )
       );
       return NextResponse.json({ kind: "variations" as const, ...hydrated });

@@ -344,6 +344,9 @@ export interface AIExploration {
   replaceComponentId?: string | null;
   /** Explicit workflow intent that produced this exploration */
   workflowMode?: "build-component" | "edit-component" | "build-page";
+  /** Random PRNG seed used to roll the 3 art-direction briefs */
+  seed?: number;
+  seedCode?: string;
   options: AIExplorationOption[];
   status: "active" | "resolved";
 }

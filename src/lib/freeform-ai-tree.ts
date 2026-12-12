@@ -8,6 +8,7 @@ import type {
   TextStyleSpec,
 } from "@/types/document";
 import type { AIExplorationResult, AIVariationContext } from "@/lib/ai-variations";
+import { createSeededRng, type CreativeSeedRoll } from "@/lib/creative-seed";
 
 export interface RawAiNode {
   type?: string;
@@ -539,7 +540,8 @@ export function hydrateFreeformVariations(
   prompt: string,
   context: AIVariationContext,
   providerLabel: string,
-  workflowMode: "build-component" | "edit-component" | "build-page"
+  workflowMode: "build-component" | "edit-component" | "build-page",
+  seedRoll?: CreativeSeedRoll
 ): AIExplorationResult {
   const expId = uid("exp");
   const allNodes: Record<string, SceneNode> = {};
@@ -584,6 +586,7 @@ export function hydrateFreeformVariations(
     targetParentId: context.targetParentId,
     replaceNodeId: context.replaceNodeId ?? null,
     workflowMode,
+    ...(seedRoll ? { seed: seedRoll.seed, seedCode: seedRoll.seedCode } : {}),
     options,
     status: "active",
   };
@@ -598,17 +601,145 @@ export function hydrateFreeformVariations(
 
 /**
  * Tailored compact widget offline generator (Buttons, Inputs, Badges, Toggles, Modals, Toasts)
- * so offline fallback NEVER turns "I want a button" into a 3-card landing section!
+ * so offline fallback NEVER turns "I want a button" into a 3-card landing section — and now
+ * respects the random CreativeSeedRoll so every offline run also explores fresh directions!
  */
 export function generateOfflineCompactWidgetVariations(
   prompt: string,
   context: AIVariationContext,
-  workflowMode: "build-component" | "edit-component" | "build-page"
+  workflowMode: "build-component" | "edit-component" | "build-page",
+  seedRoll?: CreativeSeedRoll
 ): AIExplorationResult | null {
   const lower = prompt.toLowerCase();
 
-  // 1. BUTTON
+  // 1. BUTTON (Seed-driven!)
   if (/\bbuttons?\b|\bcta\b/i.test(lower) && !/\b(?:page|section|hero|pricing|navbar|footer)\b/i.test(lower)) {
+    if (seedRoll) {
+      const rng = createSeededRng(seedRoll.seed ^ 0x9e3779b9);
+      const ctas = [
+        "Start Project",
+        "Launch Studio",
+        "Continue",
+        "Book a Sprint",
+        "Deploy Now",
+        "Explore System",
+        "Save Changes",
+        "Create Account",
+        "Request Access",
+      ];
+      const radiusByGeom: Record<string, string> = {
+        sharp: "2px",
+        chamfer: "7px",
+        rounded: "12px",
+        pill: "999px",
+      };
+
+      const seededButtons: FreeformVariationPayload[] = seedRoll.directions.map((dir, i) => {
+        const m = dir.movement;
+        const labelText = ctas[Math.floor(rng() * ctas.length)] ?? "Get Started";
+        const isMono = /mono/i.test(dir.fontFamily);
+        const radius = radiusByGeom[m.geometry] ?? "10px";
+        const children: RawAiNode[] = [];
+
+        // Seeded micro-detail geometry
+        if (i === 0 || /dot/i.test(dir.microDetail)) {
+          children.push({
+            type: "vector",
+            name: "Status Dot",
+            pathData: "M 4 0 A 4 4 0 1 0 4 8 A 4 4 0 1 0 4 0 Z",
+            viewBox: { width: 8, height: 8 },
+            fill: m.polarity === "accent" ? "#FFFFFF" : m.polarity === "dark" ? "#34D399" : "var(--color-accent)",
+            stroke: "none",
+            strokeWidth: 0,
+            width: 8,
+            height: 8,
+          });
+        }
+
+        children.push({
+          type: "text",
+          name: "Label",
+          content: isMono ? labelText.toUpperCase() : labelText,
+          fontFamily: dir.fontFamily,
+          fontSize: isMono ? 12 : /serif/i.test(dir.fontFamily) ? 16 : 14,
+          fontWeight: /serif/i.test(dir.fontFamily) ? 500 : 600,
+          letterSpacing: isMono ? 0.08 : undefined,
+          color: m.offlineFg,
+        });
+
+        if (/arrow/i.test(dir.microDetail) || i === 1) {
+          children.push({
+            type: "vector",
+            name: "Arrow Icon",
+            pathData: "M 5 12 H 19 M 13 6 L 19 12 L 13 18",
+            stroke: m.offlineFg,
+            strokeWidth: 2,
+            width: 15,
+            height: 15,
+          });
+        } else if (/shortcut|keyboard/i.test(dir.microDetail)) {
+          children.push({
+            type: "stack",
+            name: "Keycap Hint",
+            direction: "row",
+            padding: "2px 6px",
+            width: "hug",
+            styles: {
+              background: m.polarity === "dark" || m.polarity === "accent" ? "rgba(255,255,255,0.16)" : "rgba(15,23,42,0.06)",
+              borderRadius: "4px",
+            },
+            children: [
+              {
+                type: "text",
+                name: "Key",
+                content: "↵",
+                fontFamily: "JetBrains Mono",
+                fontSize: 11,
+                fontWeight: 600,
+                color: m.offlineFg,
+              },
+            ],
+          });
+        }
+
+        return {
+          label: m.name,
+          subtitle: `${m.polarity} · ${m.geometry} · ${dir.fontFamily}`,
+          rationale: `${m.craftNotes}`,
+          tree: {
+            type: "stack",
+            name: `${m.name} Button`,
+            direction: "row",
+            gap: "10px",
+            padding: m.geometry === "pill" ? "13px 24px" : "12px 22px",
+            align: "center",
+            justify: "center",
+            width: "hug",
+            styles: {
+              background: m.offlineBg,
+              borderRadius: radius,
+              borderColor: m.offlineBorder,
+              borderWidth: m.offlineBorderWidth,
+              boxShadow: m.offlineShadow,
+              cursor: "pointer",
+            },
+            hoverStyles: { background: m.offlineHoverBg },
+            children,
+          },
+        };
+      });
+
+      return hydrateFreeformVariations(
+        seededButtons,
+        `Rolled **${seedRoll.seedCode}** to explore 3 distinct button directions within your Design System: ${seedRoll.directions.map((d) => d.movement.name).join(", ")}.`,
+        prompt,
+        context,
+        "Local Studio",
+        workflowMode,
+        seedRoll
+      );
+    }
+
     return hydrateFreeformVariations(
       [
         {

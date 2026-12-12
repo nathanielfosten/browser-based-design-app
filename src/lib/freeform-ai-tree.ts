@@ -1,6 +1,7 @@
 import type {
   AIExploration,
   AIExplorationOption,
+  ComponentDefinition,
   DesignTokens,
   SceneNode,
   SizingMode,
@@ -9,6 +10,95 @@ import type {
 } from "@/types/document";
 import type { AIExplorationResult, AIVariationContext } from "@/lib/ai-variations";
 import { createSeededRng, type CreativeSeedRoll } from "@/lib/creative-seed";
+
+export interface ComponentCatalogEntry {
+  id: string;
+  name: string;
+  category: string;
+  description?: string;
+  /** Compact structural hint (e.g. "Button · Hug · 'Deploy Now'") so AI recognizes role even from artistic names */
+  roleHint?: string;
+  defaultVariant: Record<string, string>;
+  props: Array<{ key: string; label: string; type: string; defaultValue: string | boolean }>;
+}
+
+/**
+ * Summarizes the project's reusable Component Library so AI generators & editors
+ * know the exact IDs, roles (Button / Badge / Card / Hero), and prop keys to instantiate.
+ */
+export function buildComponentCatalog(
+  components?: Record<string, ComponentDefinition>,
+  nodes?: Record<string, SceneNode>
+): ComponentCatalogEntry[] {
+  if (!components) return [];
+  return Object.values(components).map((comp) => {
+    const rootId = Object.values(comp.variants)[0];
+    const root = rootId && nodes ? nodes[rootId] : undefined;
+    let roleHint = comp.category;
+
+    if (root && nodes) {
+      const texts: string[] = [];
+      let count = 0;
+      const walk = (id: string, depth = 0) => {
+        if (depth > 4 || count > 20) return;
+        const n = nodes[id];
+        if (!n) return;
+        count++;
+        if (n.text?.content && texts.length < 3) {
+          texts.push(n.text.content.slice(0, 32));
+        }
+        for (const ch of n.children) walk(ch, depth + 1);
+      };
+      walk(root.id);
+
+      const isCompact =
+        root.sizing.widthMode === "hug" ||
+        (root.sizing.widthMode === "fixed" && (root.sizing.width ?? 1000) <= 320);
+      const looksLikeButton =
+        /\b(?:button|btn|cta|pill)\b/i.test(`${comp.name} ${root.name} ${comp.description}`) ||
+        (isCompact && count <= 5 && root.stack?.direction === "row" && texts.length <= 2);
+
+      const roleTag = looksLikeButton
+        ? "Button / CTA"
+        : isCompact
+          ? "Compact Widget"
+          : "Section / Card";
+      roleHint = `${roleTag} (root: "${root.name}", ${count} nodes${texts.length ? `, text: "${texts.join(" / ")}"` : ""})`;
+    }
+
+    return {
+      id: comp.id,
+      name: comp.name,
+      category: comp.category,
+      description: comp.description,
+      roleHint,
+      defaultVariant: comp.defaultVariant,
+      props: comp.props.map((p) => ({
+        key: p.key,
+        label: p.label,
+        type: p.type,
+        defaultValue: p.defaultValue,
+      })),
+    };
+  });
+}
+
+export function formatComponentCatalogForPrompt(
+  catalog: ComponentCatalogEntry[],
+  excludeComponentId?: string | null
+): string {
+  const usable = catalog.filter((c) => c.id !== excludeComponentId);
+  if (usable.length === 0) return "None yet.";
+  return usable
+    .map((c) => {
+      const propStr =
+        c.props.length > 0
+          ? c.props.map((p) => `${p.key}="${String(p.defaultValue)}"`).join(", ")
+          : "none";
+      return `- id: "${c.id}" | name: "${c.name}" | ${c.roleHint || c.category} | props: { ${propStr} }`;
+    })
+    .join("\n");
+}
 
 export interface RawAiNode {
   type?: string;
@@ -72,6 +162,14 @@ export interface RawAiNode {
   strokeWidth?: number;
   shapeKind?: string;
   vector?: Record<string, unknown>;
+  // Component Instance (nested reusable component!)
+  componentId?: string;
+  componentName?: string;
+  props?: Record<string, string | boolean>;
+  propOverrides?: Record<string, string | boolean>;
+  variant?: Record<string, string>;
+  variantSelection?: Record<string, string>;
+  instance?: Record<string, unknown>;
   // Children
   children?: RawAiNode[];
 }
@@ -169,8 +267,14 @@ function expandPadding(raw: RawAiNode): {
   };
 }
 
-function normalizeNodeType(raw: RawAiNode): "stack" | "grid" | "text" | "vector" {
+function normalizeNodeType(raw: RawAiNode): "stack" | "grid" | "text" | "vector" | "instance" {
   const t = String(raw.type ?? "").toLowerCase().trim();
+  if (t === "instance" || t === "component" || t === "component-instance") {
+    return "instance";
+  }
+  if (!t && (raw.componentId || raw.instance)) {
+    return "instance";
+  }
   if (t === "grid") return "grid";
   if (t === "vector" || t === "svg" || t === "icon" || t === "shape" || t === "path") {
     return "vector";
@@ -303,18 +407,126 @@ function extractStyles(raw: RawAiNode): StyleProps {
   return out;
 }
 
-function hydrateNodeTree(
+function resolveComponentRef(
+  raw: RawAiNode,
+  components?: Record<string, ComponentDefinition>
+): ComponentDefinition | null {
+  if (!components) return null;
+  const instObj = (raw.instance && typeof raw.instance === "object" ? raw.instance : {}) as Record<
+    string,
+    unknown
+  >;
+  const refId = String(raw.componentId ?? instObj.componentId ?? "").trim();
+  if (refId && components[refId]) return components[refId];
+
+  const refName = String(raw.componentName ?? raw.name ?? refId).trim().toLowerCase();
+  if (!refName) return null;
+  const list = Object.values(components);
+  return (
+    list.find((c) => c.id.toLowerCase() === refName) ??
+    list.find((c) => c.name.toLowerCase() === refName) ??
+    list.find(
+      (c) =>
+        c.name.toLowerCase().includes(refName) || refName.includes(c.name.toLowerCase())
+    ) ??
+    null
+  );
+}
+
+export function hydrateNodeTree(
   raw: RawAiNode,
   parentId: string | null,
   nodesOut: Record<string, SceneNode>,
   prefix: string,
   counter: { n: number },
   tokens: DesignTokens,
-  depth = 0
+  depth = 0,
+  components?: Record<string, ComponentDefinition>
 ): string {
   const id = `${prefix}_${counter.n++}`;
-  const type = normalizeNodeType(raw);
+  let type = normalizeNodeType(raw);
   const styles = extractStyles(raw);
+
+  // Resolve nested reusable Component Instance first
+  if (type === "instance") {
+    const comp = resolveComponentRef(raw, components);
+    if (comp) {
+      const instObj = (raw.instance && typeof raw.instance === "object" ? raw.instance : {}) as Record<
+        string,
+        unknown
+      >;
+      const rawProps = (raw.props ??
+        raw.propOverrides ??
+        instObj.propOverrides ??
+        instObj.props ??
+        {}) as Record<string, unknown>;
+      const rawVariant = (raw.variant ??
+        raw.variantSelection ??
+        instObj.variantSelection ??
+        {}) as Record<string, string>;
+
+      const propOverrides: Record<string, string | boolean> = {};
+      const validPropKeys = new Set(comp.props.map((p) => p.key));
+      const firstTextProp = comp.props.find((p) => p.type === "text");
+
+      for (const [k, v] of Object.entries(rawProps)) {
+        if (typeof v !== "string" && typeof v !== "boolean") continue;
+        if (validPropKeys.has(k)) {
+          propOverrides[k] = v;
+        } else if (
+          typeof v === "string" &&
+          firstTextProp &&
+          /^(?:label|text|title|content|cta|caption)$/i.test(k) &&
+          !(firstTextProp.key in propOverrides)
+        ) {
+          propOverrides[firstTextProp.key] = v;
+        }
+      }
+
+      // Also support inline `content` shorthand on an instance node
+      if (
+        typeof raw.content === "string" &&
+        raw.content.trim() &&
+        firstTextProp &&
+        !(firstTextProp.key in propOverrides)
+      ) {
+        propOverrides[firstTextProp.key] = raw.content.trim();
+      }
+
+      const sizingObj = (raw.sizing && typeof raw.sizing === "object" ? raw.sizing : {}) as Record<
+        string,
+        unknown
+      >;
+      const wParsed = parseSizingAxis(raw.width ?? sizingObj.width ?? sizingObj.widthMode, "hug");
+      const hParsed = parseSizingAxis(raw.height ?? sizingObj.height ?? sizingObj.heightMode, "hug");
+
+      nodesOut[id] = {
+        id,
+        name: raw.name?.trim() || comp.name,
+        type: "instance",
+        parentId,
+        children: [],
+        sizing: {
+          widthMode: wParsed.mode,
+          heightMode: hParsed.mode,
+          ...(wParsed.px ? { width: wParsed.px } : {}),
+          ...(hParsed.px ? { height: hParsed.px } : {}),
+        },
+        positioning: { mode: "flow" },
+        styles,
+        instance: {
+          componentId: comp.id,
+          variantSelection: { ...comp.defaultVariant, ...rawVariant },
+          propOverrides,
+          nodeOverrides: {},
+          slotChildren: {},
+        },
+      };
+      return id;
+    }
+    // Unknown componentId fallback: gracefully render as stack so nothing breaks
+    type = "stack";
+  }
 
   const sizingObj = (raw.sizing && typeof raw.sizing === "object" ? raw.sizing : {}) as Record<
     string,
@@ -525,7 +737,8 @@ function hydrateNodeTree(
         prefix,
         counter,
         tokens,
-        depth + 1
+        depth + 1,
+        components
       );
       base.children.push(childId);
     }
@@ -561,7 +774,8 @@ export function hydrateFreeformVariations(
       `${expId}_${letter.toLowerCase()}`,
       { n: 0 },
       context.tokens,
-      0
+      0,
+      context.components
     );
 
     const rawLabel = (v.label ?? v.directionName ?? `Direction ${letter}`)

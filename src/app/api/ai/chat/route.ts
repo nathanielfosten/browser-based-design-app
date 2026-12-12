@@ -16,9 +16,13 @@ import {
   type AIVariationContext,
 } from "@/lib/ai-variations";
 import {
+  buildComponentCatalog,
+  formatComponentCatalogForPrompt,
   generateOfflineCompactWidgetVariations,
   generateOfflineSeededSectionVariations,
   hydrateFreeformVariations,
+  hydrateNodeTree,
+  type ComponentCatalogEntry,
   type FreeformVariationPayload,
 } from "@/lib/freeform-ai-tree";
 import {
@@ -30,6 +34,7 @@ export const maxDuration = 300;
 import {
   callLocalQwenChatReply,
   callLocalQwenFreeformTurn,
+  callLocalQwenSingleOptionFix,
   DEFAULT_MLX_BASE_URL,
   DEFAULT_MLX_MODEL_ID,
   discoverLocalEndpoints,
@@ -45,6 +50,16 @@ interface ChatHistoryItem {
   content: string;
 }
 
+interface ActiveExplorationSummary {
+  id: string;
+  prompt: string;
+  options: Array<{
+    id: string;
+    label: string;
+    subtitle: string;
+  }>;
+}
+
 interface ChatRequestBody {
   prompt?: string;
   mode?: AIChatMode;
@@ -53,6 +68,12 @@ interface ChatRequestBody {
   seed?: number;
   activeComponentId?: string | null;
   activeComponentName?: string | null;
+  /** Active 3-variation exploration currently on stage (enables surgical Option A/B/C fixes!) */
+  activeExploration?: ActiveExplorationSummary | null;
+  /** Explicit 0/1/2 index when the user clicks "Remake" on a single option card */
+  fixOptionIndex?: number | null;
+  /** Rich catalog of reusable components (with role hints + prop schemas) for nested instantiation */
+  componentCatalog?: ComponentCatalogEntry[];
   recentHistory?: ChatHistoryItem[];
   context?: {
     space?: StudioSpace;
@@ -79,6 +100,74 @@ type ResolvedProvider =
   | { kind: "google"; apiKey: string; modelId: string; label: string }
   | { kind: "openai"; apiKey: string; modelId: string; label: string }
   | { kind: "local"; label: "Local Studio" };
+
+/**
+ * Detects when the user wants to surgically fix, update, or remake ONE specific option
+ * (Option A / B / C) of the currently active exploration without disturbing the other two!
+ */
+function detectSingleOptionTarget(
+  prompt: string,
+  activeExploration?: ActiveExplorationSummary | null,
+  explicitIndex?: number | null,
+  recentHistory?: ChatHistoryItem[]
+): { optionIndex: 0 | 1 | 2; letter: "A" | "B" | "C" } | null {
+  if (!activeExploration || !Array.isArray(activeExploration.options) || activeExploration.options.length === 0) {
+    return null;
+  }
+  const letters: Array<"A" | "B" | "C"> = ["A", "B", "C"];
+  if (
+    typeof explicitIndex === "number" &&
+    (explicitIndex === 0 || explicitIndex === 1 || explicitIndex === 2) &&
+    activeExploration.options[explicitIndex]
+  ) {
+    return { optionIndex: explicitIndex, letter: letters[explicitIndex] };
+  }
+
+  const lower = prompt.toLowerCase();
+  const hasActionVerb =
+    /\b(?:fix|remake|regenerate|redo|rework|rebuild|update|change|replace|swap|adjust|tweak|improve|make|use|put|add|remove|broken|messed\s+up)\b/i.test(
+      lower
+    );
+  if (!hasActionVerb) return null;
+
+  // Never trigger single-option target when user explicitly asks to change ALL options
+  if (/\b(?:all\s+(?:3|three|of\s+them)|every\s+option|all\s+options)\b/i.test(lower)) {
+    return null;
+  }
+
+  // Explicit mention of Option A / B / C or first / second / third one
+  if (/\b(?:option\s*a|first\s+(?:one|option|design|composition)|option\s*1|#1)\b/i.test(lower) && activeExploration.options[0]) {
+    return { optionIndex: 0, letter: "A" };
+  }
+  if (/\b(?:option\s*b|second\s+(?:one|option|design|composition)|option\s*2|#2)\b/i.test(lower) && activeExploration.options[1]) {
+    return { optionIndex: 1, letter: "B" };
+  }
+  if (/\b(?:option\s*c|third\s+(?:one|option|design|composition)|option\s*3|#3)\b/i.test(lower) && activeExploration.options[2]) {
+    return { optionIndex: 2, letter: "C" };
+  }
+
+  // Follow-up pronoun reference ("remake it", "fix it", "just redo it") right after discussing Option A/B/C!
+  const refersToIt =
+    /\b(?:remake|fix|regenerate|redo|rebuild|update|replace)\s+(?:it|that|that\s+one)\b/i.test(lower) ||
+    /\b(?:it'?s\s+(?:all\s+)?(?:messed\s+up|broken))\b/i.test(lower);
+  if (refersToIt && recentHistory && recentHistory.length > 0) {
+    const recentSlice = recentHistory
+      .slice(-3)
+      .map((m) => m.content)
+      .join(" ");
+    if (/\boption\s*a\b|\bfirst\s+(?:one|option)\b/i.test(recentSlice) && activeExploration.options[0]) {
+      return { optionIndex: 0, letter: "A" };
+    }
+    if (/\boption\s*b\b|\bsecond\s+(?:one|option)\b/i.test(recentSlice) && activeExploration.options[1]) {
+      return { optionIndex: 1, letter: "B" };
+    }
+    if (/\boption\s*c\b|\bthird\s+(?:one|option)\b/i.test(recentSlice) && activeExploration.options[2]) {
+      return { optionIndex: 2, letter: "C" };
+    }
+  }
+
+  return null;
+}
 
 /**
  * Classifies a chat prompt as conversational Q&A / critique / feedback ("reply")
@@ -522,7 +611,14 @@ export async function POST(req: Request) {
     }
 
     const mode: AIChatMode = body.mode ?? "auto";
-    const intent = detectIntent(prompt, mode);
+    const recentHistory = (body.recentHistory ?? [])
+      .filter(
+        (m): m is ChatHistoryItem =>
+          (m.role === "user" || m.role === "assistant") &&
+          typeof m.content === "string" &&
+          m.content.trim().length > 0
+      )
+      .slice(-8);
 
     const context: AIVariationContext = {
       space: body.context?.space ?? "pages",
@@ -534,8 +630,178 @@ export async function POST(req: Request) {
       components: body.context?.components ?? {},
     };
 
+    const componentCatalog: ComponentCatalogEntry[] =
+      Array.isArray(body.componentCatalog) && body.componentCatalog.length > 0
+        ? body.componentCatalog
+        : buildComponentCatalog(context.components);
+
     const pageName = body.context?.pageName;
     const resolved = await resolveProvider(body.aiSettings);
+
+    // -------------------------------------------------------------------------
+    // Branch 0: Surgical Single-Option Fix / Remake inside Active Exploration
+    //           (e.g. "option a looks broken can you fix it", "remake option a",
+    //            or clicking Remake on a single card — NEVER disturbs Options B/C!)
+    // -------------------------------------------------------------------------
+    const singleOptionTarget =
+      mode !== "ask"
+        ? detectSingleOptionTarget(
+            prompt,
+            body.activeExploration,
+            body.fixOptionIndex,
+            recentHistory
+          )
+        : null;
+
+    if (singleOptionTarget && body.activeExploration) {
+      const exp = body.activeExploration;
+      const existingOpt = exp.options[singleOptionTarget.optionIndex];
+      const seedRoll = rollCreativeSeed(context.tokens, body.seed);
+      const catalogBlock = formatComponentCatalogForPrompt(componentCatalog);
+
+      const fixSystemPrompt = [
+        "You are an avant-garde Principal Design Director & Frontend Architect.",
+        "Active Design System Tokens:",
+        `Colors: ${context.tokens.colors.map((c) => `${c.name}(${c.cssVar}=${c.value})`).join(", ")}`,
+        `Typography: ${context.tokens.typography.map((t) => `${t.name}(${t.fontFamily} ${t.fontSize}px)`).join(", ")}`,
+        "REUSABLE COMPONENT LIBRARY (MUST reuse existing components via `{\"type\":\"instance\",\"componentId\":\"...\",\"props\":{...}}` whenever this design uses a Button, Badge, Card, or Metric!):",
+        catalogBlock,
+      ].join("\n");
+
+      const hydrateSinglePayload = (
+        payload: FreeformVariationPayload,
+        providerLabel: string,
+        note?: string
+      ) => {
+        const tree = (payload.tree ?? payload.root)!;
+        const nodesOut: Record<string, SceneNode> = {};
+        const prefix = `${exp.id}_${singleOptionTarget.letter.toLowerCase()}_fix_${Math.random()
+          .toString(36)
+          .slice(2, 5)}`;
+        const rootNodeId = hydrateNodeTree(
+          tree,
+          null,
+          nodesOut,
+          prefix,
+          { n: 0 },
+          context.tokens,
+          0,
+          context.components
+        );
+        const cleanLabel = (
+          payload.label ??
+          payload.directionName ??
+          existingOpt.label
+        )
+          .replace(/^Option\s+[A-C]:\s*/i, "")
+          .trim();
+
+        const updatedOption = {
+          id: existingOpt.id,
+          label: `Option ${singleOptionTarget.letter}: ${cleanLabel}`,
+          subtitle: payload.subtitle?.trim() || "Rebuilt Auto Layout direction",
+          rationale:
+            payload.rationale?.trim() ||
+            `Rebuilt Option ${singleOptionTarget.letter} in place based on your feedback.`,
+          rootNodeId,
+        };
+
+        return NextResponse.json({
+          kind: "update-option" as const,
+          explorationId: exp.id,
+          optionIndex: singleOptionTarget.optionIndex,
+          option: updatedOption,
+          nodes: nodesOut,
+          provider: providerLabel,
+          assistantMessage: `Updated **Option ${singleOptionTarget.letter}** (${cleanLabel}) in place — Options ${["A", "B", "C"]
+            .filter((l) => l !== singleOptionTarget.letter)
+            .join(" & ")} were left untouched.${note ? `\n\n*(${note})*` : ""}`,
+        });
+      };
+
+      const offlineSingleFallback = (providerLabel: string, note?: string) => {
+        const gen =
+          generateOfflineCompactWidgetVariations(exp.prompt, context, "build-component", seedRoll) ??
+          generateOfflineSeededSectionVariations(exp.prompt, context, "build-component", seedRoll);
+        const pickedOpt =
+          gen.exploration.options[singleOptionTarget.optionIndex] ?? gen.exploration.options[0];
+        const cleanLabel = pickedOpt.label.replace(/^Option\s+[A-C]:\s*/i, "").trim();
+        return NextResponse.json({
+          kind: "update-option" as const,
+          explorationId: exp.id,
+          optionIndex: singleOptionTarget.optionIndex,
+          option: {
+            ...pickedOpt,
+            id: existingOpt.id,
+            label: `Option ${singleOptionTarget.letter}: ${cleanLabel}`,
+          },
+          nodes: gen.nodes,
+          provider: providerLabel,
+          assistantMessage: `Rebuilt **Option ${singleOptionTarget.letter}** (${cleanLabel}) in place.${note ? `\n\n*(${note})*` : ""}`,
+        });
+      };
+
+      if (resolved.kind === "local") {
+        return offlineSingleFallback("Local Studio");
+      }
+
+      try {
+        if (resolved.kind === "local-qwen") {
+          const fixed = await callLocalQwenSingleOptionFix({
+            baseUrl: resolved.baseUrl,
+            modelId: resolved.modelId,
+            apiKey: resolved.apiKey,
+            systemPrompt: fixSystemPrompt,
+            originalPrompt: exp.prompt,
+            optionLetter: singleOptionTarget.letter,
+            existingOptionLabel: existingOpt.label,
+            existingOptionSubtitle: existingOpt.subtitle,
+            userFeedback: prompt,
+            history: recentHistory,
+            seedRoll,
+            slotIdx: singleOptionTarget.optionIndex,
+          });
+          return hydrateSinglePayload(fixed, resolved.label);
+        }
+
+        const model =
+          resolved.kind === "anthropic"
+            ? createAnthropic({ apiKey: resolved.apiKey })(resolved.modelId)
+            : resolved.kind === "google"
+              ? createGoogleGenerativeAI({ apiKey: resolved.apiKey })(resolved.modelId)
+              : createOpenAI({ apiKey: resolved.apiKey })(resolved.modelId);
+
+        const { text } = await generateText({
+          model,
+          system:
+            fixSystemPrompt +
+            `\nReturn ONLY minified JSON for ONE fixed variation replacing Option ${singleOptionTarget.letter}: {"kind":"variation","label":"...","subtitle":"...","rationale":"...","tree":{...}}. Reuse existing components via {"type":"instance","componentId":"...","props":{...}} where appropriate.`,
+          temperature: 0.5,
+          seed: seedRoll.seed,
+          messages: [
+            ...recentHistory.map((m) => ({ role: m.role, content: m.content })),
+            {
+              role: "user",
+              content: `Original request: "${exp.prompt}". Fix/remake ONLY Option ${singleOptionTarget.letter} ("${existingOpt.label}") based on feedback: "${prompt}".`,
+            },
+          ],
+        });
+
+        const parsed = extractJsonFromLlmOutput(text) as FreeformVariationPayload;
+        if (parsed?.tree || parsed?.root) {
+          return hydrateSinglePayload(parsed, resolved.label);
+        }
+        throw new Error("Cloud single-option fix missing tree");
+      } catch (fixErr) {
+        console.warn("[Studio AI] Single-option fix failed, using seeded fallback:", fixErr);
+        return offlineSingleFallback(
+          resolved.kind === "local-qwen" ? "Local Studio (Qwen Fallback)" : "Local Studio (Fallback)",
+          "Fell back to Local Studio while rebuilding this option."
+        );
+      }
+    }
+
+    const intent = detectIntent(prompt, mode);
 
     // -------------------------------------------------------------------------
     // Branch 1: Conversational Q&A / Design Critique (NO canvas mutations!)
@@ -563,15 +829,6 @@ export async function POST(req: Request) {
         "LIVE STUDIO SNAPSHOT:",
         studioSnapshot,
       ].join("\n");
-
-      const recentHistory = (body.recentHistory ?? [])
-        .filter(
-          (m): m is ChatHistoryItem =>
-            (m.role === "user" || m.role === "assistant") &&
-            typeof m.content === "string" &&
-            m.content.trim().length > 0
-        )
-        .slice(-8);
 
       try {
         if (resolved.kind === "local-qwen") {
@@ -657,15 +914,6 @@ export async function POST(req: Request) {
       space: decision.targetSpace,
     };
 
-    const recentHistory = (body.recentHistory ?? [])
-      .filter(
-        (m): m is ChatHistoryItem =>
-          (m.role === "user" || m.role === "assistant") &&
-          typeof m.content === "string" &&
-          m.content.trim().length > 0
-      )
-      .slice(-8);
-
     // Spin a fresh stochastic PRNG seed for this generation (or honor explicit seed)
     const seedRoll = rollCreativeSeed(generationContext.tokens, body.seed);
 
@@ -710,8 +958,9 @@ export async function POST(req: Request) {
     const tokenSummary = [
       `Colors: ${generationContext.tokens.colors.map((c) => `${c.name}(${c.cssVar}=${c.value})`).join(", ")}`,
       `Typography: ${generationContext.tokens.typography.map((t) => `${t.name}(${t.fontFamily} ${t.fontSize}px)`).join(", ")}`,
-      `Components: ${Object.values(generationContext.components ?? {}).map((c) => c.name).join(", ") || "None"}`,
     ].join("\n");
+
+    const catalogBlock = formatComponentCatalogForPrompt(componentCatalog);
 
     const selectionInfo = generationContext.selectedNode
       ? `Currently selected layer: "${generationContext.selectedNode.name}" (${generationContext.selectedNode.type}).`
@@ -726,12 +975,28 @@ export async function POST(req: Request) {
 
     const systemPrompt = [
       "You are an avant-garde Principal Design Director & Frontend Architect.",
-      "You have complete layout freedom using recursive HTML/CSS Auto Layout (`stack`, `grid`, `text`, `vector`).",
+      "You have complete layout freedom using recursive HTML/CSS Auto Layout (`stack`, `grid`, `text`, `vector`, `instance`).",
       targetDirective,
       selectionInfo,
       "Active Design System Tokens:",
       tokenSummary,
+      "REUSABLE COMPONENT LIBRARY (REUSE existing components via `{\"type\":\"instance\",\"componentId\":\"<id>\",\"props\":{...}}` whenever this design uses a Button, Badge, Card, or Metric!):",
+      catalogBlock,
     ].join("\n");
+
+    // If user is asking to remake/tweak the active exploration without restating the subject
+    // (e.g. "remake all 3 with our button"), anchor on activeExploration.prompt so all 3 stay on-topic!
+    const isShortFollowUpRefinement =
+      Boolean(body.activeExploration?.prompt) &&
+      prompt.length < 70 &&
+      /\b(?:remake|redo|try again|all\s+3|all\s+three|use\s+our|with\s+our|darker|lighter|more\s+contrast|simpler|bolder)\b/i.test(
+        prompt
+      ) &&
+      !prompt.toLowerCase().includes(body.activeExploration!.prompt.toLowerCase().slice(0, 12));
+
+    const effectivePrompt = isShortFollowUpRefinement
+      ? `${body.activeExploration!.prompt} — Refinement: ${prompt}`
+      : prompt;
 
     try {
       if (resolved.kind === "local-qwen") {
@@ -740,7 +1005,7 @@ export async function POST(req: Request) {
           modelId: resolved.modelId,
           apiKey: resolved.apiKey,
           systemPrompt,
-          userPrompt: prompt,
+          userPrompt: effectivePrompt,
           history: recentHistory,
           forceBuild: mode === "create",
           seedRoll,

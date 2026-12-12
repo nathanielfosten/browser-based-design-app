@@ -254,6 +254,12 @@ export interface StudioState {
     newNodes: Record<string, SceneNode>,
     newComponents?: Record<string, ComponentDefinition>
   ) => void;
+  replaceExplorationOption: (
+    explorationId: string,
+    optionIndex: number,
+    newOption: import("@/types/document").AIExplorationOption,
+    newNodes: Record<string, SceneNode>
+  ) => void;
   pickExplorationWinner: (
     explorationId: string,
     optionId: string,
@@ -814,6 +820,54 @@ export const useStudioStore = create<StudioState>()(
             const node = s.doc.nodes[patch.nodeId];
             if (!node) continue;
             appliedCount++;
+            if (patch.replaceWithInstance) {
+              const targetComp = s.doc.components[patch.replaceWithInstance.componentId];
+              if (targetComp) {
+                // Remove old children cleanly from the node map
+                const removeDescendants = (childIds: string[]) => {
+                  for (const cid of childIds) {
+                    const cnode = s.doc.nodes[cid];
+                    if (cnode) {
+                      removeDescendants(cnode.children);
+                      delete s.doc.nodes[cid];
+                    }
+                  }
+                };
+                removeDescendants(node.children);
+                node.children = [];
+                node.type = "instance";
+                node.name = patch.name ?? targetComp.name;
+                delete node.stack;
+                delete node.grid;
+                delete node.text;
+                delete node.vector;
+                node.styles = {};
+                node.sizing = {
+                  widthMode: "hug",
+                  heightMode: "hug",
+                  ...(patch.sizing ?? {}),
+                };
+                node.instance = {
+                  componentId: targetComp.id,
+                  variantSelection: {
+                    ...targetComp.defaultVariant,
+                    ...(patch.replaceWithInstance.variantSelection ?? {}),
+                  },
+                  propOverrides: {
+                    ...(patch.replaceWithInstance.propOverrides ?? {}),
+                  },
+                  nodeOverrides: {},
+                  slotChildren: {},
+                };
+                continue;
+              }
+            }
+            if (patch.instancePropOverrides && node.instance) {
+              node.instance.propOverrides = {
+                ...node.instance.propOverrides,
+                ...patch.instancePropOverrides,
+              };
+            }
             if (patch.name !== undefined) node.name = patch.name;
             if (patch.hidden !== undefined) node.hidden = patch.hidden;
             if (patch.styles) {
@@ -1722,6 +1776,27 @@ export const useStudioStore = create<StudioState>()(
           if (exploration.options[0]) {
             s.selectedNodeIds = [exploration.options[0].rootNodeId];
           }
+        });
+        scheduleSave();
+      },
+
+      replaceExplorationOption: (explorationId, optionIndex, newOption, newNodes) => {
+        set((s) => {
+          const exp = s.doc.explorations.find((e) => e.id === explorationId);
+          if (!exp || optionIndex < 0 || optionIndex >= exp.options.length) return;
+          pushSnapshot(s);
+          const prevOpt = exp.options[optionIndex];
+          if (prevOpt?.rootNodeId) {
+            const purge = (id: string) => {
+              const n = s.doc.nodes[id];
+              if (!n) return;
+              for (const cid of n.children) purge(cid);
+              delete s.doc.nodes[id];
+            };
+            purge(prevOpt.rootNodeId);
+          }
+          Object.assign(s.doc.nodes, newNodes);
+          exp.options[optionIndex] = newOption;
         });
         scheduleSave();
       },

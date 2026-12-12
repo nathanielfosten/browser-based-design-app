@@ -431,6 +431,14 @@ export interface DirectNodePatch {
     style?: Partial<TextStyleSpec>;
   };
   vector?: Partial<VectorSpec>;
+  /** Swap this node in-place into a live nested Instance of an existing Reusable Component! */
+  replaceWithInstance?: {
+    componentId: string;
+    variantSelection?: Record<string, string>;
+    propOverrides?: Record<string, string | boolean>;
+  };
+  /** Patch propOverrides on an existing nested Component Instance */
+  instancePropOverrides?: Record<string, string | boolean>;
 }
 
 export interface ProjectSummary {

@@ -6,6 +6,10 @@ import type {
   TextStyleSpec,
 } from "@/types/document";
 import { extractJsonFromLlmOutput } from "@/lib/local-llm";
+import {
+  formatComponentCatalogForPrompt,
+  type ComponentCatalogEntry,
+} from "@/lib/freeform-ai-tree";
 
 export interface AnnotationEditItem {
   id: string;
@@ -116,21 +120,134 @@ function parsePx(val?: string, fallback = 16): number {
   return m ? Number(m[1]) : fallback;
 }
 
+function findMatchingCatalogComponent(
+  instruction: string,
+  catalog: ComponentCatalogEntry[],
+  activeComponentId?: string | null
+): ComponentCatalogEntry | null {
+  const usable = catalog.filter((c) => c.id !== activeComponentId);
+  if (usable.length === 0) return null;
+  const lower = instruction.toLowerCase();
+
+  // 1. Exact ID or component name match
+  for (const c of usable) {
+    if (lower.includes(c.id.toLowerCase()) || lower.includes(c.name.toLowerCase())) {
+      return c;
+    }
+  }
+
+  // 2. Role keyword match ("our button", "the cta component", "badge component", "card component")
+  if (/\b(?:button|btn|cta)\b/i.test(lower)) {
+    const btn = usable.find((c) =>
+      /\bbutton\b|\bcta\b/i.test(`${c.name} ${c.category} ${c.roleHint ?? ""}`)
+    );
+    if (btn) return btn;
+  }
+  if (/\b(?:badge|pill|chip|tag)\b/i.test(lower)) {
+    const badge = usable.find((c) =>
+      /\bbadge|pill|chip|tag|indicator\b/i.test(`${c.name} ${c.category} ${c.roleHint ?? ""}`)
+    );
+    if (badge) return badge;
+  }
+  if (/\b(?:metric|stat|kpi)\b/i.test(lower)) {
+    const metric = usable.find((c) =>
+      /\bmetric|stat|data\b/i.test(`${c.name} ${c.category} ${c.roleHint ?? ""}`)
+    );
+    if (metric) return metric;
+  }
+  if (/\b(?:card)\b/i.test(lower)) {
+    const card = usable.find((c) =>
+      /\bcard|surface\b/i.test(`${c.name} ${c.category} ${c.roleHint ?? ""}`)
+    );
+    if (card) return card;
+  }
+
+  // 3. If only 1 other component exists and the user says "our component" / "my component"
+  if (usable.length === 1 && /\b(?:our|my|the|existing)\s+component\b/i.test(lower)) {
+    return usable[0];
+  }
+
+  return null;
+}
+
 /**
- * Deterministic fast-path patcher for crisp, unambiguous visual/style/copy annotations
- * (e.g. "change the text to white", "make bg dark slate", "padding 32px", "make it 48px bold").
- * Returns null if the annotation requires creative LLM reasoning (e.g., copy rewriting or subjective restyling).
+ * Deterministic fast-path patcher for crisp, unambiguous visual/style/copy/component-swap annotations
+ * (e.g. "change the text to white", "replace this with our button component", "padding 32px").
+ * Returns null if the annotation requires creative LLM reasoning.
  */
 export function parseDeterministicDirectPatches(
   annotation: AnnotationEditItem,
   subtreeNodes: Record<string, SceneNode>,
-  tokens: DesignTokens
+  tokens: DesignTokens,
+  componentCatalog?: ComponentCatalogEntry[],
+  activeComponentId?: string | null
 ): { patches: DirectNodePatch[]; summary: string } | null {
   const node = subtreeNodes[annotation.targetNodeId];
   if (!node) return null;
 
   const raw = annotation.instruction.trim();
   const lower = raw.toLowerCase();
+
+  // 0. Component Swap Fast-Path ("replace with our button", "swap for Obsidian Contrast", "use our button component")
+  const wantsComponentSwap =
+    /\b(?:replace|swap|switch|convert|turn)\b[\s\S]*\b(?:with|to|for|into)\b/i.test(lower) ||
+    /\buse\s+(?:our|my|the|existing)\s+(?:button|btn|cta|badge|card|metric|component)\b/i.test(
+      lower
+    );
+
+  if (wantsComponentSwap && componentCatalog && componentCatalog.length > 0) {
+    const matchedComp = findMatchingCatalogComponent(raw, componentCatalog, activeComponentId);
+    if (matchedComp) {
+      // If user clicked the text label INSIDE a button container stack, swap the button container itself!
+      let swapTargetNode = node;
+      if (node.type === "text" && node.parentId && subtreeNodes[node.parentId]) {
+        const parent = subtreeNodes[node.parentId];
+        if (
+          parent.type === "stack" &&
+          parent.children.length <= 3 &&
+          /\b(?:button|btn|cta)\b/i.test(parent.name)
+        ) {
+          swapTargetNode = parent;
+        }
+      }
+
+      const explicitQuoted = raw.match(/(?:saying|label|text|to)\s+["“']([^"”']+)["”']/i)?.[1];
+      const descendantTextIds = collectDescendantTextIds(swapTargetNode.id, subtreeNodes);
+      const existingLabel =
+        explicitQuoted ??
+        (descendantTextIds[0] ? subtreeNodes[descendantTextIds[0]]?.text?.content : undefined);
+
+      const firstTextProp = matchedComp.props.find((p) => p.type === "text");
+      const propOverrides: Record<string, string | boolean> = {};
+      if (
+        firstTextProp &&
+        existingLabel &&
+        existingLabel.trim().length > 0 &&
+        existingLabel.length <= 48
+      ) {
+        propOverrides[firstTextProp.key] = existingLabel.trim();
+      }
+
+      return {
+        patches: [
+          {
+            nodeId: swapTargetNode.id,
+            name: matchedComp.name,
+            replaceWithInstance: {
+              componentId: matchedComp.id,
+              variantSelection: matchedComp.defaultVariant,
+              propOverrides,
+            },
+          },
+        ],
+        summary: `Swapped "${swapTargetNode.name}" → live instance of "${matchedComp.name}"${
+          firstTextProp && propOverrides[firstTextProp.key]
+            ? ` ("${String(propOverrides[firstTextProp.key])}")`
+            : ""
+        }`,
+      };
+    }
+  }
 
   // If the user explicitly asks to rewrite/invent creative copy, let the LLM handle it
   if (
@@ -425,9 +542,11 @@ export async function callLocalQwenDirectPatches(params: {
   modelId: string;
   apiKey?: string;
   componentName: string;
+  activeComponentId?: string | null;
   subtreeNodes: Record<string, SceneNode>;
   annotations: AnnotationEditItem[];
   tokens: DesignTokens;
+  componentCatalog?: ComponentCatalogEntry[];
   timeoutMs?: number;
 }): Promise<{ patches: DirectNodePatch[]; summaries: Record<string, string> }> {
   const baseUrl = params.baseUrl.replace(/\/+$/, "");
@@ -452,17 +571,26 @@ export async function callLocalQwenDirectPatches(params: {
     stack: n.stack,
     grid: n.grid,
     text: n.text,
+    instance: n.instance,
   }));
 
   const tokenSummary = params.tokens.colors
     .map((c) => `${c.name}: var(${c.cssVar}) (${c.value})`)
     .join(", ");
 
+  const catalogBlock = formatComponentCatalogForPrompt(
+    params.componentCatalog ?? [],
+    params.activeComponentId
+  );
+
   const systemPrompt = [
     `You are a precision UI engineer directly editing an existing HTML/CSS component named "${params.componentName}".`,
     "You MUST NOT generate new component variations. Apply the exact user annotations as surgical JSON patches to the existing node IDs.",
     "Available CSS color tokens: " + tokenSummary,
-    'Return ONLY a single raw JSON object with this exact shape: {"patches":[{"nodeId":"...","styles":{"color":"#FFFFFF","background":"...","borderRadius":"...","borderWidth":1,"borderColor":"..."},"text":{"content":"...","style":{"fontSize":32,"fontWeight":600,"fontFamily":"...","textAlign":"center"}},"stack":{"direction":"row","gap":"16px","paddingTop":"24px","paddingRight":"24px","paddingBottom":"24px","paddingLeft":"24px"}}],"summaries":{"<annotationId>":"concise 4-8 word summary of what changed"}}',
+    "REUSABLE COMPONENT LIBRARY (use `replaceWithInstance` whenever the user asks to swap/replace an element with an existing component!):",
+    catalogBlock,
+    'Return ONLY a single raw JSON object with this exact shape: {"patches":[{"nodeId":"...","styles":{"color":"#FFFFFF","background":"...","borderRadius":"...","borderWidth":1,"borderColor":"..."},"text":{"content":"...","style":{"fontSize":32,"fontWeight":600,"fontFamily":"...","textAlign":"center"}},"stack":{"direction":"row","gap":"16px","paddingTop":"24px","paddingRight":"24px","paddingBottom":"24px","paddingLeft":"24px"},"replaceWithInstance":{"componentId":"<id from library>","propOverrides":{"title":"..."}}}],"summaries":{"<annotationId>":"concise 4-8 word summary of what changed"}}',
+    "If an annotation asks to replace a button/element with an existing component from the library, emit `replaceWithInstance` with that exact `componentId` and preserve the existing label via `propOverrides`.",
     "If an annotation asks to change text color on a container stack, patch both the container and its descendant text node IDs so every text node updates cleanly.",
   ].join("\n");
 

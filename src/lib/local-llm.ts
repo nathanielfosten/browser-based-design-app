@@ -878,7 +878,8 @@ export async function callLocalQwenFreeformTurn(params: {
     "DESIGN & AUTO-LAYOUT RULES:",
     '- MATCH EXACT ELEMENT SCALE: button -> single standalone button (width: "hug", 2–5 nodes); input -> standalone input (width: 340–400); toast/badge/toggle -> compact widget (width: "hug" or 300–420); hero/navbar/pricing/section -> full-width (width: "fill", 8–14 crisp, high-impact nodes).',
     "- STAY HARMONIOUS WITH ACTIVE DESIGN SYSTEM TOKENS (`var(--color-accent)`, `var(--color-surface)`, `var(--color-canvas)`, `var(--color-text)`, `var(--color-border)`, active font families) while faithfully executing the specific rolled art-direction brief in the user message.",
-    "- STRICT AUTO LAYOUT NODE DSL: `type`: \"stack\" | \"grid\" | \"text\" | \"vector\". Stacks: `direction` (\"row\"|\"col\"), `gap`, `padding`, `align`, `justify`, `width` (\"hug\"|\"fill\"|number), `styles`, `hoverStyles`, `children`. Grids: `columns`, `gap`, `padding`, `width`, `styles`, `children`. Text: `content`, `fontFamily`, `fontSize`, `fontWeight`, `letterSpacing`, `lineHeight`, `color`. Vector: `pathData`, `viewBox`, `fill`, `stroke`, `strokeWidth`, `width`, `height`.",
+    '- COMPONENT REUSE (CRITICAL): Whenever a design needs a Button/CTA, Badge, Metric, or Card that ALREADY EXISTS in the Reusable Component Library listed above, DO NOT rebuild it from scratch — emit a live nested Component Instance node: `{"type":"instance","componentId":"<exact id>","props":{"<propKey>":"<contextual label>"}}`!',
+    "- STRICT AUTO LAYOUT NODE DSL: `type`: \"stack\" | \"grid\" | \"text\" | \"vector\" | \"instance\". Stacks: `direction` (\"row\"|\"col\"), `gap`, `padding`, `align`, `justify`, `width` (\"hug\"|\"fill\"|number), `styles`, `hoverStyles`, `children`. Grids: `columns`, `gap`, `padding`, `width`, `styles`, `children`. Text: `content`, `fontFamily`, `fontSize`, `fontWeight`, `letterSpacing`, `lineHeight`, `color`. Vector: `pathData`, `viewBox`, `fill`, `stroke`, `strokeWidth`, `width`, `height`. Instance: `componentId`, `props`.",
     "- Output compact, minified single-line JSON (no pretty-printing whitespace) with crisp, authentic copy (never lorem ipsum).",
     `Schema reference: ${singleSchemaExample}`,
   ]
@@ -904,9 +905,11 @@ export async function callLocalQwenFreeformTurn(params: {
       "Return ONLY the single JSON object for this ONE variation.",
     ].join("\n");
 
+    // CRITICAL: Pass conversation history to ALL 3 variations so Options B and C
+    // always have the exact same context as Option A (never hallucinating unrelated cards!)
     const messages: Array<{ role: "system" | "user" | "assistant"; content: string }> = [
       { role: "system", content: sharedSystemPrompt },
-      ...(slotIdx === 0 ? sanitizedHistory : []),
+      ...sanitizedHistory,
       { role: "user", content: userMessage },
     ];
 
@@ -1042,4 +1045,136 @@ export async function callLocalQwenFreeformTurn(params: {
     summary: `Crafted ${collected.length} distinct art-directed variations${seedTag}: ${labels}.`,
     variations: collected,
   };
+}
+
+/**
+ * Surgically fixes or remakes a SINGLE option (Option A, B, or C) inside an active exploration
+ * without regenerating or disturbing the other two options!
+ */
+export async function callLocalQwenSingleOptionFix(params: {
+  baseUrl: string;
+  modelId: string;
+  apiKey?: string;
+  systemPrompt: string;
+  originalPrompt: string;
+  optionLetter: "A" | "B" | "C";
+  existingOptionLabel: string;
+  existingOptionSubtitle?: string;
+  userFeedback: string;
+  history?: LocalChatHistoryEntry[];
+  seedRoll?: CreativeSeedRoll;
+  slotIdx: 0 | 1 | 2;
+  timeoutMs?: number;
+}): Promise<FreeformVariationPayload> {
+  const baseUrl = normalizeBaseUrl(params.baseUrl);
+  const endpoint = `${baseUrl}/chat/completions`;
+  const isMlx = baseUrl.includes(":8089");
+
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+  };
+  const effectiveKey = params.apiKey?.trim() || (isMlx ? "local-mlx" : "");
+  if (effectiveKey) {
+    headers.Authorization = `Bearer ${effectiveKey}`;
+  }
+
+  const sanitizedHistory = (params.history ?? [])
+    .filter(
+      (entry): entry is LocalChatHistoryEntry =>
+        (entry.role === "user" || entry.role === "assistant") &&
+        typeof entry.content === "string" &&
+        entry.content.trim().length > 0
+    )
+    .slice(-6)
+    .map((entry) => ({
+      role: entry.role,
+      content: entry.content.trim().slice(0, 450),
+    }));
+
+  const slotBrief = params.seedRoll
+    ? formatSingleSeededDirection(params.seedRoll, params.slotIdx)
+    : `Keep strong visual polish aligned with Option ${params.optionLetter}.`;
+
+  const systemContract = [
+    params.systemPrompt,
+    "",
+    `ACTION: Surgically FIX / REMAKE ONLY Option ${params.optionLetter} ("${params.existingOptionLabel}") of the active exploration for "${params.originalPrompt}".`,
+    "Return ONLY a single raw minified JSON object (no markdown fences, no commentary):",
+    '{"kind":"variation","label":"...","subtitle":"...","rationale":"...","tree":{...}}',
+    '- COMPONENT REUSE (CRITICAL): Whenever the design uses a Button/CTA, Badge, Metric, or Card from the Reusable Component Library above, emit a live Component Instance `{"type":"instance","componentId":"<exact id>","props":{"<propKey>":"<label>"}}` instead of rebuilding it!',
+    '- Keep Auto Layout crisp and clean: use 2-col or 3-col grids only with explicit gap (>=16px), clear padding, proper width ("fill" for sections, "hug" for buttons/widgets), and 8–14 clean nodes for sections.',
+    "- STRICT AUTO LAYOUT NODE DSL: `type`: \"stack\" | \"grid\" | \"text\" | \"vector\" | \"instance\".",
+  ].join("\n");
+
+  const userMsg = [
+    `ORIGINAL DESIGN REQUEST: "${params.originalPrompt}"`,
+    `CURRENT OPTION ${params.optionLetter}: "${params.existingOptionLabel}"${params.existingOptionSubtitle ? ` (${params.existingOptionSubtitle})` : ""}`,
+    `USER FIX / REMAKE FEEDBACK: "${params.userFeedback}"`,
+    "",
+    "Direction guidance (adapt to address the user's feedback cleanly without layout bugs):",
+    slotBrief,
+    "",
+    `Return ONLY the single JSON object replacing Option ${params.optionLetter}.`,
+  ].join("\n");
+
+  const attempt = async (temperature: number): Promise<FreeformVariationPayload> => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), params.timeoutMs ?? 90_000);
+    try {
+      const requestBody: Record<string, unknown> = {
+        model: params.modelId,
+        messages: [
+          { role: "system", content: systemContract },
+          ...sanitizedHistory,
+          { role: "user", content: userMsg },
+        ],
+        temperature,
+        top_p: 0.9,
+        max_tokens: 2400,
+        stream: false,
+        enable_thinking: false,
+      };
+      if (params.seedRoll) {
+        requestBody.seed = (params.seedRoll.seed + params.slotIdx * 7919) >>> 0;
+      }
+
+      const res = await fetch(endpoint, {
+        method: "POST",
+        headers,
+        body: JSON.stringify(requestBody),
+        signal: controller.signal,
+      });
+      if (!res.ok) {
+        const errText = await res.text().catch(() => "");
+        throw new Error(`HTTP ${res.status}: ${errText.slice(0, 240)}`);
+      }
+      const data = (await res.json()) as {
+        choices?: Array<{ message?: { content?: string } }>;
+      };
+      const raw = data.choices?.[0]?.message?.content ?? "";
+      const parsed = extractJsonFromLlmOutput(raw) as Record<string, unknown>;
+      if (parsed?.tree || parsed?.root) {
+        return parsed as unknown as FreeformVariationPayload;
+      }
+      if (Array.isArray(parsed?.variations)) {
+        const first = (parsed.variations as FreeformVariationPayload[]).find(
+          (v) => v && (v.tree || v.root)
+        );
+        if (first) return first;
+      }
+      throw new Error("Single-option fix JSON missing `tree`");
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
+  try {
+    return await attempt(0.5);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (/fetch failed|ECONNREFUSED|ENOTFOUND|network/i.test(msg)) {
+      throw err;
+    }
+    return await attempt(0.3);
+  }
 }

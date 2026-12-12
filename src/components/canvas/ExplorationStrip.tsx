@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Check, Component, Dices, Layers, RotateCcw, Sparkles } from "lucide-react";
+import { Check, Component, Dices, Layers, RefreshCw, RotateCcw, Sparkles } from "lucide-react";
 import { useStudioStore } from "@/store/studio-store";
 import { DomNodeRenderer } from "./DomNodeRenderer";
 import { ensureGoogleFontsLoaded } from "@/lib/google-fonts";
@@ -328,23 +328,40 @@ export const ExplorationStrip: React.FC<ExplorationStripProps> = ({
                           {opt.subtitle}
                         </p>
                       </div>
-                      <button
-                        type="button"
-                        onPointerDown={(e) => e.stopPropagation()}
-                        onClick={() => pickExplorationWinner(exp.id, opt.id)}
-                        className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-[11px] font-semibold text-white transition-all active:scale-[0.98] ${
-                          isComponentTarget
-                            ? "bg-[#9333ea] shadow-[0_4px_14px_rgba(147,51,234,0.28)] hover:bg-[#7e22ce]"
-                            : "bg-[#4f46e5] shadow-[0_4px_14px_rgba(79,70,229,0.28)] hover:bg-[#4338ca]"
-                        }`}
-                      >
-                        <Check className="h-3.5 w-3.5" />
-                        {exp.replaceComponentId
-                          ? "Apply to Component"
-                          : isComponentTarget
-                            ? "Approve Component"
-                            : "Approve & Add to Page"}
-                      </button>
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        <button
+                          type="button"
+                          disabled={isAiGenerating}
+                          onPointerDown={(e) => e.stopPropagation()}
+                          onClick={() => {
+                            const letter = ["A", "B", "C"][idx] ?? String(idx + 1);
+                            setPendingAiPrompt(
+                              `Remake Option ${letter} cleanly while keeping the other options unchanged`
+                            );
+                          }}
+                          title={`Regenerate ONLY ${optionBadge} without changing the other options`}
+                          className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg border border-slate-900/12 bg-white text-slate-500 transition-colors hover:border-purple-300 hover:bg-purple-50 hover:text-purple-700 disabled:cursor-not-allowed disabled:opacity-40"
+                        >
+                          <RefreshCw className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onPointerDown={(e) => e.stopPropagation()}
+                          onClick={() => pickExplorationWinner(exp.id, opt.id)}
+                          className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-[11px] font-semibold text-white transition-all active:scale-[0.98] ${
+                            isComponentTarget
+                              ? "bg-[#9333ea] shadow-[0_4px_14px_rgba(147,51,234,0.28)] hover:bg-[#7e22ce]"
+                              : "bg-[#4f46e5] shadow-[0_4px_14px_rgba(79,70,229,0.28)] hover:bg-[#4338ca]"
+                          }`}
+                        >
+                          <Check className="h-3.5 w-3.5" />
+                          {exp.replaceComponentId
+                            ? "Apply to Component"
+                            : isComponentTarget
+                              ? "Approve Component"
+                              : "Approve & Add to Page"}
+                        </button>
+                      </div>
                     </div>
 
                     {/* Desktop-Proportioned Live DOM Preview (1040px scaled cleanly to 476px, zero scrollbars) */}

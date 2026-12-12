@@ -28,6 +28,7 @@ import type {
   SceneNodeType,
 } from "@/types/document";
 import type { AnnotationApplyResult } from "@/lib/direct-component-editor";
+import { buildComponentCatalog } from "@/lib/freeform-ai-tree";
 import { useStudioStore } from "@/store/studio-store";
 import {
   compileInteractiveStateCss,
@@ -830,6 +831,7 @@ export function ComponentsSpace() {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
+            componentId: latestComp.id,
             componentName: latestComp.name,
             subtreeNodes,
             annotations: targetAnnotations.map((a) => ({
@@ -839,6 +841,10 @@ export function ComponentsSpace() {
               instruction: a.instruction,
             })),
             tokens: latestState.doc.tokens,
+            componentCatalog: buildComponentCatalog(
+              latestState.doc.components,
+              latestState.doc.nodes
+            ),
             aiSettings: latestState.aiSettings,
           }),
         });

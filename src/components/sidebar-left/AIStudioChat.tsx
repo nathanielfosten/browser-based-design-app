@@ -15,12 +15,23 @@ import {
 } from "lucide-react";
 import { useStudioStore } from "@/store/studio-store";
 import type { AIExplorationResult } from "@/lib/ai-variations";
+import { buildComponentCatalog } from "@/lib/freeform-ai-tree";
+import type { AIExplorationOption, SceneNode } from "@/types/document";
 
 type ActiveChatWorkflow = "build-component" | "build-page";
 
 type AIChatApiResponse =
   | {
       kind: "reply";
+      assistantMessage: string;
+      provider: string;
+    }
+  | {
+      kind: "update-option";
+      explorationId: string;
+      optionIndex: number;
+      option: AIExplorationOption;
+      nodes: Record<string, SceneNode>;
       assistantMessage: string;
       provider: string;
     }
@@ -108,6 +119,7 @@ export function AIStudioChat() {
   const setPendingAiPrompt = useStudioStore((s) => s.setPendingAiPrompt);
   const addChatMessage = useStudioStore((s) => s.addChatMessage);
   const registerExploration = useStudioStore((s) => s.registerExploration);
+  const replaceExplorationOption = useStudioStore((s) => s.replaceExplorationOption);
   const revertExploration = useStudioStore((s) => s.revertExploration);
   const pickExplorationWinner = useStudioStore((s) => s.pickExplorationWinner);
   const setSelectedNodeIds = useStudioStore((s) => s.setSelectedNodeIds);
@@ -198,6 +210,33 @@ export function AIStudioChat() {
         }
       }
 
+      // Find the latest active exploration on the current workspace (for surgical Option A/B/C fixes!)
+      const activeExpForSpace = [...currentDoc.explorations]
+        .reverse()
+        .find((e) => {
+          if (e.status !== "active") return false;
+          const isCompExp =
+            e.targetSpace === "build-component" || e.targetSpace === "edit-component";
+          return workflow === "build-component" ? isCompExp : !isCompExp;
+        });
+
+      const activeExploration = activeExpForSpace
+        ? {
+            id: activeExpForSpace.id,
+            prompt: activeExpForSpace.prompt,
+            options: activeExpForSpace.options.map((o) => ({
+              id: o.id,
+              label: o.label,
+              subtitle: o.subtitle,
+            })),
+          }
+        : null;
+
+      const componentCatalog = buildComponentCatalog(
+        currentDoc.components,
+        currentDoc.nodes
+      );
+
       try {
         const res = await fetch("/api/ai/chat", {
           method: "POST",
@@ -207,6 +246,8 @@ export function AIStudioChat() {
             mode: effectiveMode,
             workflowMode: workflow,
             recentHistory,
+            activeExploration,
+            componentCatalog,
             context: {
               space: workflow === "build-page" ? "pages" : "build-component",
               pageId: currentPage?.id ?? currentState.activePageId,
@@ -226,6 +267,30 @@ export function AIStudioChat() {
         }
 
         const data = (await res.json()) as AIChatApiResponse;
+
+        // Surgical Single-Option Fix: update ONLY that option card in place!
+        if (data.kind === "update-option") {
+          replaceExplorationOption(
+            data.explorationId,
+            data.optionIndex,
+            data.option,
+            data.nodes
+          );
+          addChatMessage({
+            id: `msg_${Math.random().toString(36).slice(2, 9)}`,
+            role: "assistant",
+            content:
+              data.assistantMessage ||
+              `Updated **Option ${["A", "B", "C"][data.optionIndex] ?? data.optionIndex + 1}** in place.`,
+            createdAt: new Date().toISOString(),
+            explorationId: data.explorationId,
+            provider: data.provider || providerBadge.label,
+          });
+          showToast(
+            `Updated Option ${["A", "B", "C"][data.optionIndex] ?? data.optionIndex + 1} in place`
+          );
+          return;
+        }
 
         // Conversational Q&A reply: ZERO canvas mutations!
         if (data.kind === "reply" || !("exploration" in data) || !data.exploration) {
@@ -293,6 +358,7 @@ export function AIStudioChat() {
       addChatMessage,
       setActiveSpace,
       registerExploration,
+      replaceExplorationOption,
       showToast,
     ]
   );

@@ -17,6 +17,10 @@ import {
   type AnnotationEditItem,
 } from "@/lib/direct-component-editor";
 import {
+  formatComponentCatalogForPrompt,
+  type ComponentCatalogEntry,
+} from "@/lib/freeform-ai-tree";
+import {
   DEFAULT_MLX_BASE_URL,
   DEFAULT_MLX_MODEL_ID,
   discoverLocalEndpoints,
@@ -24,20 +28,24 @@ import {
 } from "@/lib/local-llm";
 
 interface EditComponentRequest {
+  componentId?: string | null;
   componentName?: string;
   subtreeNodes?: Record<string, SceneNode>;
   annotations?: AnnotationEditItem[];
   tokens?: DesignTokens;
+  componentCatalog?: ComponentCatalogEntry[];
   aiSettings?: Partial<AIProviderSettings>;
 }
 
 export async function POST(req: Request) {
   try {
     const body = (await req.json()) as EditComponentRequest;
+    const componentId = body.componentId ?? null;
     const componentName = body.componentName ?? "Component";
     const subtreeNodes = body.subtreeNodes ?? {};
     const annotations = Array.isArray(body.annotations) ? body.annotations : [];
     const tokens = body.tokens ?? createDefaultTokens();
+    const componentCatalog = Array.isArray(body.componentCatalog) ? body.componentCatalog : [];
 
     if (annotations.length === 0) {
       return NextResponse.json({ error: "No annotations provided" }, { status: 400 });
@@ -49,7 +57,13 @@ export async function POST(req: Request) {
 
     // 1. Apply deterministic direct edits immediately (100% accurate, <5ms, works offline/online)
     for (const ann of annotations) {
-      const det = parseDeterministicDirectPatches(ann, subtreeNodes, tokens);
+      const det = parseDeterministicDirectPatches(
+        ann,
+        subtreeNodes,
+        tokens,
+        componentCatalog,
+        componentId
+      );
       if (det && det.patches.length > 0) {
         allPatches.push(...det.patches);
         results.push({
@@ -103,7 +117,8 @@ export async function POST(req: Request) {
           const { text } = await generateText({
             model,
             system:
-              'Apply surgical JSON patches to the specified nodeIds. Return ONLY valid JSON: {"patches":[{"nodeId":"...","styles":{...},"text":{...},"stack":{...}}],"summaries":{"<annotationId>":"short summary"}}.',
+              'Apply surgical JSON patches to the specified nodeIds. Return ONLY valid JSON: {"patches":[{"nodeId":"...","styles":{...},"text":{...},"stack":{...},"replaceWithInstance":{"componentId":"...","propOverrides":{...}}}],"summaries":{"<annotationId>":"short summary"}}.\nReusable Component Library:\n' +
+              formatComponentCatalogForPrompt(componentCatalog, componentId),
             prompt: JSON.stringify({
               componentName,
               annotations: remainingForLlm,
@@ -150,9 +165,11 @@ export async function POST(req: Request) {
           modelId: targetModel,
           apiKey: byokKey || "local-mlx",
           componentName,
+          activeComponentId: componentId,
           subtreeNodes,
           annotations: remainingForLlm,
           tokens,
+          componentCatalog,
         });
 
         allPatches.push(...llmRes.patches);

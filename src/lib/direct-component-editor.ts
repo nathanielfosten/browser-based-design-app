@@ -520,6 +520,39 @@ export function parseDeterministicDirectPatches(
     changes.push("hidden layer");
   }
 
+  // Hover-state text/background color fast-path ("on hover change text to white", "when card is hovered make text white")
+  if (/\b(?:on\s+(?:card\s+|group\s+)?hover|when\s+(?:the\s+)?(?:card|this|it)\s+is\s+hovered)\b/i.test(lower)) {
+    const hoverColor = extractColorFromClause(raw, tokens);
+    if (hoverColor) {
+      const wantsTextHover = /\b(?:text|quote|copy|title|font|heading|author|label)\b/i.test(lower);
+      const wantsBgHover = /\b(?:background|bg|fill|surface|card)\b/i.test(lower) && !wantsTextHover;
+      if (wantsTextHover) {
+        const textIds =
+          node.type === "text" ? [node.id] : collectDescendantTextIds(node.id, subtreeNodes);
+        const hoverPatches: DirectNodePatch[] = textIds.map((tid) => ({
+          nodeId: tid,
+          stateStyles: { hover: { color: hoverColor } },
+        }));
+        if (node.type === "stack" || node.type === "grid") {
+          hoverPatches.unshift({
+            nodeId: node.id,
+            stateStyles: { hover: { color: hoverColor } },
+          });
+        }
+        return {
+          patches: hoverPatches,
+          summary: `group-hover text color → ${hoverColor}`,
+        };
+      }
+      if (wantsBgHover) {
+        return {
+          patches: [{ nodeId: node.id, stateStyles: { hover: { background: hoverColor } } }],
+          summary: `hover background → ${hoverColor}`,
+        };
+      }
+    }
+  }
+
   // Sizing fast-path ("extend the full height", "fill height", "stretch", "full width", "hug")
   const mainSizing: Partial<SceneNode["sizing"]> = {};
   if (

@@ -78,6 +78,7 @@ export interface StudioState {
 
   // Panels & Modals
   rightTab: "design" | "dials" | "layers" | "prototype" | "tokens";
+  motionReplayKey: number;
   showComments: boolean;
   showGridOverlay: boolean;
   commandPaletteOpen: boolean;
@@ -133,6 +134,7 @@ export interface StudioState {
   setAltPressed: (pressed: boolean) => void;
   setFontPreview: (fontFamily: string | null, typographyTokenId?: string | null) => void;
   setRightTab: (tab: "design" | "dials" | "layers" | "prototype" | "tokens") => void;
+  replayMotion: () => void;
   setShowComments: (show: boolean) => void;
   setModalOpen: (
     modal:
@@ -401,6 +403,7 @@ export const useStudioStore = create<StudioState>()(
       previewTypographyTokenId: null,
 
       rightTab: "design",
+      motionReplayKey: 0,
       showComments: true,
       showGridOverlay: false,
       commandPaletteOpen: false,
@@ -733,6 +736,11 @@ export const useStudioStore = create<StudioState>()(
       setRightTab: (tab) =>
         set((s) => {
           s.rightTab = tab;
+        }),
+
+      replayMotion: () =>
+        set((s) => {
+          s.motionReplayKey += 1;
         }),
 
       setShowComments: (show) =>

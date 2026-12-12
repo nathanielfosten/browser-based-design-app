@@ -313,6 +313,8 @@ export interface SceneNode {
   positioning: PositionSpec;
   styles: StyleProps;
   stateStyles?: Partial<Record<Exclude<InteractiveState, "default">, Partial<StyleProps>>>;
+  /** Controls whether `:hover` styles trigger when an ancestor interactive card is hovered ("group", default) or only when this node itself is hovered ("self") */
+  hoverTrigger?: "group" | "self";
   stack?: StackLayoutSpec;
   grid?: GridLayoutSpec;
   text?: {

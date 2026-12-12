@@ -58,6 +58,32 @@ export function compileTokensToCssVariables(
   return `${scopeSelector} {\n${lines.join("\n")}\n}`;
 }
 
+/**
+ * Finds the nearest interactive ancestor container (a card/button stack or grid that has its own
+ * `:hover` styles or motion hover effect) so child text/icon `:hover` styles automatically
+ * trigger on parent card hover (Tailwind `group-hover` semantics!).
+ */
+export function findHoverGroupAncestor(
+  node: SceneNode,
+  nodes: Record<string, SceneNode>
+): SceneNode | null {
+  let curId = node.parentId;
+  let depth = 0;
+  while (curId && depth < 8) {
+    const parent = nodes[curId];
+    if (!parent) break;
+    const hasParentHover =
+      Boolean(parent.stateStyles?.hover && Object.keys(parent.stateStyles.hover).length > 0) ||
+      Boolean(parent.motion?.hoverEffect && parent.motion.hoverEffect !== "none");
+    if (hasParentHover && (parent.type === "stack" || parent.type === "grid")) {
+      return parent;
+    }
+    curId = parent.parentId;
+    depth++;
+  }
+  return null;
+}
+
 export function compileInteractiveStateCss(
   nodes: Record<string, SceneNode>,
   scopeSelector = ".studio-doc-root"
@@ -71,9 +97,51 @@ export function compileInteractiveStateCss(
       if (!style) continue;
       const decls = stylePropsToCssDeclarations(style);
       if (decls.length > 0) {
-        rules.push(
-          `${scopeSelector} [data-state-source="${node.id}"]:${stateKey} {\n  ${decls.join(";\n  ")};\n}`
-        );
+        const selectors = [`${scopeSelector} [data-state-source="${node.id}"]:${stateKey}`];
+
+        // Group-hover cascade: if this node sits inside an interactive card/button container,
+        // trigger its `:hover` styles whenever the parent card is hovered (unless explicitly "self"!)
+        if (stateKey === "hover" && node.hoverTrigger !== "self") {
+          const groupParent = findHoverGroupAncestor(node, nodes);
+          if (groupParent) {
+            selectors.push(
+              `${scopeSelector} [data-state-source="${groupParent.id}"]:hover [data-state-source="${node.id}"]`
+            );
+          }
+        }
+
+        rules.push(`${selectors.join(",\n")} {\n  ${decls.join(";\n  ")};\n}`);
+
+        // Container-level hover text color cascade: if a card itself defines hover.color,
+        // cascade that color to descendant text layers that don't define their own hover.color!
+        if (
+          stateKey === "hover" &&
+          style.color &&
+          (node.type === "stack" || node.type === "grid")
+        ) {
+          const textSelectors: string[] = [];
+          const walk = (id: string, depth = 0) => {
+            if (depth > 6) return;
+            const cur = nodes[id];
+            if (!cur) return;
+            for (const cid of cur.children) {
+              const child = nodes[cid];
+              if (!child) continue;
+              if (child.type === "text" && !child.stateStyles?.hover?.color) {
+                textSelectors.push(
+                  `${scopeSelector} [data-state-source="${node.id}"]:hover [data-state-source="${child.id}"]`
+                );
+              }
+              walk(cid, depth + 1);
+            }
+          };
+          walk(node.id);
+          if (textSelectors.length > 0) {
+            rules.push(
+              `${textSelectors.join(",\n")} {\n  color: ${style.color} !important;\n}`
+            );
+          }
+        }
       }
     }
   }

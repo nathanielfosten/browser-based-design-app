@@ -1,16 +1,17 @@
 "use client";
 
-import React, { useMemo } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import {
+  ChevronDown,
+  ChevronRight,
   Copy,
   GalleryHorizontalEnd,
-  Layers2,
   PanelBottomOpen,
+  Play,
   Sliders,
   Sparkles,
   Trash2,
   Wand2,
-  Zap,
 } from "lucide-react";
 import type {
   DialControlDef,
@@ -45,13 +46,18 @@ const FX_OPTIONS: Array<{ value: InteractiveFxKind; label: string }> = [
   { value: "particles", label: "Floating Particles" },
 ];
 
-function DialSlider({
+/**
+ * Signature DialKit tactile fill-bar scrubber:
+ * Click or drag anywhere horizontally across the track for smooth live parameter tuning.
+ */
+function DialScrubber({
   label,
   value,
   min,
   max,
-  step = 0.05,
+  step = 1,
   unit = "",
+  accent = "indigo",
   onChange,
 }: {
   label: string;
@@ -60,27 +66,81 @@ function DialSlider({
   max: number;
   step?: number;
   unit?: string;
+  accent?: "indigo" | "purple" | "rose" | "emerald" | "amber";
   onChange: (next: number) => void;
 }) {
-  const display = Number.isInteger(step) ? String(Math.round(value)) : value.toFixed(2);
+  const trackRef = useRef<HTMLDivElement | null>(null);
+  const clamped = Math.max(min, Math.min(max, Number.isFinite(value) ? value : min));
+  const pct = max > min ? ((clamped - min) / (max - min)) * 100 : 0;
+  const display =
+    step >= 1 ? String(Math.round(clamped)) : clamped.toFixed(step < 0.1 ? 2 : 1);
+
+  const fillClass =
+    accent === "purple"
+      ? "bg-purple-500/18"
+      : accent === "rose"
+        ? "bg-rose-500/16"
+        : accent === "emerald"
+          ? "bg-emerald-500/16"
+          : accent === "amber"
+            ? "bg-amber-500/18"
+            : "bg-indigo-500/16";
+
+  const barEdgeClass =
+    accent === "purple"
+      ? "bg-purple-600"
+      : accent === "rose"
+        ? "bg-rose-600"
+        : accent === "emerald"
+          ? "bg-emerald-600"
+          : accent === "amber"
+            ? "bg-amber-600"
+            : "bg-indigo-600";
+
+  const updateFromClientX = (clientX: number) => {
+    const el = trackRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width)));
+    const raw = min + ratio * (max - min);
+    const snapped = Math.round(raw / step) * step;
+    const bounded = Math.max(min, Math.min(max, Number(snapped.toFixed(4))));
+    onChange(bounded);
+  };
+
   return (
-    <div className="space-y-1">
-      <div className="flex items-center justify-between text-[10px]">
-        <span className="font-medium text-slate-600">{label}</span>
-        <span className="rounded bg-slate-900/[0.04] px-1.5 py-0.5 font-mono text-[9.5px] font-semibold tabular-nums text-slate-800">
-          {display}
-          {unit}
-        </span>
-      </div>
-      <input
-        type="range"
-        min={min}
-        max={max}
-        step={step}
-        value={value}
-        onChange={(e) => onChange(Number(e.target.value))}
-        className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-slate-200 accent-indigo-600"
+    <div
+      ref={trackRef}
+      role="slider"
+      aria-label={label}
+      aria-valuemin={min}
+      aria-valuemax={max}
+      aria-valuenow={clamped}
+      tabIndex={0}
+      onPointerDown={(e) => {
+        e.currentTarget.setPointerCapture(e.pointerId);
+        updateFromClientX(e.clientX);
+      }}
+      onPointerMove={(e) => {
+        if (e.buttons === 1) {
+          updateFromClientX(e.clientX);
+        }
+      }}
+      className="group relative flex h-7 w-full cursor-ew-resize items-center justify-between overflow-hidden rounded-lg border border-slate-900/10 bg-[#F4F5F8] px-2.5 select-none transition-colors hover:border-slate-900/20"
+    >
+      <div
+        className={`pointer-events-none absolute inset-y-0 left-0 ${fillClass}`}
+        style={{ width: `${pct}%` }}
       />
+      <div
+        className={`pointer-events-none absolute inset-y-1 w-[2px] rounded-full opacity-75 ${barEdgeClass}`}
+        style={{ left: `calc(${pct}% - 1px)` }}
+      />
+      <span className="relative z-10 text-[10.5px] font-medium text-slate-700">{label}</span>
+      <span className="relative z-10 font-mono text-[10px] font-semibold tabular-nums text-slate-900">
+        {display}
+        {unit}
+      </span>
     </div>
   );
 }
@@ -98,12 +158,12 @@ function DialToggle({
     <button
       type="button"
       onClick={() => onChange(!checked)}
-      className="flex w-full cursor-pointer items-center justify-between rounded-lg border border-slate-900/8 bg-white px-2.5 py-1.5 text-[10px] font-medium text-slate-700 transition-colors hover:border-slate-900/15"
+      className="flex h-7 w-full cursor-pointer items-center justify-between rounded-lg border border-slate-900/10 bg-[#F4F5F8] px-2.5 text-[10.5px] font-medium text-slate-700 transition-colors hover:border-slate-900/20"
     >
       <span>{label}</span>
       <span
         className={`inline-flex h-4 w-7 items-center rounded-full p-0.5 transition-colors ${
-          checked ? "bg-indigo-600" : "bg-slate-200"
+          checked ? "bg-indigo-600" : "bg-slate-300"
         }`}
       >
         <span
@@ -114,6 +174,97 @@ function DialToggle({
       </span>
     </button>
   );
+}
+
+/**
+ * Live Spring Physics Response Curve SVG (visualizing Snappy / Smooth / Bouncy feel)
+ */
+function SpringCurvePreview({ spring }: { spring: "snappy" | "smooth" | "bouncy" }) {
+  const path =
+    spring === "bouncy"
+      ? "M 4 34 C 18 34, 24 4, 38 4 C 48 4, 52 21, 64 16 C 74 12, 82 18, 96 16 L 136 16"
+      : spring === "smooth"
+        ? "M 4 34 C 28 34, 48 16, 86 16 L 136 16"
+        : "M 4 34 C 18 34, 28 11, 48 15 C 62 17, 76 16, 136 16";
+
+  return (
+    <div className="flex items-center justify-between gap-2 rounded-lg border border-slate-900/8 bg-[#F8F9FB] px-2.5 py-1.5">
+      <div className="flex flex-col">
+        <span className="font-mono text-[9px] font-semibold uppercase tracking-wider text-slate-500">
+          Spring Curve
+        </span>
+        <span className="font-mono text-[9.5px] text-rose-600">
+          {spring === "bouncy"
+            ? "k:420 · d:16"
+            : spring === "smooth"
+              ? "k:220 · d:26"
+              : "k:360 · d:24"}
+        </span>
+      </div>
+      <svg width="116" height="32" viewBox="0 0 140 40" className="overflow-visible">
+        <line
+          x1="4"
+          y1="16"
+          x2="136"
+          y2="16"
+          stroke="rgba(15,23,42,0.12)"
+          strokeDasharray="3 3"
+          strokeWidth="1"
+        />
+        <path
+          d={path}
+          fill="none"
+          stroke="#e11d48"
+          strokeWidth="2"
+          strokeLinecap="round"
+        />
+      </svg>
+    </div>
+  );
+}
+
+function DialFolder({
+  title,
+  badge,
+  defaultOpen = true,
+  children,
+}: {
+  title: string;
+  badge?: string;
+  defaultOpen?: boolean;
+  children: React.ReactNode;
+}) {
+  const [open, setOpen] = useState(defaultOpen);
+  return (
+    <div className="overflow-hidden rounded-xl border border-slate-900/10 bg-white">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className="flex w-full cursor-pointer items-center justify-between bg-[#F8F9FB] px-2.5 py-2 text-left transition-colors hover:bg-[#F1F3F7]"
+      >
+        <div className="flex items-center gap-1.5">
+          {open ? (
+            <ChevronDown className="h-3 w-3 text-slate-400" />
+          ) : (
+            <ChevronRight className="h-3 w-3 text-slate-400" />
+          )}
+          <span className="text-[10.5px] font-semibold text-slate-800">{title}</span>
+        </div>
+        {badge && (
+          <span className="rounded bg-white px-1.5 py-0.5 font-mono text-[9px] font-semibold text-slate-500 ring-1 ring-slate-900/8">
+            {badge}
+          </span>
+        )}
+      </button>
+      {open && <div className="space-y-2 border-t border-slate-900/8 p-2.5">{children}</div>}
+    </div>
+  );
+}
+
+function parsePx(val?: string, fallback = 0): number {
+  if (!val) return fallback;
+  const n = parseFloat(val);
+  return Number.isFinite(n) ? n : fallback;
 }
 
 function readNodeDotPath(node: SceneNode, path: string): unknown {
@@ -129,6 +280,12 @@ function readNodeDotPath(node: SceneNode, path: string): unknown {
   return cur;
 }
 
+/**
+ * Cohesive Component-Level DialKit Panel in the Right-Hand Sidebar.
+ * Automatically synthesizes unified live scrubbers for Layout & Geometry,
+ * Motion & Spring Physics (with live Replay), Paper Shaders, Cursor FX,
+ * Vaul Drawers, Embla Carousels, and custom component dials — zero duplicate node clutter.
+ */
 export function DialKitPanel() {
   const doc = useStudioStore((s) => s.doc);
   const activeSpace = useStudioStore((s) => s.activeSpace);
@@ -136,61 +293,136 @@ export function DialKitPanel() {
   const selectedNodeIds = useStudioStore((s) => s.selectedNodeIds);
   const setSelectedNodeIds = useStudioStore((s) => s.setSelectedNodeIds);
   const updateNode = useStudioStore((s) => s.updateNode);
+  const replayMotion = useStudioStore((s) => s.replayMotion);
   const showToast = useStudioStore((s) => s.showToast);
 
   const selectedNode = selectedNodeIds[0] ? doc.nodes[selectedNodeIds[0]] ?? null : null;
 
-  // Determine the active subtree root so DialKit surfaces ALL interactive layers in the component!
-  const scopeRootId = useMemo(() => {
+  // Component root scope
+  const activeComp = useMemo(() => {
     if (activeSpace === "edit-component") {
-      const comp =
+      return (
         (activeComponentId ? doc.components[activeComponentId] : null) ??
         Object.values(doc.components)[0] ??
-        null;
-      if (comp) return getComponentVariantRootId(comp, comp.defaultVariant);
+        null
+      );
+    }
+    return null;
+  }, [activeSpace, activeComponentId, doc.components]);
+
+  const scopeRootId = useMemo(() => {
+    if (activeComp) {
+      return getComponentVariantRootId(activeComp, activeComp.defaultVariant);
     }
     return selectedNode?.id ?? null;
-  }, [activeSpace, activeComponentId, doc.components, selectedNode?.id]);
+  }, [activeComp, selectedNode?.id]);
 
-  // Collect all nodes in scope that have shaders, FX, motion, widgets, or custom dials
-  const dialableNodes = useMemo(() => {
-    const out: SceneNode[] = [];
+  // Walk entire component subtree once and group capabilities cleanly
+  const analysis = useMemo(() => {
+    const allNodes: SceneNode[] = [];
     const seen = new Set<string>();
     const walk = (id: string) => {
       if (seen.has(id)) return;
       seen.add(id);
       const n = doc.nodes[id];
       if (!n) return;
-      const hasInteractive =
-        Boolean(n.shader) ||
-        Boolean(n.fx) ||
-        Boolean(
-          n.motion &&
-            ((n.motion.preset && n.motion.preset !== "none") ||
-              (n.motion.hoverEffect && n.motion.hoverEffect !== "none") ||
-              (n.motion.tapEffect && n.motion.tapEffect !== "none"))
-        ) ||
-        Boolean(n.widget) ||
-        Boolean(n.dials && n.dials.length > 0);
-      if (hasInteractive) out.push(n);
+      allNodes.push(n);
       for (const cid of n.children) walk(cid);
     };
     if (scopeRootId) walk(scopeRootId);
-    if (selectedNode && !seen.has(selectedNode.id)) walk(selectedNode.id);
-    return out;
+    else if (selectedNode) walk(selectedNode.id);
+
+    const rootNode = scopeRootId ? doc.nodes[scopeRootId] ?? null : selectedNode;
+    const primaryGrid = allNodes.find((n) => n.type === "grid") ?? null;
+
+    // Identify repeated sibling cards (e.g. Testimonial 1..4, Feature cards, Pricing tiers)
+    const cardGroupParent =
+      primaryGrid ??
+      allNodes.find(
+        (n) =>
+          n.type === "stack" &&
+          n.children.length >= 2 &&
+          n.children.every((cid) => doc.nodes[cid]?.type === "stack")
+      ) ??
+      null;
+    const cardNodes = cardGroupParent
+      ? cardGroupParent.children
+          .map((cid) => doc.nodes[cid])
+          .filter((n): n is SceneNode => Boolean(n && n.type === "stack"))
+      : [];
+
+    const animatedNodes = allNodes.filter(
+      (n) =>
+        n.motion &&
+        ((n.motion.preset && n.motion.preset !== "none") ||
+          (n.motion.hoverEffect && n.motion.hoverEffect !== "none") ||
+          (n.motion.tapEffect && n.motion.tapEffect !== "none"))
+    );
+    const shaderNodes = allNodes.filter((n) => Boolean(n.shader));
+    const fxNodes = allNodes.filter((n) => Boolean(n.fx));
+    const widgetNodes = allNodes.filter((n) => Boolean(n.widget));
+    const customDialPairs = allNodes.flatMap((n) =>
+      (n.dials ?? []).map((dial) => ({ node: n, dial }))
+    );
+
+    return {
+      rootNode,
+      primaryGrid,
+      cardGroupParent,
+      cardNodes,
+      animatedNodes,
+      shaderNodes,
+      fxNodes,
+      widgetNodes,
+      customDialPairs,
+    };
   }, [doc.nodes, scopeRootId, selectedNode]);
 
-  const targetNode =
-    selectedNode ?? (scopeRootId ? doc.nodes[scopeRootId] ?? null : null);
-  const canAttachContainer =
-    targetNode && (targetNode.type === "stack" || targetNode.type === "grid");
+  const targetContainer =
+    (selectedNode && (selectedNode.type === "stack" || selectedNode.type === "grid")
+      ? selectedNode
+      : null) ??
+    (analysis.rootNode &&
+    (analysis.rootNode.type === "stack" || analysis.rootNode.type === "grid")
+      ? analysis.rootNode
+      : null);
 
   const accentHex =
     doc.tokens.colors.find((c) => c.cssVar === "--color-accent")?.value ?? "#4F46E5";
-  const surfaceHex =
-    doc.tokens.colors.find((c) => c.cssVar === "--color-canvas")?.value ?? "#0F172A";
 
-  const applyCustomDial = (node: SceneNode, dial: DialControlDef, val: number | string | boolean) => {
+  // Unified motion targets (prefer sibling cards if animated, else all animated nodes, else targetContainer)
+  const motionTargets =
+    analysis.animatedNodes.length > 0
+      ? analysis.animatedNodes
+      : analysis.cardNodes.length > 0
+        ? analysis.cardNodes
+        : targetContainer
+          ? [targetContainer]
+          : [];
+  const leadMotionNode =
+    analysis.animatedNodes.find((n) => n.type === "stack") ??
+    analysis.animatedNodes[0] ??
+    motionTargets[0] ??
+    null;
+
+  const activeShaderNode =
+    (selectedNode?.shader ? selectedNode : null) ?? analysis.shaderNodes[0] ?? null;
+  const activeFxNode =
+    (selectedNode?.fx ? selectedNode : null) ?? analysis.fxNodes[0] ?? null;
+  const activeWidgetNode =
+    (selectedNode?.widget ? selectedNode : null) ?? analysis.widgetNodes[0] ?? null;
+
+  const updateAllMotion = (patch: Partial<NonNullable<SceneNode["motion"]>>, recordHistory = true) => {
+    for (const n of motionTargets) {
+      updateNode(n.id, { motion: { ...(n.motion ?? {}), ...patch } }, recordHistory);
+    }
+  };
+
+  const applyCustomDial = (
+    node: SceneNode,
+    dial: DialControlDef,
+    val: number | string | boolean
+  ) => {
     const [rootKey, propKey] = dial.target.split(".");
     if (!rootKey || !propKey) return;
     if (rootKey === "shader" && node.shader) {
@@ -206,929 +438,835 @@ export function DialKitPanel() {
         false
       );
     } else if (rootKey === "styles") {
-      const formatted =
-        typeof val === "number" && dial.unit ? `${val}${dial.unit}` : val;
-      updateNode(
-        node.id,
-        { styles: { ...node.styles, [propKey]: formatted } },
-        false
-      );
+      const formatted = typeof val === "number" && dial.unit ? `${val}${dial.unit}` : val;
+      updateNode(node.id, { styles: { ...node.styles, [propKey]: formatted } }, false);
     } else if (rootKey === "stack" && node.stack) {
-      const formatted =
-        typeof val === "number" && dial.unit ? `${val}${dial.unit}` : `${val}px`;
-      updateNode(
-        node.id,
-        { stack: { ...node.stack, [propKey]: formatted } },
-        false
-      );
+      const formatted = typeof val === "number" && dial.unit ? `${val}${dial.unit}` : `${val}px`;
+      updateNode(node.id, { stack: { ...node.stack, [propKey]: formatted } }, false);
     }
   };
 
   const handleCopyConfig = () => {
-    const payload = dialableNodes.map((n) => ({
-      nodeId: n.id,
-      name: n.name,
-      ...(n.shader ? { shader: n.shader } : {}),
-      ...(n.fx ? { fx: n.fx } : {}),
-      ...(n.motion ? { motion: n.motion } : {}),
-      ...(n.widget ? { widget: n.widget } : {}),
-      ...(n.dials ? { dials: n.dials } : {}),
-    }));
-    void navigator.clipboard?.writeText(JSON.stringify(payload, null, 2));
-    showToast("Copied DialKit parameters JSON");
+    const summary = {
+      component: activeComp?.name ?? analysis.rootNode?.name ?? "Selection",
+      layout: {
+        padding: analysis.rootNode?.stack?.paddingTop ?? analysis.rootNode?.grid?.paddingTop,
+        gridColumns: analysis.primaryGrid?.grid?.columns,
+        cardGap: analysis.cardGroupParent?.grid?.gap ?? analysis.cardGroupParent?.stack?.gap,
+        cardRadius: analysis.cardNodes[0]?.styles.borderRadius,
+      },
+      motion: leadMotionNode?.motion ?? null,
+      shader: activeShaderNode?.shader ?? null,
+      fx: activeFxNode?.fx ?? null,
+      widget: activeWidgetNode?.widget ?? null,
+    };
+    void navigator.clipboard?.writeText(JSON.stringify(summary, null, 2));
+    showToast("Copied DialKit config JSON");
   };
 
   return (
-    <div className="flex flex-col gap-3 p-3">
-      {/* Header Bar */}
-      <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-900/10 bg-[#F8F9FB] px-3 py-2">
-        <div className="flex items-center gap-2">
-          <div className="flex h-6 w-6 items-center justify-center rounded-lg bg-indigo-600 text-white shadow-xs">
+    <div className="flex flex-col gap-2.5 p-2.5">
+      {/* Top DialKit Header with Live Replay & Copy Config */}
+      <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-900/10 bg-[#111827] px-3 py-2 text-white shadow-xs">
+        <div className="flex min-w-0 items-center gap-2">
+          <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-indigo-500 text-white">
             <Sliders className="h-3.5 w-3.5" />
           </div>
-          <div>
-            <div className="text-[11px] font-semibold text-slate-900">DialKit</div>
-            <div className="font-mono text-[9px] text-slate-500">
-              {dialableNodes.length} live interactive {dialableNodes.length === 1 ? "layer" : "layers"}
+          <div className="min-w-0">
+            <div className="truncate text-[11px] font-semibold">
+              {activeComp?.name ?? analysis.rootNode?.name ?? "DialKit"}
             </div>
+            <div className="font-mono text-[9px] text-slate-400">Live Component Dials</div>
           </div>
         </div>
-        {dialableNodes.length > 0 && (
+        <div className="flex shrink-0 items-center gap-1">
+          <button
+            type="button"
+            onClick={() => {
+              replayMotion();
+              showToast("Replayed component motion");
+            }}
+            title="Replay entrance animations live on canvas"
+            className="inline-flex cursor-pointer items-center gap-1 rounded-md bg-white/12 px-2 py-1 text-[10px] font-semibold text-white transition-colors hover:bg-white/20"
+          >
+            <Play className="h-2.5 w-2.5 fill-current" />
+            Replay
+          </button>
           <button
             type="button"
             onClick={handleCopyConfig}
-            title="Copy live DialKit JSON parameters"
-            className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-slate-900/10 bg-white px-2 py-1 text-[10px] font-medium text-slate-600 hover:border-indigo-300 hover:text-indigo-700"
+            title="Copy live DialKit JSON"
+            className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-md bg-white/10 text-slate-300 transition-colors hover:bg-white/20 hover:text-white"
           >
             <Copy className="h-3 w-3" />
-            JSON
           </button>
-        )}
+        </div>
       </div>
 
-      {/* Quick Attach Approved Library Primitives on Selected Layer */}
-      {targetNode && (
-        <div className="rounded-xl border border-slate-900/10 bg-white p-2.5">
-          <div className="mb-2 flex items-center justify-between">
-            <span className="truncate text-[10px] font-semibold uppercase tracking-wider text-slate-500">
-              Attach to “{targetNode.name}”
-            </span>
+      {/* 1. LAYOUT & GEOMETRY DIALS (Unified Component Controls) */}
+      {analysis.rootNode && (
+        <DialFolder
+          title="Layout & Geometry"
+          badge={
+            analysis.cardNodes.length > 0
+              ? `${analysis.cardNodes.length} cards`
+              : analysis.rootNode.type
+          }
+          defaultOpen={true}
+        >
+          {/* Root Padding */}
+          {(analysis.rootNode.stack || analysis.rootNode.grid) && (
+            <DialScrubber
+              label="Padding"
+              value={parsePx(
+                analysis.rootNode.stack?.paddingTop ?? analysis.rootNode.grid?.paddingTop,
+                24
+              )}
+              min={0}
+              max={96}
+              step={2}
+              unit="px"
+              onChange={(px) => {
+                const val = `${px}px`;
+                if (analysis.rootNode?.stack) {
+                  updateNode(
+                    analysis.rootNode.id,
+                    {
+                      stack: {
+                        ...analysis.rootNode.stack,
+                        paddingTop: val,
+                        paddingRight: val,
+                        paddingBottom: val,
+                        paddingLeft: val,
+                      },
+                    },
+                    false
+                  );
+                } else if (analysis.rootNode?.grid) {
+                  updateNode(
+                    analysis.rootNode.id,
+                    {
+                      grid: {
+                        ...analysis.rootNode.grid,
+                        paddingTop: val,
+                        paddingRight: val,
+                        paddingBottom: val,
+                        paddingLeft: val,
+                      },
+                    },
+                    false
+                  );
+                }
+              }}
+            />
+          )}
+
+          {/* Grid Columns */}
+          {analysis.primaryGrid?.grid && (
+            <div className="space-y-1">
+              <div className="flex items-center justify-between text-[10px] text-slate-600">
+                <span className="font-medium">Grid Columns</span>
+                <span className="font-mono text-[9.5px] font-semibold text-slate-800">
+                  {analysis.primaryGrid.grid.columns} cols
+                </span>
+              </div>
+              <div className="grid grid-cols-4 gap-1 rounded-lg border border-slate-900/10 bg-[#F4F5F8] p-0.5">
+                {[1, 2, 3, 4].map((cols) => (
+                  <button
+                    key={cols}
+                    type="button"
+                    onClick={() =>
+                      updateNode(
+                        analysis.primaryGrid!.id,
+                        { grid: { ...analysis.primaryGrid!.grid!, columns: cols } },
+                        true
+                      )
+                    }
+                    className={`cursor-pointer rounded-md py-1 font-mono text-[10px] font-semibold transition-all ${
+                      analysis.primaryGrid!.grid!.columns === cols
+                        ? "bg-white text-indigo-700 shadow-xs ring-1 ring-slate-900/10"
+                        : "text-slate-500 hover:text-slate-900"
+                    }`}
+                  >
+                    {cols}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Card / Section Gap */}
+          {analysis.cardGroupParent && (analysis.cardGroupParent.grid || analysis.cardGroupParent.stack) && (
+            <DialScrubber
+              label="Card Gap"
+              value={parsePx(
+                analysis.cardGroupParent.grid?.gap ?? analysis.cardGroupParent.stack?.gap,
+                16
+              )}
+              min={0}
+              max={48}
+              step={2}
+              unit="px"
+              onChange={(px) => {
+                const val = `${px}px`;
+                if (analysis.cardGroupParent?.grid) {
+                  updateNode(
+                    analysis.cardGroupParent.id,
+                    { grid: { ...analysis.cardGroupParent.grid, gap: val } },
+                    false
+                  );
+                } else if (analysis.cardGroupParent?.stack) {
+                  updateNode(
+                    analysis.cardGroupParent.id,
+                    { stack: { ...analysis.cardGroupParent.stack, gap: val } },
+                    false
+                  );
+                }
+              }}
+            />
+          )}
+
+          {/* Unified Card Radius (updates all sibling cards in lockstep!) */}
+          {(analysis.cardNodes.length > 0 || analysis.rootNode) && (
+            <DialScrubber
+              label={analysis.cardNodes.length > 0 ? "Card Radius" : "Corner Radius"}
+              value={parsePx(
+                analysis.cardNodes[0]?.styles.borderRadius ??
+                  analysis.rootNode.styles.borderRadius,
+                8
+              )}
+              min={0}
+              max={32}
+              step={1}
+              unit="px"
+              onChange={(px) => {
+                const targets =
+                  analysis.cardNodes.length > 0 ? analysis.cardNodes : [analysis.rootNode!];
+                for (const t of targets) {
+                  updateNode(
+                    t.id,
+                    { styles: { ...t.styles, borderRadius: `${px}px` } },
+                    false
+                  );
+                }
+              }}
+            />
+          )}
+        </DialFolder>
+      )}
+
+      {/* 2. MOTION & SPRING PHYSICS (Unified Across Animated Layers) */}
+      {motionTargets.length > 0 && (
+        <DialFolder
+          title="Motion & Spring"
+          badge={`${motionTargets.length} ${motionTargets.length === 1 ? "layer" : "layers"}`}
+          defaultOpen={true}
+        >
+          <SpringCurvePreview spring={leadMotionNode?.motion?.spring ?? "snappy"} />
+
+          <div className="grid grid-cols-3 gap-1 rounded-lg border border-slate-900/10 bg-[#F4F5F8] p-0.5 text-[10px]">
+            {(["snappy", "smooth", "bouncy"] as const).map((sp) => (
+              <button
+                key={sp}
+                type="button"
+                onClick={() => updateAllMotion({ spring: sp }, true)}
+                className={`cursor-pointer rounded-md py-1 font-semibold capitalize transition-all ${
+                  (leadMotionNode?.motion?.spring ?? "snappy") === sp
+                    ? "bg-white text-rose-600 shadow-xs ring-1 ring-slate-900/10"
+                    : "text-slate-500 hover:text-slate-900"
+                }`}
+              >
+                {sp}
+              </button>
+            ))}
           </div>
+
           <div className="grid grid-cols-2 gap-1.5">
-            {canAttachContainer && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => {
-                    updateNode(
-                      targetNode.id,
-                      {
-                        shader: {
-                          kind: "mesh-gradient",
-                          colors: [accentHex, "#9333EA", "#0F172A", "#38BDF8"],
-                          colorBack: "#0F172A",
-                          speed: 0.85,
-                          scale: 1,
-                          distortion: 0.65,
-                          swirl: 0.25,
-                          opacity: 1,
-                        },
-                      },
-                      true
-                    );
-                    showToast("Attached Paper Shader (Mesh Gradient)");
-                  }}
-                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-900/10 bg-[#F8F9FB] px-2 py-1.5 text-[10px] font-semibold text-slate-700 transition-colors hover:border-purple-300 hover:bg-purple-50 hover:text-purple-700"
-                >
-                  <Sparkles className="h-3 w-3 text-purple-600" />
-                  + Paper Shader
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    updateNode(
-                      targetNode.id,
-                      {
-                        fx: {
-                          kind: "pixel-grid",
-                          cellSize: 18,
-                          intensity: 0.85,
-                          speed: 1,
-                          interactive: true,
-                        },
-                      },
-                      true
-                    );
-                    showToast("Attached Studio FX (Pixel Grid)");
-                  }}
-                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-900/10 bg-[#F8F9FB] px-2 py-1.5 text-[10px] font-semibold text-slate-700 transition-colors hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700"
-                >
-                  <Wand2 className="h-3 w-3 text-indigo-600" />
-                  + Cursor FX
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    updateNode(
-                      targetNode.id,
-                      {
-                        widget: {
-                          kind: "vaul-drawer",
-                          direction: "bottom",
-                          triggerLabel: "Open Drawer",
-                          title: targetNode.name,
-                          description: "Physics-driven Vaul sheet",
-                          showHandle: true,
-                          dismissible: true,
-                          defaultOpen: false,
-                        },
-                      },
-                      true
-                    );
-                    showToast("Converted layer to Vaul Drawer");
-                  }}
-                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-900/10 bg-[#F8F9FB] px-2 py-1.5 text-[10px] font-semibold text-slate-700 transition-colors hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-700"
-                >
-                  <PanelBottomOpen className="h-3 w-3 text-emerald-600" />
-                  + Vaul Drawer
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    updateNode(
-                      targetNode.id,
-                      {
-                        widget: {
-                          kind: "carousel",
-                          slidesPerView: 1,
-                          gap: 16,
-                          loop: true,
-                          autoplay: false,
-                          showArrows: true,
-                          showDots: true,
-                          dragFree: false,
-                        },
-                      },
-                      true
-                    );
-                    showToast("Converted layer to Embla Carousel");
-                  }}
-                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-900/10 bg-[#F8F9FB] px-2 py-1.5 text-[10px] font-semibold text-slate-700 transition-colors hover:border-amber-300 hover:bg-amber-50 hover:text-amber-700"
-                >
-                  <GalleryHorizontalEnd className="h-3 w-3 text-amber-600" />
-                  + Carousel
-                </button>
-              </>
-            )}
+            <div className="space-y-1">
+              <span className="text-[9.5px] font-medium text-slate-500">Entrance</span>
+              <select
+                value={leadMotionNode?.motion?.preset ?? "none"}
+                onChange={(e) => {
+                  updateAllMotion(
+                    { preset: e.target.value as NonNullable<SceneNode["motion"]>["preset"] },
+                    true
+                  );
+                  replayMotion();
+                }}
+                className="w-full rounded-lg border border-slate-900/12 bg-white px-2 py-1.5 text-[10px] font-medium text-slate-800 outline-none focus:border-rose-500"
+              >
+                <option value="none">None</option>
+                <option value="fade-up">Fade Up</option>
+                <option value="scale-in">Scale In</option>
+                <option value="float">Float Loop</option>
+                <option value="pulse">Pulse Loop</option>
+                <option value="shimmer">Shimmer</option>
+              </select>
+            </div>
+            <div className="space-y-1">
+              <span className="text-[9.5px] font-medium text-slate-500">Card Hover</span>
+              <select
+                value={leadMotionNode?.motion?.hoverEffect ?? "none"}
+                onChange={(e) =>
+                  updateAllMotion(
+                    {
+                      hoverEffect: e.target.value as NonNullable<
+                        SceneNode["motion"]
+                      >["hoverEffect"],
+                      tapEffect: e.target.value === "none" ? "none" : "press",
+                    },
+                    true
+                  )
+                }
+                className="w-full rounded-lg border border-slate-900/12 bg-white px-2 py-1.5 text-[10px] font-medium text-slate-800 outline-none focus:border-rose-500"
+              >
+                <option value="none">None</option>
+                <option value="lift">Spring Lift</option>
+                <option value="scale">Spring Scale</option>
+                <option value="glow">Glow Lift</option>
+                <option value="tilt">Micro Tilt</option>
+              </select>
+            </div>
+          </div>
+
+          <DialScrubber
+            label="Duration"
+            value={leadMotionNode?.motion?.duration ?? 0.55}
+            min={0.15}
+            max={2.4}
+            step={0.05}
+            unit="s"
+            accent="rose"
+            onChange={(duration) => updateAllMotion({ duration }, false)}
+          />
+        </DialFolder>
+      )}
+
+      {/* 3. SHADER & CURSOR FX (Live GPU & Canvas Parameters) */}
+      <DialFolder
+        title="Shader & Surface FX"
+        badge={
+          activeShaderNode?.shader
+            ? activeShaderNode.shader.kind
+            : activeFxNode?.fx
+              ? activeFxNode.fx.kind
+              : "off"
+        }
+        defaultOpen={Boolean(activeShaderNode || activeFxNode)}
+      >
+        {!activeShaderNode && !activeFxNode && targetContainer && (
+          <div className="grid grid-cols-2 gap-1.5">
             <button
               type="button"
               onClick={() => {
                 updateNode(
-                  targetNode.id,
+                  targetContainer.id,
                   {
-                    motion: {
-                      preset: "none",
-                      hoverEffect: "lift",
-                      tapEffect: "press",
-                      spring: "snappy",
+                    shader: {
+                      kind: "mesh-gradient",
+                      colors: [accentHex, "#9333EA", "#0F172A", "#38BDF8"],
+                      colorBack: "#0F172A",
+                      speed: 0.85,
+                      scale: 1,
+                      distortion: 0.65,
+                      swirl: 0.25,
+                      opacity: 1,
                     },
                   },
                   true
                 );
-                showToast("Attached Motion spring physics");
+                showToast(`Attached Paper Shader to "${targetContainer.name}"`);
               }}
-              className="col-span-2 inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-slate-900/10 bg-[#F8F9FB] px-2 py-1.5 text-[10px] font-semibold text-slate-700 transition-colors hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700"
+              className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-purple-200 bg-purple-50/70 py-1.5 text-[10px] font-semibold text-purple-700 hover:bg-purple-100"
             >
-              <Zap className="h-3 w-3 text-rose-500" />
-              + Motion Spring (motion/react)
+              <Sparkles className="h-3 w-3" />
+              + Paper Shader
             </button>
-          </div>
-        </div>
-      )}
-
-      {/* Empty state if no interactive layers yet */}
-      {dialableNodes.length === 0 && (
-        <div className="rounded-xl border border-dashed border-slate-900/12 bg-[#F8F9FB] px-4 py-8 text-center">
-          <Layers2 className="mx-auto mb-2 h-5 w-5 text-slate-400" />
-          <p className="text-[11px] font-semibold text-slate-700">No active dials yet</p>
-          <p className="mt-1 text-[10px] leading-relaxed text-slate-500">
-            Attach a Paper Shader, Cursor FX, Motion Spring, Vaul Drawer, or Carousel above — or ask AI to build one — and live dials appear here automatically.
-          </p>
-        </div>
-      )}
-
-      {/* Active DialKit Cards per Layer */}
-      {dialableNodes.map((node) => {
-        const isSelected = selectedNodeIds.includes(node.id);
-        return (
-          <div
-            key={node.id}
-            className={`space-y-3 rounded-xl border bg-white p-3 transition-colors ${
-              isSelected
-                ? "border-indigo-400/70 shadow-[0_6px_20px_rgba(79,70,229,0.08)]"
-                : "border-slate-900/10"
-            }`}
-          >
-            {/* Layer Header */}
             <button
               type="button"
-              onClick={() => setSelectedNodeIds([node.id])}
-              className="flex w-full cursor-pointer items-center justify-between gap-2 border-b border-slate-900/8 pb-2 text-left"
+              onClick={() => {
+                updateNode(
+                  targetContainer.id,
+                  {
+                    fx: {
+                      kind: "pixel-grid",
+                      cellSize: 18,
+                      intensity: 0.85,
+                      speed: 1,
+                      interactive: true,
+                    },
+                  },
+                  true
+                );
+                showToast(`Attached Cursor FX to "${targetContainer.name}"`);
+              }}
+              className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50/70 py-1.5 text-[10px] font-semibold text-indigo-700 hover:bg-indigo-100"
             >
-              <span className="truncate text-[11px] font-semibold text-slate-900">
-                {node.name}
-              </span>
-              <div className="flex shrink-0 items-center gap-1">
-                {node.shader && (
-                  <span className="rounded bg-purple-50 px-1.5 py-0.5 font-mono text-[8.5px] font-semibold text-purple-700">
-                    SHADER
-                  </span>
-                )}
-                {node.fx && (
-                  <span className="rounded bg-indigo-50 px-1.5 py-0.5 font-mono text-[8.5px] font-semibold text-indigo-700">
-                    FX
-                  </span>
-                )}
-                {node.widget && (
-                  <span className="rounded bg-emerald-50 px-1.5 py-0.5 font-mono text-[8.5px] font-semibold text-emerald-700">
-                    {node.widget.kind === "vaul-drawer" ? "VAUL" : "EMBLA"}
-                  </span>
-                )}
-                {node.motion && (
-                  <span className="rounded bg-rose-50 px-1.5 py-0.5 font-mono text-[8.5px] font-semibold text-rose-700">
-                    MOTION
-                  </span>
-                )}
-              </div>
+              <Wand2 className="h-3 w-3" />
+              + Cursor FX
             </button>
+          </div>
+        )}
 
-            {/* ── PAPER SHADER DIALS ───────────────────────────────────── */}
-            {node.shader && (
-              <div className="space-y-2.5 rounded-lg border border-purple-200/70 bg-purple-50/35 p-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[10px] font-semibold text-purple-900">
-                    Paper Shader
-                  </span>
-                  <div className="flex items-center gap-1">
-                    <select
-                      value={node.shader.kind}
-                      onChange={(e) =>
-                        updateNode(
-                          node.id,
-                          {
-                            shader: {
-                              ...node.shader!,
-                              kind: e.target.value as PaperShaderKind,
-                            },
-                          },
-                          true
-                        )
-                      }
-                      className="rounded border border-purple-200 bg-white px-1.5 py-0.5 text-[10px] font-medium text-slate-800 outline-none focus:border-purple-500"
-                    >
-                      {SHADER_OPTIONS.map((opt) => (
-                        <option key={opt.value} value={opt.value}>
-                          {opt.label}
-                        </option>
-                      ))}
-                    </select>
-                    <button
-                      type="button"
-                      title="Remove Paper Shader"
-                      onClick={() => updateNode(node.id, { shader: null }, true)}
-                      className="inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded text-slate-400 hover:bg-rose-50 hover:text-rose-600"
-                    >
-                      <Trash2 className="h-3 w-3" />
-                    </button>
-                  </div>
-                </div>
-
-                {/* Shader Palette Swatches */}
-                <div className="space-y-1">
-                  <div className="flex items-center justify-between text-[9.5px] text-slate-600">
-                    <span className="font-medium">Palette</span>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        updateNode(
-                          node.id,
-                          {
-                            shader: {
-                              ...node.shader!,
-                              colors: [accentHex, "#9333EA", "#0F172A", surfaceHex],
-                              colorBack: "#0F172A",
-                            },
-                          },
-                          true
-                        )
-                      }
-                      className="cursor-pointer font-mono text-[9px] font-semibold text-purple-700 hover:underline"
-                    >
-                      Sync Tokens
-                    </button>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    {(node.shader.colors ?? [accentHex, "#9333EA", "#0F172A", "#38BDF8"]).map(
-                      (col, idx) => (
-                        <label
-                          key={idx}
-                          className="relative h-5 w-5 cursor-pointer overflow-hidden rounded-md border border-slate-900/15 shadow-xs"
-                          style={{ background: col }}
-                          title={`Color ${idx + 1}: ${col}`}
-                        >
-                          <input
-                            type="color"
-                            value={/^#[0-9a-f]{6}$/i.test(col) ? col : accentHex}
-                            onChange={(e) => {
-                              const next = [
-                                ...(node.shader?.colors ?? [
-                                  accentHex,
-                                  "#9333EA",
-                                  "#0F172A",
-                                  "#38BDF8",
-                                ]),
-                              ];
-                              next[idx] = e.target.value;
-                              updateNode(
-                                node.id,
-                                { shader: { ...node.shader!, colors: next } },
-                                false
-                              );
-                            }}
-                            className="absolute inset-0 cursor-pointer opacity-0"
-                          />
-                        </label>
-                      )
-                    )}
-                  </div>
-                </div>
-
-                <DialSlider
-                  label="Speed"
-                  value={node.shader.speed ?? 0.85}
-                  min={0}
-                  max={3}
-                  step={0.05}
-                  unit="×"
-                  onChange={(speed) =>
-                    updateNode(node.id, { shader: { ...node.shader!, speed } }, false)
-                  }
-                />
-                <DialSlider
-                  label="Scale"
-                  value={node.shader.scale ?? 1}
-                  min={0.2}
-                  max={3}
-                  step={0.05}
-                  unit="×"
-                  onChange={(scale) =>
-                    updateNode(node.id, { shader: { ...node.shader!, scale } }, false)
-                  }
-                />
-                <DialSlider
-                  label="Distortion"
-                  value={node.shader.distortion ?? 0.65}
-                  min={0}
-                  max={1.5}
-                  step={0.05}
-                  onChange={(distortion) =>
-                    updateNode(node.id, { shader: { ...node.shader!, distortion } }, false)
-                  }
-                />
-                <DialSlider
-                  label="Swirl"
-                  value={node.shader.swirl ?? 0.25}
-                  min={0}
-                  max={1.5}
-                  step={0.05}
-                  onChange={(swirl) =>
-                    updateNode(node.id, { shader: { ...node.shader!, swirl } }, false)
-                  }
-                />
-                <DialSlider
-                  label="Opacity"
-                  value={Math.round((node.shader.opacity ?? 1) * 100)}
-                  min={10}
-                  max={100}
-                  step={1}
-                  unit="%"
-                  onChange={(pct) =>
+        {activeShaderNode?.shader && (
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-1.5">
+              <button
+                type="button"
+                onClick={() => setSelectedNodeIds([activeShaderNode.id])}
+                className="truncate text-[10px] font-semibold text-purple-800 hover:underline"
+              >
+                {activeShaderNode.name} · Shader
+              </button>
+              <div className="flex items-center gap-1">
+                <select
+                  value={activeShaderNode.shader.kind}
+                  onChange={(e) =>
                     updateNode(
-                      node.id,
-                      { shader: { ...node.shader!, opacity: pct / 100 } },
-                      false
-                    )
-                  }
-                />
-              </div>
-            )}
-
-            {/* ── STUDIO INTERACTIVE CANVAS FX DIALS ───────────────────── */}
-            {node.fx && (
-              <div className="space-y-2.5 rounded-lg border border-indigo-200/70 bg-indigo-50/35 p-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[10px] font-semibold text-indigo-900">
-                    Cursor Canvas FX
-                  </span>
-                  <div className="flex items-center gap-1">
-                    <select
-                      value={node.fx.kind}
-                      onChange={(e) =>
-                        updateNode(
-                          node.id,
-                          { fx: { ...node.fx!, kind: e.target.value as InteractiveFxKind } },
-                          true
-                        )
-                      }
-                      className="rounded border border-indigo-200 bg-white px-1.5 py-0.5 text-[10px] font-medium text-slate-800 outline-none focus:border-indigo-500"
-                    >
-                      {FX_OPTIONS.map((opt) => (
-                        <option key={opt.value} value={opt.value}>
-                          {opt.label}
-                        </option>
-                      ))}
-                    </select>
-                    <button
-                      type="button"
-                      title="Remove FX"
-                      onClick={() => updateNode(node.id, { fx: null }, true)}
-                      className="inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded text-slate-400 hover:bg-rose-50 hover:text-rose-600"
-                    >
-                      <Trash2 className="h-3 w-3" />
-                    </button>
-                  </div>
-                </div>
-                <DialSlider
-                  label="Intensity"
-                  value={Math.round((node.fx.intensity ?? 0.85) * 100)}
-                  min={10}
-                  max={100}
-                  step={1}
-                  unit="%"
-                  onChange={(pct) =>
-                    updateNode(
-                      node.id,
-                      { fx: { ...node.fx!, intensity: pct / 100 } },
-                      false
-                    )
-                  }
-                />
-                <DialSlider
-                  label="Cell Size"
-                  value={node.fx.cellSize ?? 18}
-                  min={8}
-                  max={44}
-                  step={1}
-                  unit="px"
-                  onChange={(cellSize) =>
-                    updateNode(node.id, { fx: { ...node.fx!, cellSize } }, false)
-                  }
-                />
-                <DialSlider
-                  label="Speed"
-                  value={node.fx.speed ?? 1}
-                  min={0.2}
-                  max={3}
-                  step={0.1}
-                  unit="×"
-                  onChange={(speed) =>
-                    updateNode(node.id, { fx: { ...node.fx!, speed } }, false)
-                  }
-                />
-                <DialToggle
-                  label="Pointer Reactive"
-                  checked={node.fx.interactive !== false}
-                  onChange={(interactive) =>
-                    updateNode(node.id, { fx: { ...node.fx!, interactive } }, true)
-                  }
-                />
-              </div>
-            )}
-
-            {/* ── VAUL DRAWER DIALS ────────────────────────────────────── */}
-            {node.widget?.kind === "vaul-drawer" && (
-              <div className="space-y-2.5 rounded-lg border border-emerald-200/70 bg-emerald-50/35 p-2.5">
-                <div className="flex items-center justify-between">
-                  <span className="text-[10px] font-semibold text-emerald-900">
-                    Vaul Drawer
-                  </span>
-                  <button
-                    type="button"
-                    title="Remove Drawer wrapper"
-                    onClick={() => updateNode(node.id, { widget: null }, true)}
-                    className="inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded text-slate-400 hover:bg-rose-50 hover:text-rose-600"
-                  >
-                    <Trash2 className="h-3 w-3" />
-                  </button>
-                </div>
-                <div className="flex rounded-lg border border-slate-900/10 bg-white p-0.5 text-[10px]">
-                  {(["bottom", "right", "left"] as const).map((dir) => (
-                    <button
-                      key={dir}
-                      type="button"
-                      onClick={() =>
-                        updateNode(
-                          node.id,
-                          {
-                            widget: {
-                              ...(node.widget as Extract<
-                                NonNullable<SceneNode["widget"]>,
-                                { kind: "vaul-drawer" }
-                              >),
-                              direction: dir,
-                            },
-                          },
-                          true
-                        )
-                      }
-                      className={`flex-1 cursor-pointer rounded py-1 font-medium capitalize ${
-                        (node.widget?.kind === "vaul-drawer" ? node.widget.direction ?? "bottom" : "bottom") === dir
-                          ? "bg-emerald-600 text-white"
-                          : "text-slate-600 hover:text-slate-900"
-                      }`}
-                    >
-                      {dir}
-                    </button>
-                  ))}
-                </div>
-                <div className="space-y-1">
-                  <span className="text-[9.5px] font-medium text-slate-600">Trigger Label</span>
-                  <input
-                    type="text"
-                    value={node.widget.triggerLabel ?? "Open Drawer"}
-                    onChange={(e) =>
-                      updateNode(
-                        node.id,
-                        {
-                          widget: {
-                            ...(node.widget as Extract<
-                              NonNullable<SceneNode["widget"]>,
-                              { kind: "vaul-drawer" }
-                            >),
-                            triggerLabel: e.target.value,
-                          },
+                      activeShaderNode.id,
+                      {
+                        shader: {
+                          ...activeShaderNode.shader!,
+                          kind: e.target.value as PaperShaderKind,
                         },
-                        false
-                      )
-                    }
-                    className="w-full rounded-md border border-slate-900/12 bg-white px-2 py-1 text-[11px] text-slate-900 outline-none focus:border-emerald-500"
-                  />
-                </div>
-                <DialToggle
-                  label="Show Drag Handle"
-                  checked={node.widget.showHandle !== false}
-                  onChange={(showHandle) =>
+                      },
+                      true
+                    )
+                  }
+                  className="rounded border border-purple-200 bg-white px-1.5 py-0.5 text-[10px] font-medium text-slate-800"
+                >
+                  {SHADER_OPTIONS.map((o) => (
+                    <option key={o.value} value={o.value}>
+                      {o.label}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={() => updateNode(activeShaderNode.id, { shader: null }, true)}
+                  className="inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                >
+                  <Trash2 className="h-3 w-3" />
+                </button>
+              </div>
+            </div>
+            <DialScrubber
+              label="Speed"
+              value={activeShaderNode.shader.speed ?? 0.85}
+              min={0}
+              max={3}
+              step={0.05}
+              unit="×"
+              accent="purple"
+              onChange={(speed) =>
+                updateNode(
+                  activeShaderNode.id,
+                  { shader: { ...activeShaderNode.shader!, speed } },
+                  false
+                )
+              }
+            />
+            <DialScrubber
+              label="Scale"
+              value={activeShaderNode.shader.scale ?? 1}
+              min={0.2}
+              max={3}
+              step={0.05}
+              unit="×"
+              accent="purple"
+              onChange={(scale) =>
+                updateNode(
+                  activeShaderNode.id,
+                  { shader: { ...activeShaderNode.shader!, scale } },
+                  false
+                )
+              }
+            />
+            <DialScrubber
+              label="Distortion"
+              value={activeShaderNode.shader.distortion ?? 0.65}
+              min={0}
+              max={1.5}
+              step={0.05}
+              accent="purple"
+              onChange={(distortion) =>
+                updateNode(
+                  activeShaderNode.id,
+                  { shader: { ...activeShaderNode.shader!, distortion } },
+                  false
+                )
+              }
+            />
+            <DialScrubber
+              label="Swirl"
+              value={activeShaderNode.shader.swirl ?? 0.25}
+              min={0}
+              max={1.5}
+              step={0.05}
+              accent="purple"
+              onChange={(swirl) =>
+                updateNode(
+                  activeShaderNode.id,
+                  { shader: { ...activeShaderNode.shader!, swirl } },
+                  false
+                )
+              }
+            />
+          </div>
+        )}
+
+        {activeFxNode?.fx && (
+          <div className="space-y-2 border-t border-slate-900/8 pt-2">
+            <div className="flex items-center justify-between gap-1.5">
+              <button
+                type="button"
+                onClick={() => setSelectedNodeIds([activeFxNode.id])}
+                className="truncate text-[10px] font-semibold text-indigo-800 hover:underline"
+              >
+                {activeFxNode.name} · FX
+              </button>
+              <div className="flex items-center gap-1">
+                <select
+                  value={activeFxNode.fx.kind}
+                  onChange={(e) =>
                     updateNode(
-                      node.id,
+                      activeFxNode.id,
+                      { fx: { ...activeFxNode.fx!, kind: e.target.value as InteractiveFxKind } },
+                      true
+                    )
+                  }
+                  className="rounded border border-indigo-200 bg-white px-1.5 py-0.5 text-[10px] font-medium text-slate-800"
+                >
+                  {FX_OPTIONS.map((o) => (
+                    <option key={o.value} value={o.value}>
+                      {o.label}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={() => updateNode(activeFxNode.id, { fx: null }, true)}
+                  className="inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                >
+                  <Trash2 className="h-3 w-3" />
+                </button>
+              </div>
+            </div>
+            <DialScrubber
+              label="Intensity"
+              value={Math.round((activeFxNode.fx.intensity ?? 0.85) * 100)}
+              min={10}
+              max={100}
+              step={1}
+              unit="%"
+              onChange={(pct) =>
+                updateNode(
+                  activeFxNode.id,
+                  { fx: { ...activeFxNode.fx!, intensity: pct / 100 } },
+                  false
+                )
+              }
+            />
+            <DialScrubber
+              label="Cell Size"
+              value={activeFxNode.fx.cellSize ?? 18}
+              min={8}
+              max={44}
+              step={1}
+              unit="px"
+              onChange={(cellSize) =>
+                updateNode(activeFxNode.id, { fx: { ...activeFxNode.fx!, cellSize } }, false)
+              }
+            />
+          </div>
+        )}
+      </DialFolder>
+
+      {/* 4. INTERACTIVE WIDGETS (Vaul Drawer / Embla Carousel) */}
+      <DialFolder
+        title="Interactive Widgets"
+        badge={
+          activeWidgetNode?.widget
+            ? activeWidgetNode.widget.kind === "vaul-drawer"
+              ? "vaul"
+              : "embla"
+            : "ready"
+        }
+        defaultOpen={Boolean(activeWidgetNode)}
+      >
+        {!activeWidgetNode && (
+          <div className="grid grid-cols-2 gap-1.5">
+            {(analysis.cardGroupParent ?? targetContainer) && (
+              <button
+                type="button"
+                onClick={() => {
+                  const host = analysis.cardGroupParent ?? targetContainer!;
+                  updateNode(
+                    host.id,
+                    {
+                      widget: {
+                        kind: "carousel",
+                        slidesPerView: Math.min(2, Math.max(1, host.children.length - 1)),
+                        gap: 16,
+                        loop: true,
+                        autoplay: false,
+                        showArrows: true,
+                        showDots: true,
+                        dragFree: false,
+                      },
+                    },
+                    true
+                  );
+                  showToast(`Turned "${host.name}" into an Embla Carousel`);
+                }}
+                className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50/70 py-1.5 text-[10px] font-semibold text-amber-800 hover:bg-amber-100"
+              >
+                <GalleryHorizontalEnd className="h-3 w-3" />
+                Make Carousel
+              </button>
+            )}
+            {targetContainer && (
+              <button
+                type="button"
+                onClick={() => {
+                  updateNode(
+                    targetContainer.id,
+                    {
+                      widget: {
+                        kind: "vaul-drawer",
+                        direction: "bottom",
+                        triggerLabel: "Open Drawer",
+                        title: targetContainer.name,
+                        showHandle: true,
+                        dismissible: true,
+                        defaultOpen: false,
+                      },
+                    },
+                    true
+                  );
+                  showToast(`Wrapped "${targetContainer.name}" in a Vaul Drawer`);
+                }}
+                className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50/70 py-1.5 text-[10px] font-semibold text-emerald-800 hover:bg-emerald-100"
+              >
+                <PanelBottomOpen className="h-3 w-3" />
+                Vaul Drawer
+              </button>
+            )}
+          </div>
+        )}
+
+        {activeWidgetNode?.widget?.kind === "carousel" && (
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] font-semibold text-amber-900">
+                Embla Carousel · {activeWidgetNode.name}
+              </span>
+              <button
+                type="button"
+                onClick={() => updateNode(activeWidgetNode.id, { widget: null }, true)}
+                className="inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+              >
+                <Trash2 className="h-3 w-3" />
+              </button>
+            </div>
+            <DialScrubber
+              label="Slides / View"
+              value={activeWidgetNode.widget.slidesPerView ?? 1}
+              min={1}
+              max={4}
+              step={1}
+              accent="amber"
+              onChange={(slidesPerView) =>
+                updateNode(
+                  activeWidgetNode.id,
+                  {
+                    widget: {
+                      ...(activeWidgetNode.widget as Extract<
+                        NonNullable<SceneNode["widget"]>,
+                        { kind: "carousel" }
+                      >),
+                      slidesPerView,
+                    },
+                  },
+                  true
+                )
+              }
+            />
+            <DialScrubber
+              label="Slide Gap"
+              value={activeWidgetNode.widget.gap ?? 16}
+              min={0}
+              max={48}
+              step={2}
+              unit="px"
+              accent="amber"
+              onChange={(gap) =>
+                updateNode(
+                  activeWidgetNode.id,
+                  {
+                    widget: {
+                      ...(activeWidgetNode.widget as Extract<
+                        NonNullable<SceneNode["widget"]>,
+                        { kind: "carousel" }
+                      >),
+                      gap,
+                    },
+                  },
+                  false
+                )
+              }
+            />
+            <div className="grid grid-cols-2 gap-1.5">
+              <DialToggle
+                label="Loop"
+                checked={activeWidgetNode.widget.loop !== false}
+                onChange={(loop) =>
+                  updateNode(
+                    activeWidgetNode.id,
+                    {
+                      widget: {
+                        ...(activeWidgetNode.widget as Extract<
+                          NonNullable<SceneNode["widget"]>,
+                          { kind: "carousel" }
+                        >),
+                        loop,
+                      },
+                    },
+                    true
+                  )
+                }
+              />
+              <DialToggle
+                label="Autoplay"
+                checked={Boolean(activeWidgetNode.widget.autoplay)}
+                onChange={(autoplay) =>
+                  updateNode(
+                    activeWidgetNode.id,
+                    {
+                      widget: {
+                        ...(activeWidgetNode.widget as Extract<
+                          NonNullable<SceneNode["widget"]>,
+                          { kind: "carousel" }
+                        >),
+                        autoplay,
+                      },
+                    },
+                    true
+                  )
+                }
+              />
+            </div>
+          </div>
+        )}
+
+        {activeWidgetNode?.widget?.kind === "vaul-drawer" && (
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] font-semibold text-emerald-900">
+                Vaul Drawer · {activeWidgetNode.name}
+              </span>
+              <button
+                type="button"
+                onClick={() => updateNode(activeWidgetNode.id, { widget: null }, true)}
+                className="inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+              >
+                <Trash2 className="h-3 w-3" />
+              </button>
+            </div>
+            <div className="grid grid-cols-3 gap-1 rounded-lg border border-slate-900/10 bg-[#F4F5F8] p-0.5 text-[10px]">
+              {(["bottom", "right", "left"] as const).map((dir) => (
+                <button
+                  key={dir}
+                  type="button"
+                  onClick={() =>
+                    updateNode(
+                      activeWidgetNode.id,
                       {
                         widget: {
-                          ...(node.widget as Extract<
+                          ...(activeWidgetNode.widget as Extract<
                             NonNullable<SceneNode["widget"]>,
                             { kind: "vaul-drawer" }
                           >),
-                          showHandle,
+                          direction: dir,
                         },
                       },
                       true
                     )
                   }
-                />
-                <button
-                  type="button"
-                  onClick={() => {
-                    const currentDrawer = node.widget as Extract<
-                      NonNullable<SceneNode["widget"]>,
-                      { kind: "vaul-drawer" }
-                    >;
-                    updateNode(
-                      node.id,
-                      {
-                        widget: {
-                          ...currentDrawer,
-                          defaultOpen: !currentDrawer.defaultOpen,
-                        },
-                      },
-                      false
-                    );
-                  }}
-                  className="w-full cursor-pointer rounded-lg bg-emerald-600 py-1.5 text-[10.5px] font-semibold text-white shadow-xs hover:bg-emerald-700"
+                  className={`cursor-pointer rounded-md py-1 font-semibold capitalize ${
+                    (activeWidgetNode.widget?.kind === "vaul-drawer"
+                      ? activeWidgetNode.widget.direction ?? "bottom"
+                      : "bottom") === dir
+                      ? "bg-white text-emerald-700 shadow-xs ring-1 ring-slate-900/10"
+                      : "text-slate-500 hover:text-slate-900"
+                  }`}
                 >
-                  {node.widget.defaultOpen ? "Close Live Drawer" : "Preview Live Drawer"}
+                  {dir}
                 </button>
-              </div>
-            )}
-
-            {/* ── EMBLA CAROUSEL DIALS ─────────────────────────────────── */}
-            {node.widget?.kind === "carousel" && (
-              <div className="space-y-2.5 rounded-lg border border-amber-200/70 bg-amber-50/35 p-2.5">
-                <div className="flex items-center justify-between">
-                  <span className="text-[10px] font-semibold text-amber-900">
-                    Embla Carousel
-                  </span>
-                  <button
-                    type="button"
-                    title="Remove Carousel wrapper"
-                    onClick={() => updateNode(node.id, { widget: null }, true)}
-                    className="inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded text-slate-400 hover:bg-rose-50 hover:text-rose-600"
-                  >
-                    <Trash2 className="h-3 w-3" />
-                  </button>
-                </div>
-                <DialSlider
-                  label="Slides / View"
-                  value={node.widget.slidesPerView ?? 1}
-                  min={1}
-                  max={4}
-                  step={1}
-                  onChange={(slidesPerView) =>
-                    updateNode(
-                      node.id,
-                      {
-                        widget: {
-                          ...(node.widget as Extract<
-                            NonNullable<SceneNode["widget"]>,
-                            { kind: "carousel" }
-                          >),
-                          slidesPerView,
-                        },
-                      },
-                      true
-                    )
-                  }
-                />
-                <DialSlider
-                  label="Slide Gap"
-                  value={node.widget.gap ?? 16}
-                  min={0}
-                  max={48}
-                  step={2}
-                  unit="px"
-                  onChange={(gap) =>
-                    updateNode(
-                      node.id,
-                      {
-                        widget: {
-                          ...(node.widget as Extract<
-                            NonNullable<SceneNode["widget"]>,
-                            { kind: "carousel" }
-                          >),
-                          gap,
-                        },
-                      },
-                      false
-                    )
-                  }
-                />
-                <div className="grid grid-cols-2 gap-1.5">
-                  <DialToggle
-                    label="Loop"
-                    checked={node.widget.loop !== false}
-                    onChange={(loop) =>
-                      updateNode(
-                        node.id,
-                        {
-                          widget: {
-                            ...(node.widget as Extract<
-                              NonNullable<SceneNode["widget"]>,
-                              { kind: "carousel" }
-                            >),
-                            loop,
-                          },
-                        },
-                        true
-                      )
-                    }
-                  />
-                  <DialToggle
-                    label="Autoplay"
-                    checked={Boolean(node.widget.autoplay)}
-                    onChange={(autoplay) =>
-                      updateNode(
-                        node.id,
-                        {
-                          widget: {
-                            ...(node.widget as Extract<
-                              NonNullable<SceneNode["widget"]>,
-                              { kind: "carousel" }
-                            >),
-                            autoplay,
-                          },
-                        },
-                        true
-                      )
-                    }
-                  />
-                  <DialToggle
-                    label="Arrows"
-                    checked={node.widget.showArrows !== false}
-                    onChange={(showArrows) =>
-                      updateNode(
-                        node.id,
-                        {
-                          widget: {
-                            ...(node.widget as Extract<
-                              NonNullable<SceneNode["widget"]>,
-                              { kind: "carousel" }
-                            >),
-                            showArrows,
-                          },
-                        },
-                        true
-                      )
-                    }
-                  />
-                  <DialToggle
-                    label="Dots"
-                    checked={node.widget.showDots !== false}
-                    onChange={(showDots) =>
-                      updateNode(
-                        node.id,
-                        {
-                          widget: {
-                            ...(node.widget as Extract<
-                              NonNullable<SceneNode["widget"]>,
-                              { kind: "carousel" }
-                            >),
-                            showDots,
-                          },
-                        },
-                        true
-                      )
-                    }
-                  />
-                </div>
-              </div>
-            )}
-
-            {/* ── MOTION (motion/react) DIALS ──────────────────────────── */}
-            {node.motion && (
-              <div className="space-y-2 rounded-lg border border-rose-200/70 bg-rose-50/30 p-2.5">
-                <div className="flex items-center justify-between">
-                  <span className="text-[10px] font-semibold text-rose-900">
-                    Motion (motion/react)
-                  </span>
-                  <button
-                    type="button"
-                    title="Remove Motion"
-                    onClick={() => updateNode(node.id, { motion: null }, true)}
-                    className="inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded text-slate-400 hover:bg-rose-50 hover:text-rose-600"
-                  >
-                    <Trash2 className="h-3 w-3" />
-                  </button>
-                </div>
-                <div className="grid grid-cols-2 gap-1.5">
-                  <select
-                    value={node.motion.preset ?? "none"}
-                    onChange={(e) =>
-                      updateNode(
-                        node.id,
-                        {
-                          motion: {
-                            ...node.motion!,
-                            preset: e.target.value as NonNullable<SceneNode["motion"]>["preset"],
-                          },
-                        },
-                        true
-                      )
-                    }
-                    className="rounded border border-rose-200 bg-white px-1.5 py-1 text-[10px] font-medium text-slate-800"
-                  >
-                    <option value="none">Preset: None</option>
-                    <option value="fade-up">Fade Up</option>
-                    <option value="scale-in">Scale In</option>
-                    <option value="float">Float Loop</option>
-                    <option value="pulse">Pulse Loop</option>
-                    <option value="shimmer">Shimmer</option>
-                  </select>
-                  <select
-                    value={node.motion.hoverEffect ?? "none"}
-                    onChange={(e) =>
-                      updateNode(
-                        node.id,
-                        {
-                          motion: {
-                            ...node.motion!,
-                            hoverEffect: e.target.value as NonNullable<
-                              SceneNode["motion"]
-                            >["hoverEffect"],
-                          },
-                        },
-                        true
-                      )
-                    }
-                    className="rounded border border-rose-200 bg-white px-1.5 py-1 text-[10px] font-medium text-slate-800"
-                  >
-                    <option value="none">Hover: None</option>
-                    <option value="lift">Spring Lift</option>
-                    <option value="scale">Spring Scale</option>
-                    <option value="glow">Glow Lift</option>
-                    <option value="tilt">Micro Tilt</option>
-                  </select>
-                </div>
-                <div className="flex rounded-lg border border-slate-900/10 bg-white p-0.5 text-[9.5px]">
-                  {(["snappy", "smooth", "bouncy"] as const).map((sp) => (
-                    <button
-                      key={sp}
-                      type="button"
-                      onClick={() =>
-                        updateNode(node.id, { motion: { ...node.motion!, spring: sp } }, true)
-                      }
-                      className={`flex-1 cursor-pointer rounded py-0.5 font-semibold capitalize ${
-                        (node.motion?.spring ?? "snappy") === sp
-                          ? "bg-rose-600 text-white"
-                          : "text-slate-600 hover:text-slate-900"
-                      }`}
-                    >
-                      {sp}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/* ── CUSTOM AI-DEFINED DIALS ──────────────────────────────── */}
-            {node.dials && node.dials.length > 0 && (
-              <div className="space-y-2 rounded-lg border border-slate-900/10 bg-[#F8F9FB] p-2.5">
-                <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
-                  Component Dials
-                </span>
-                {node.dials.map((dial) => {
-                  const curVal = readNodeDotPath(node, dial.target);
-                  if (dial.type === "number") {
-                    const numVal =
-                      typeof curVal === "number"
-                        ? curVal
-                        : parseFloat(String(curVal ?? dial.min ?? 0)) || 0;
-                    return (
-                      <DialSlider
-                        key={dial.id}
-                        label={dial.label}
-                        value={numVal}
-                        min={dial.min ?? 0}
-                        max={dial.max ?? 100}
-                        step={dial.step ?? 1}
-                        unit={dial.unit ?? ""}
-                        onChange={(v) => applyCustomDial(node, dial, v)}
-                      />
-                    );
-                  }
-                  if (dial.type === "boolean") {
-                    return (
-                      <DialToggle
-                        key={dial.id}
-                        label={dial.label}
-                        checked={Boolean(curVal)}
-                        onChange={(v) => applyCustomDial(node, dial, v)}
-                      />
-                    );
-                  }
-                  if (dial.type === "select" && dial.options && dial.options.length > 0) {
-                    return (
-                      <div key={dial.id} className="space-y-1">
-                        <span className="text-[10px] font-medium text-slate-600">
-                          {dial.label}
-                        </span>
-                        <select
-                          value={String(curVal ?? dial.options[0])}
-                          onChange={(e) => applyCustomDial(node, dial, e.target.value)}
-                          className="w-full rounded border border-slate-900/12 bg-white px-2 py-1 text-[10px] font-medium text-slate-800"
-                        >
-                          {dial.options.map((opt) => (
-                            <option key={opt} value={opt}>
-                              {opt}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                    );
-                  }
-                  if (dial.type === "color") {
-                    const hex =
-                      typeof curVal === "string" && /^#[0-9a-f]{6}$/i.test(curVal)
-                        ? curVal
-                        : accentHex;
-                    return (
-                      <div
-                        key={dial.id}
-                        className="flex items-center justify-between text-[10px]"
-                      >
-                        <span className="font-medium text-slate-600">{dial.label}</span>
-                        <input
-                          type="color"
-                          value={hex}
-                          onChange={(e) => applyCustomDial(node, dial, e.target.value)}
-                          className="h-5 w-8 cursor-pointer rounded border border-slate-900/15 bg-white"
-                        />
-                      </div>
-                    );
-                  }
-                  return null;
-                })}
-              </div>
-            )}
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                const cur = activeWidgetNode.widget as Extract<
+                  NonNullable<SceneNode["widget"]>,
+                  { kind: "vaul-drawer" }
+                >;
+                updateNode(
+                  activeWidgetNode.id,
+                  { widget: { ...cur, defaultOpen: !cur.defaultOpen } },
+                  false
+                );
+              }}
+              className="w-full cursor-pointer rounded-lg bg-emerald-600 py-1.5 text-[10.5px] font-semibold text-white hover:bg-emerald-700"
+            >
+              {activeWidgetNode.widget.defaultOpen ? "Close Live Drawer" : "Preview Live Drawer"}
+            </button>
           </div>
-        );
-      })}
+        )}
+      </DialFolder>
+
+      {/* 5. CUSTOM AI-DEFINED DIALS (if present) */}
+      {analysis.customDialPairs.length > 0 && (
+        <DialFolder
+          title="Custom Dials"
+          badge={`${analysis.customDialPairs.length}`}
+          defaultOpen={true}
+        >
+          {analysis.customDialPairs.map(({ node, dial }) => {
+            const curVal = readNodeDotPath(node, dial.target);
+            if (dial.type === "number") {
+              const numVal =
+                typeof curVal === "number"
+                  ? curVal
+                  : parseFloat(String(curVal ?? dial.min ?? 0)) || 0;
+              return (
+                <DialScrubber
+                  key={`${node.id}-${dial.id}`}
+                  label={dial.label}
+                  value={numVal}
+                  min={dial.min ?? 0}
+                  max={dial.max ?? 100}
+                  step={dial.step ?? 1}
+                  unit={dial.unit ?? ""}
+                  onChange={(v) => applyCustomDial(node, dial, v)}
+                />
+              );
+            }
+            if (dial.type === "boolean") {
+              return (
+                <DialToggle
+                  key={`${node.id}-${dial.id}`}
+                  label={dial.label}
+                  checked={Boolean(curVal)}
+                  onChange={(v) => applyCustomDial(node, dial, v)}
+                />
+              );
+            }
+            return null;
+          })}
+        </DialFolder>
+      )}
     </div>
   );
 }

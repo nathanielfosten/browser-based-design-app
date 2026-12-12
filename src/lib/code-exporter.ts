@@ -393,10 +393,19 @@ function compileNodeTailwindClasses(
     );
   }
 
-  // Visual styles & interactive state styles
+  // Visual styles & interactive state styles (including group-hover support!)
   cls.push(...stylesToTailwind(node.styles));
   if (node.stateStyles?.hover) {
-    cls.push("transition-colors", ...stylesToTailwind(node.stateStyles.hover, "hover:"));
+    if (node.type === "stack" || node.type === "grid") {
+      cls.push("group");
+    }
+    cls.push(
+      "transition-colors",
+      ...stylesToTailwind(node.stateStyles.hover, "hover:"),
+      ...(node.hoverTrigger !== "self"
+        ? stylesToTailwind(node.stateStyles.hover, "group-hover:")
+        : [])
+    );
   }
   if (node.stateStyles?.active) {
     cls.push(...stylesToTailwind(node.stateStyles.active, "active:"));

@@ -389,6 +389,7 @@ function MasterNodeView({
         ? "grid"
         : null;
 
+  const motionReplayKey = useStudioStore((s) => s.motionReplayKey);
   const motionProps = resolveMotionProps(node.motion);
   const containerStyle: React.CSSProperties = {
     ...reactStyle,
@@ -433,6 +434,7 @@ function MasterNodeView({
   if (motionProps) {
     return (
       <motion.div
+        key={`${node.id}-m-${motionReplayKey}`}
         data-master-node-id={node.id}
         data-state-source={node.id}
         onClick={handleClick}

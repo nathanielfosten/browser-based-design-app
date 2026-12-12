@@ -28,6 +28,7 @@ import {
 import type {
   InteractiveState,
   OpenTypeFeatures,
+  PaperShaderKind,
   SceneNode,
   SizingMode,
   StyleProps,
@@ -41,6 +42,7 @@ import {
 } from "@/lib/breakpoint-resolver";
 import {
   extractCssVarName,
+  findHoverGroupAncestor,
   resolveTextStyle,
 } from "@/lib/css-compiler";
 import { getComponentVariantRootId } from "@/lib/component-resolver";
@@ -817,26 +819,77 @@ export function RightInspector({
                   </div>
 
                   {activeInteractiveState !== "default" && (
-                    <div
-                      className={`flex items-center justify-between rounded-md border px-2 py-1.5 text-[10px] ${
-                        activeInteractiveState === "hover"
-                          ? "border-rose-200 bg-rose-50 text-rose-800"
-                          : activeInteractiveState === "active"
-                            ? "border-indigo-200 bg-indigo-50 text-indigo-800"
-                            : "border-emerald-200 bg-emerald-50 text-emerald-800"
-                      }`}
-                    >
-                      <span className="font-medium">
-                        Dialing <code className="font-mono font-semibold">:{activeInteractiveState}</code>{" "}
-                        CSS state
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setActiveInteractiveState("default")}
-                        className="font-mono text-[9px] font-semibold uppercase tracking-wider opacity-80 hover:opacity-100 hover:underline"
+                    <div className="space-y-1.5">
+                      <div
+                        className={`flex items-center justify-between rounded-md border px-2 py-1.5 text-[10px] ${
+                          activeInteractiveState === "hover"
+                            ? "border-rose-200 bg-rose-50 text-rose-800"
+                            : activeInteractiveState === "active"
+                              ? "border-indigo-200 bg-indigo-50 text-indigo-800"
+                              : "border-emerald-200 bg-emerald-50 text-emerald-800"
+                        }`}
                       >
-                        Done
-                      </button>
+                        <span className="font-medium">
+                          Dialing <code className="font-mono font-semibold">:{activeInteractiveState}</code>{" "}
+                          CSS state
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setActiveInteractiveState("default")}
+                          className="font-mono text-[9px] font-semibold uppercase tracking-wider opacity-80 hover:opacity-100 hover:underline"
+                        >
+                          Done
+                        </button>
+                      </div>
+
+                      {activeInteractiveState === "hover" &&
+                        (() => {
+                          const groupParent = findHoverGroupAncestor(baseNode, doc.nodes);
+                          if (!groupParent) return null;
+                          const isGroup = baseNode.hoverTrigger !== "self";
+                          return (
+                            <div className="flex items-center justify-between gap-2 rounded-md border border-slate-900/10 bg-[#F8F9FB] px-2 py-1.5 text-[10px]">
+                              <div className="min-w-0">
+                                <div className="font-semibold text-slate-800">
+                                  {isGroup ? "Group Hover" : "Self Hover Only"}
+                                </div>
+                                <div className="truncate text-[9px] text-slate-500">
+                                  {isGroup
+                                    ? `Triggers when "${groupParent.name}" is hovered`
+                                    : `Only triggers when "${baseNode.name}" is hovered`}
+                                </div>
+                              </div>
+                              <div className="flex shrink-0 rounded border border-slate-900/10 bg-white p-0.5 text-[9px] font-semibold">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    updateNode(baseNode.id, { hoverTrigger: "group" }, true)
+                                  }
+                                  className={`cursor-pointer rounded px-1.5 py-0.5 ${
+                                    isGroup
+                                      ? "bg-rose-600 text-white"
+                                      : "text-slate-500 hover:text-slate-900"
+                                  }`}
+                                >
+                                  Group
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    updateNode(baseNode.id, { hoverTrigger: "self" }, true)
+                                  }
+                                  className={`cursor-pointer rounded px-1.5 py-0.5 ${
+                                    !isGroup
+                                      ? "bg-slate-800 text-white"
+                                      : "text-slate-500 hover:text-slate-900"
+                                  }`}
+                                >
+                                  Self
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })()}
                     </div>
                   )}
                 </div>
@@ -2056,20 +2109,256 @@ export function RightInspector({
               </div>
             )}
 
-            {/* Interactive FX (Studio Canvas FX) & Motion (motion/react) */}
+            {/* Paper Shaders (WebGL), Studio FX & Motion (motion/react) */}
             {baseNode &&
               (baseNode.type === "stack" ||
                 baseNode.type === "grid" ||
                 baseNode.type === "instance") && (
               <div className="border-b border-slate-900/10 px-3 py-3">
-                <div className="mb-2 flex items-center justify-between">
+                <div className="mb-2.5 flex items-center justify-between">
                   <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
-                    Interactive FX & Motion
+                    Shaders, FX & Motion
                   </span>
-                  <span className="rounded bg-indigo-50 px-1.5 py-0.5 font-mono text-[9px] font-medium text-indigo-700">
-                    motion · fx
+                  <span className="rounded bg-purple-50 px-1.5 py-0.5 font-mono text-[9px] font-medium text-purple-700">
+                    paper · fx · motion
                   </span>
                 </div>
+
+                {/* Paper Shaders (@paper-design/shaders-react) directly in Design sidebar */}
+                {(baseNode.type === "stack" || baseNode.type === "grid") && (
+                  <div className="space-y-2 pb-3 mb-2.5 border-b border-slate-900/8">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[10px] font-medium text-slate-600">Paper Shader</span>
+                      <select
+                        value={baseNode.shader?.kind ?? "none"}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          if (val === "none") {
+                            updateNode(baseNode.id, { shader: null }, true);
+                          } else {
+                            const accentHex =
+                              doc.tokens.colors.find((c) => c.cssVar === "--color-accent")?.value ??
+                              "#4F46E5";
+                            updateNode(
+                              baseNode.id,
+                              {
+                                shader: {
+                                  kind: val as PaperShaderKind,
+                                  colors: baseNode.shader?.colors ?? [
+                                    accentHex,
+                                    "#9333EA",
+                                    "#0F172A",
+                                    "#38BDF8",
+                                  ],
+                                  colorBack: baseNode.shader?.colorBack ?? "#0F172A",
+                                  speed: baseNode.shader?.speed ?? 0.85,
+                                  scale: baseNode.shader?.scale ?? 1,
+                                  distortion: baseNode.shader?.distortion ?? 0.65,
+                                  swirl: baseNode.shader?.swirl ?? 0.25,
+                                  opacity: baseNode.shader?.opacity ?? 1,
+                                },
+                              },
+                              true
+                            );
+                          }
+                        }}
+                        className="rounded border border-slate-900/12 bg-white px-2 py-1 text-[10px] font-medium text-slate-800 outline-none focus:border-purple-500"
+                      >
+                        <option value="none">None</option>
+                        <option value="mesh-gradient">Mesh Gradient</option>
+                        <option value="grain-gradient">Grain Gradient</option>
+                        <option value="dithering">Dithering</option>
+                        <option value="dot-orbit">Dot Orbit</option>
+                        <option value="dot-grid">Dot Grid</option>
+                        <option value="warp">Warp</option>
+                        <option value="neuro-noise">Neuro Noise</option>
+                        <option value="liquid-metal">Liquid Metal</option>
+                        <option value="god-rays">God Rays</option>
+                        <option value="smoke-ring">Smoke Ring</option>
+                        <option value="metaballs">Metaballs</option>
+                        <option value="pulsing-border">Pulsing Border</option>
+                      </select>
+                    </div>
+
+                    {baseNode.shader && (
+                      <div className="space-y-2 rounded-lg border border-purple-200/70 bg-purple-50/35 p-2">
+                        {/* Palette Swatches */}
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-1.5">
+                            {(
+                              baseNode.shader.colors ?? ["#4F46E5", "#9333EA", "#0F172A", "#38BDF8"]
+                            ).map((col, idx) => (
+                              <label
+                                key={idx}
+                                className="relative h-4 w-4 cursor-pointer overflow-hidden rounded border border-slate-900/15 shadow-xs"
+                                style={{ background: col }}
+                                title={`Shader color ${idx + 1}: ${col}`}
+                              >
+                                <input
+                                  type="color"
+                                  value={/^#[0-9a-f]{6}$/i.test(col) ? col : "#4F46E5"}
+                                  onChange={(e) => {
+                                    const next = [
+                                      ...(baseNode.shader?.colors ?? [
+                                        "#4F46E5",
+                                        "#9333EA",
+                                        "#0F172A",
+                                        "#38BDF8",
+                                      ]),
+                                    ];
+                                    next[idx] = e.target.value;
+                                    updateNode(
+                                      baseNode.id,
+                                      { shader: { ...baseNode.shader!, colors: next } },
+                                      false
+                                    );
+                                  }}
+                                  className="absolute inset-0 cursor-pointer opacity-0"
+                                />
+                              </label>
+                            ))}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const acc =
+                                doc.tokens.colors.find((c) => c.cssVar === "--color-accent")
+                                  ?.value ?? "#4F46E5";
+                              updateNode(
+                                baseNode.id,
+                                {
+                                  shader: {
+                                    ...baseNode.shader!,
+                                    colors: [acc, "#9333EA", "#0F172A", "#38BDF8"],
+                                  },
+                                },
+                                true
+                              );
+                            }}
+                            className="cursor-pointer font-mono text-[9px] font-semibold text-purple-700 hover:underline"
+                          >
+                            Sync Token
+                          </button>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-2">
+                          <div className="space-y-1">
+                            <div className="flex items-center justify-between text-[9px] text-slate-600">
+                              <span>Speed</span>
+                              <span className="font-mono">
+                                {(baseNode.shader.speed ?? 0.85).toFixed(2)}×
+                              </span>
+                            </div>
+                            <input
+                              type="range"
+                              min={0}
+                              max={3}
+                              step={0.05}
+                              value={baseNode.shader.speed ?? 0.85}
+                              onChange={(e) =>
+                                updateNode(
+                                  baseNode.id,
+                                  {
+                                    shader: {
+                                      ...baseNode.shader!,
+                                      speed: Number(e.target.value),
+                                    },
+                                  },
+                                  false
+                                )
+                              }
+                              className="h-1 w-full cursor-pointer appearance-none rounded-full bg-slate-200 accent-purple-600"
+                            />
+                          </div>
+                          <div className="space-y-1">
+                            <div className="flex items-center justify-between text-[9px] text-slate-600">
+                              <span>Scale</span>
+                              <span className="font-mono">
+                                {(baseNode.shader.scale ?? 1).toFixed(2)}×
+                              </span>
+                            </div>
+                            <input
+                              type="range"
+                              min={0.2}
+                              max={3}
+                              step={0.05}
+                              value={baseNode.shader.scale ?? 1}
+                              onChange={(e) =>
+                                updateNode(
+                                  baseNode.id,
+                                  {
+                                    shader: {
+                                      ...baseNode.shader!,
+                                      scale: Number(e.target.value),
+                                    },
+                                  },
+                                  false
+                                )
+                              }
+                              className="h-1 w-full cursor-pointer appearance-none rounded-full bg-slate-200 accent-purple-600"
+                            />
+                          </div>
+                          <div className="space-y-1">
+                            <div className="flex items-center justify-between text-[9px] text-slate-600">
+                              <span>Distortion</span>
+                              <span className="font-mono">
+                                {(baseNode.shader.distortion ?? 0.65).toFixed(2)}
+                              </span>
+                            </div>
+                            <input
+                              type="range"
+                              min={0}
+                              max={1.5}
+                              step={0.05}
+                              value={baseNode.shader.distortion ?? 0.65}
+                              onChange={(e) =>
+                                updateNode(
+                                  baseNode.id,
+                                  {
+                                    shader: {
+                                      ...baseNode.shader!,
+                                      distortion: Number(e.target.value),
+                                    },
+                                  },
+                                  false
+                                )
+                              }
+                              className="h-1 w-full cursor-pointer appearance-none rounded-full bg-slate-200 accent-purple-600"
+                            />
+                          </div>
+                          <div className="space-y-1">
+                            <div className="flex items-center justify-between text-[9px] text-slate-600">
+                              <span>Opacity</span>
+                              <span className="font-mono">
+                                {Math.round((baseNode.shader.opacity ?? 1) * 100)}%
+                              </span>
+                            </div>
+                            <input
+                              type="range"
+                              min={10}
+                              max={100}
+                              step={1}
+                              value={Math.round((baseNode.shader.opacity ?? 1) * 100)}
+                              onChange={(e) =>
+                                updateNode(
+                                  baseNode.id,
+                                  {
+                                    shader: {
+                                      ...baseNode.shader!,
+                                      opacity: Number(e.target.value) / 100,
+                                    },
+                                  },
+                                  false
+                                )
+                              }
+                              className="h-1 w-full cursor-pointer appearance-none rounded-full bg-slate-200 accent-purple-600"
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 {/* Surface Interactive Canvas FX */}
                 {(baseNode.type === "stack" || baseNode.type === "grid") && (

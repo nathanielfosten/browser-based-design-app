@@ -291,6 +291,14 @@ function isDescendant(
   return false;
 }
 
+function isNodeInSubtree(
+  nodes: Record<string, SceneNode>,
+  nodeId: string,
+  rootId: string
+): boolean {
+  return nodeId === rootId || isDescendant(nodes, nodeId, rootId);
+}
+
 const initialDoc = createStarterProject();
 
 const DEFAULT_AI_SETTINGS: AIProviderSettings = {
@@ -346,7 +354,7 @@ export const useStudioStore = create<StudioState>()(
       past: [],
       future: [],
 
-      activeSpace: "pages",
+      activeSpace: "components",
       activePageId: initialDoc.pages[0]?.id ?? "page-home",
       activeBreakpoint: "desktop",
       activeComponentId: Object.keys(initialDoc.components)[0] ?? null,
@@ -445,10 +453,15 @@ export const useStudioStore = create<StudioState>()(
             const data = (await res.json()) as { project: DesignDocument };
             set((s) => {
               s.doc = data.project;
-              s.activeSpace = "pages";
+              s.activeSpace = "components";
               s.activePageId = data.project.pages[0]?.id ?? "page-home";
               s.activeComponentId = Object.keys(data.project.components)[0] ?? null;
-              s.selectedNodeIds = [];
+              const firstCompId = Object.keys(data.project.components)[0];
+              const firstComp = firstCompId ? data.project.components[firstCompId] : null;
+              const firstMaster = firstComp
+                ? getComponentVariantRootId(firstComp, firstComp.defaultVariant)
+                : null;
+              s.selectedNodeIds = firstMaster ? [firstMaster] : [];
               s.past = [];
               s.future = [];
             });
@@ -551,6 +564,19 @@ export const useStudioStore = create<StudioState>()(
             if (comp) {
               const masterRoot = getComponentVariantRootId(comp, comp.defaultVariant);
               if (masterRoot) s.selectedNodeIds = [masterRoot];
+            } else {
+              s.selectedNodeIds = [];
+            }
+          } else if (space === "pages") {
+            const page =
+              s.doc.pages.find((p) => p.id === s.activePageId) ?? s.doc.pages[0];
+            if (page) {
+              const valid = s.selectedNodeIds.filter((id) =>
+                isNodeInSubtree(s.doc.nodes, id, page.rootNodeId)
+              );
+              s.selectedNodeIds = valid;
+            } else {
+              s.selectedNodeIds = [];
             }
           }
         }),
@@ -1333,27 +1359,36 @@ export const useStudioStore = create<StudioState>()(
       },
 
       instantiateComponent: (componentId, parentId, variantSelection) => {
-        const comp = get().doc.components[componentId];
+        const state = get();
+        const comp = state.doc.components[componentId];
         if (!comp) return null;
+        const page =
+          state.doc.pages.find((p) => p.id === state.activePageId) ?? state.doc.pages[0];
         let resolvedParent = parentId;
-        if (!resolvedParent) {
-          const selected = get().selectedNodeIds[0];
-          const selNode = selected ? get().doc.nodes[selected] : null;
+        if (!resolvedParent && page) {
+          const selected = state.selectedNodeIds[0];
+          const selNode =
+            selected && isNodeInSubtree(state.doc.nodes, selected, page.rootNodeId)
+              ? state.doc.nodes[selected]
+              : null;
           if (selNode && (selNode.type === "stack" || selNode.type === "grid")) {
             resolvedParent = selNode.id;
-          } else if (selNode?.parentId) {
+          } else if (selNode?.parentId && isNodeInSubtree(state.doc.nodes, selNode.parentId, page.rootNodeId)) {
             resolvedParent = selNode.parentId;
           } else {
-            const page = get().doc.pages.find((p) => p.id === get().activePageId);
-            resolvedParent = page?.rootNodeId;
+            resolvedParent = page.rootNodeId;
           }
         }
         if (!resolvedParent) return null;
 
+        const masterRootId = getComponentVariantRootId(comp, variantSelection ?? comp.defaultVariant);
+        const masterRoot = masterRootId ? state.doc.nodes[masterRootId] : null;
+        const defaultWidthMode = masterRoot?.sizing.widthMode === "fill" ? "fill" : "hug";
+
         const id = get().addNode(resolvedParent, {
           name: comp.name,
           type: "instance",
-          sizing: { widthMode: "hug", heightMode: "hug" },
+          sizing: { widthMode: defaultWidthMode, heightMode: "hug" },
           positioning: { mode: "flow" },
           styles: {},
           instance: {
@@ -1364,7 +1399,7 @@ export const useStudioStore = create<StudioState>()(
             slotChildren: {},
           },
         });
-        get().showToast(`Inserted ${comp.name} instance`);
+        get().showToast(`Added ${comp.name} to ${page?.name ?? "Page"}`);
         return id;
       },
 
@@ -1573,7 +1608,7 @@ export const useStudioStore = create<StudioState>()(
       },
 
       pickExplorationWinner: (explorationId, optionId, options) => {
-        let toastMsg = "Committed winning AI variation to page";
+        let toastMsg = "Approved component";
         set((s) => {
           const exp = s.doc.explorations.find((e) => e.id === explorationId);
           if (!exp) return;
@@ -1592,119 +1627,136 @@ export const useStudioStore = create<StudioState>()(
             }
           }
 
-          const shouldSaveAsComponent =
-            exp.targetSpace === "components" || Boolean(options?.saveAsComponent);
-
-          // Promote winner into a real reusable Master Component in doc.components!
-          if (shouldSaveAsComponent) {
-            const winnerNode = s.doc.nodes[winner.rootNodeId];
-            if (winnerNode) {
-              winnerNode.parentId = null;
-              const compId = winner.componentId || makeId("cmp");
-              const compName =
-                winner.label.replace(/^Option [A-C]:\s*/i, "").trim() || "AI Component";
-
-              // Expose up to 3 text nodes as editable component props
-              const props: ComponentDefinition["props"] = [];
-              const walk = (nid: string) => {
-                const n = s.doc.nodes[nid];
-                if (!n) return;
-                if (n.type === "text" && n.text && props.length < 3) {
-                  const key = props.length === 0 ? "title" : `text${props.length + 1}`;
-                  n.boundPropKey = key;
-                  props.push({
-                    id: makeId("prop"),
-                    key,
-                    label: n.name || `Text ${props.length + 1}`,
-                    type: "text",
-                    defaultValue: n.text.content,
-                  });
-                }
-                for (const c of n.children) walk(c);
-              };
-              walk(winner.rootNodeId);
-
-              s.doc.components[compId] = {
-                id: compId,
-                name: compName,
-                category: "AI Generated",
-                description: winner.rationale || `Generated from "${exp.prompt}".`,
-                variantAxes: [{ id: makeId("ax"), name: "Variant", options: ["Default"] }],
-                variants: { "Variant=Default": winner.rootNodeId },
-                defaultVariant: { Variant: "Default" },
-                props,
-              };
-              s.activeComponentId = compId;
-
-              if (options?.insertInstanceOnPage) {
-                const page =
-                  s.doc.pages.find((p) => p.id === exp.targetPageId) ?? s.doc.pages[0];
-                const targetParentId =
-                  exp.targetParentId && s.doc.nodes[exp.targetParentId]
-                    ? exp.targetParentId
-                    : page?.rootNodeId;
-
-                if (targetParentId && s.doc.nodes[targetParentId]) {
-                  const instId = makeId("inst");
-                  s.doc.nodes[instId] = {
-                    id: instId,
-                    name: compName,
-                    type: "instance",
-                    parentId: targetParentId,
-                    children: [],
-                    sizing: { widthMode: "fill", heightMode: "hug" },
-                    positioning: { mode: "flow" },
-                    styles: {},
-                    instance: {
-                      componentId: compId,
-                      variantSelection: { Variant: "Default" },
-                      propOverrides: {},
-                      nodeOverrides: {},
-                      slotChildren: {},
-                    },
-                  };
-                  s.doc.nodes[targetParentId].children.push(instId);
-                  s.activeSpace = "pages";
-                  s.selectedNodeIds = [instId];
-                  toastMsg = `Saved "${compName}" to Components & placed live instance on page`;
-                } else {
-                  s.activeSpace = "components";
-                  s.selectedNodeIds = [winner.rootNodeId];
-                  toastMsg = `Saved "${compName}" to Components Library`;
-                }
-              } else {
-                s.activeSpace = "components";
-                s.selectedNodeIds = [winner.rootNodeId];
-                toastMsg = `Saved "${compName}" to Components Library`;
-              }
-            }
+          const winnerNode = s.doc.nodes[winner.rootNodeId];
+          if (!winnerNode) {
             s.doc.explorations = s.doc.explorations.filter((e) => e.id !== explorationId);
             return;
           }
 
-          // Attach winner into the target page / parent container
-          const page =
-            s.doc.pages.find((p) => p.id === exp.targetPageId) ?? s.doc.pages[0];
-          const targetParentId =
-            exp.targetParentId && s.doc.nodes[exp.targetParentId]
-              ? exp.targetParentId
-              : page?.rootNodeId;
+          // Helper to expose up to 3 text nodes inside a Master Component as editable props
+          const extractProps = (rootId: string): ComponentDefinition["props"] => {
+            const props: ComponentDefinition["props"] = [];
+            const walk = (nid: string) => {
+              const n = s.doc.nodes[nid];
+              if (!n) return;
+              if (n.type === "text" && n.text && props.length < 3) {
+                const key = props.length === 0 ? "title" : `text${props.length + 1}`;
+                n.boundPropKey = key;
+                props.push({
+                  id: makeId("prop"),
+                  key,
+                  label: n.name || `Text ${props.length + 1}`,
+                  type: "text",
+                  defaultValue: n.text.content,
+                });
+              }
+              for (const c of n.children) walk(c);
+            };
+            walk(rootId);
+            return props;
+          };
 
-          const winnerNode = s.doc.nodes[winner.rootNodeId];
-          if (winnerNode && targetParentId && s.doc.nodes[targetParentId]) {
-            const parent = s.doc.nodes[targetParentId];
-            winnerNode.parentId = parent.id;
-            if (exp.replaceNodeId && parent.children.includes(exp.replaceNodeId)) {
-              const idx = parent.children.indexOf(exp.replaceNodeId);
-              parent.children.splice(idx, 1, winner.rootNodeId);
-              removeSubtreeFromMap(s.doc.nodes, exp.replaceNodeId);
-            } else if (!parent.children.includes(winner.rootNodeId)) {
-              parent.children.push(winner.rootNodeId);
+          // ── MODE 1: EDIT EXISTING COMPONENT IN PLACE ──
+          if (exp.replaceComponentId && s.doc.components[exp.replaceComponentId]) {
+            const existingComp = s.doc.components[exp.replaceComponentId];
+            const defaultKey = serializeVariantKey(existingComp.defaultVariant, existingComp);
+            const oldRootId = existingComp.variants[defaultKey];
+
+            winnerNode.parentId = null;
+            existingComp.variants[defaultKey] = winner.rootNodeId;
+            existingComp.description = winner.rationale || existingComp.description;
+            existingComp.props = extractProps(winner.rootNodeId);
+
+            if (oldRootId && oldRootId !== winner.rootNodeId) {
+              removeSubtreeFromMap(s.doc.nodes, oldRootId);
             }
+
+            s.activeComponentId = existingComp.id;
+            s.activeSpace = "components";
+            s.selectedNodeIds = [winner.rootNodeId];
+            s.doc.explorations = s.doc.explorations.filter((e) => e.id !== explorationId);
+            toastMsg = `Updated "${existingComp.name}" across all instances`;
+            return;
+          }
+
+          // ── COMPONENT-BASED BY DEFAULT: ALWAYS CREATE A REAL MASTER COMPONENT! ──
+          winnerNode.parentId = null;
+          const compId = winner.componentId || makeId("cmp");
+          const compName =
+            winner.label.replace(/^Option [A-C]:\s*/i, "").trim() || "AI Component";
+
+          s.doc.components[compId] = {
+            id: compId,
+            name: compName,
+            category: "AI Generated",
+            description: winner.rationale || `Generated from "${exp.prompt}".`,
+            variantAxes: [{ id: makeId("ax"), name: "Variant", options: ["Default"] }],
+            variants: { "Variant=Default": winner.rootNodeId },
+            defaultVariant: { Variant: "Default" },
+            props: extractProps(winner.rootNodeId),
+          };
+          s.activeComponentId = compId;
+
+          // ── MODE 2: BUILD PAGE (OR EXPLICIT PLACE ON PAGE) -> ALSO INSERT LIVE INSTANCE IMMEDIATELY! ──
+          const shouldPlaceOnPage =
+            exp.workflowMode === "build-page" ||
+            exp.targetSpace === "pages" ||
+            Boolean(options?.insertInstanceOnPage);
+
+          if (shouldPlaceOnPage) {
+            const page =
+              s.doc.pages.find((p) => p.id === exp.targetPageId) ?? s.doc.pages[0];
+            const targetParentId =
+              page &&
+              exp.targetParentId &&
+              s.doc.nodes[exp.targetParentId] &&
+              isNodeInSubtree(s.doc.nodes, exp.targetParentId, page.rootNodeId)
+                ? exp.targetParentId
+                : page?.rootNodeId;
+
+            if (targetParentId && s.doc.nodes[targetParentId]) {
+              const instId = makeId("inst");
+              s.doc.nodes[instId] = {
+                id: instId,
+                name: compName,
+                type: "instance",
+                parentId: targetParentId,
+                children: [],
+                sizing: { widthMode: "fill", heightMode: "hug" },
+                positioning: { mode: "flow" },
+                styles: {},
+                instance: {
+                  componentId: compId,
+                  variantSelection: { Variant: "Default" },
+                  propOverrides: {},
+                  nodeOverrides: {},
+                  slotChildren: {},
+                },
+              };
+              const parent = s.doc.nodes[targetParentId];
+              if (exp.replaceNodeId && parent.children.includes(exp.replaceNodeId)) {
+                const idx = parent.children.indexOf(exp.replaceNodeId);
+                parent.children.splice(idx, 1, instId);
+                removeSubtreeFromMap(s.doc.nodes, exp.replaceNodeId);
+              } else {
+                parent.children.push(instId);
+              }
+              s.activeSpace = "pages";
+              s.selectedNodeIds = [instId];
+              toastMsg = `Added "${compName}" to ${page?.name ?? "Page"} & saved to Components`;
+            } else {
+              s.activeSpace = "components";
+              s.selectedNodeIds = [winner.rootNodeId];
+              toastMsg = `Created "${compName}" component`;
+            }
+          } else {
+            // ── MODE 3: BUILD COMPONENT -> OPEN IMMEDIATELY IN COMPONENT EDITOR! ──
+            s.activeSpace = "components";
+            s.selectedNodeIds = [winner.rootNodeId];
+            toastMsg = `Created "${compName}" — ready to dial in or add to a page`;
           }
 
           s.doc.explorations = s.doc.explorations.filter((e) => e.id !== explorationId);
-          s.selectedNodeIds = [winner.rootNodeId];
         });
         scheduleSave();
         get().showToast(toastMsg);

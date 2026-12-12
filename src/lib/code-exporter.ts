@@ -81,7 +81,7 @@ export function generateTokensCss(doc: DesignDocument): string {
     .join("\n\n");
 
   return [
-    `/* Atelier Design Tokens — ${doc.name} */`,
+    `/* Design Tokens — ${doc.name} */`,
     `/* Generated ${new Date().toISOString()} */`,
     "",
     rootVars,
@@ -150,7 +150,7 @@ export function generateW3cTokensJson(doc: DesignDocument): string {
 
   const payload = {
     $schema: "https://tr.designtokens.org/format/",
-    $description: `W3C Design Tokens exported from Atelier (${doc.name})`,
+    $description: `W3C Design Tokens exported from Design Studio (${doc.name})`,
     color: colorGroup,
     typography: typographyGroup,
     spacing: spacingGroup,
@@ -1000,7 +1000,7 @@ export async function buildProjectZip(doc: DesignDocument): Promise<Blob> {
     [
       `# ${doc.name}`,
       "",
-      "Exported from **Atelier** (HTML/CSS-native Design Studio).",
+      "Exported from HTML/CSS-native Design Studio (`browser-based-design-app`).",
       "",
       "## Included Files",
       "- `tokens.css` — CSS Custom Properties & typography classes",

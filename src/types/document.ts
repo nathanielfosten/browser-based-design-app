@@ -335,6 +335,10 @@ export interface AIExploration {
   targetPageId: string;
   targetParentId: string | null;
   replaceNodeId?: string | null;
+  /** When set (Edit Component mode), approving a variation updates this existing Master Component in place! */
+  replaceComponentId?: string | null;
+  /** Explicit workflow intent that produced this exploration */
+  workflowMode?: "build-component" | "edit-component" | "build-page";
   options: AIExplorationOption[];
   status: "active" | "resolved";
 }

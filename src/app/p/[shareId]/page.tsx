@@ -17,11 +17,11 @@ export async function generateMetadata({
   const project = await getProjectByShareId(shareId);
   if (!project) {
     return {
-      title: "Prototype Not Found — Atelier",
+      title: "Prototype Not Found — Design Studio",
     };
   }
   return {
-    title: `${project.name} — Atelier Prototype`,
+    title: `${project.name} — Prototype`,
     description: `Interactive client review prototype for ${project.name}.`,
   };
 }
@@ -57,7 +57,7 @@ export default async function SharePrototypePage({ params }: SharePageProps) {
               className="inline-flex items-center gap-2 rounded-lg bg-[#5e72ff] px-4 py-2 text-[12.5px] font-medium text-white shadow-sm transition-colors hover:bg-[#6e80ff]"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
-              <span>Return to Atelier Studio</span>
+              <span>Return to Design Studio</span>
             </Link>
           </div>
         </div>

@@ -1606,7 +1606,7 @@ export function createStarterProject(id = "proj-kinetic-studio"): DesignDocument
         id: "chat-welcome",
         role: "assistant",
         content:
-          "Welcome to Atelier. Your Kinetic Studio design system (10 color tokens, 6 type styles, 4 multi-variant components) is loaded. Ask me to build a new component, generate a page section, or iterate on your selection — I'll always lay out **3 distinct variations side-by-side** on the canvas so you can pick a winner.",
+          "Your design system (10 color tokens, 6 type styles, 4 multi-variant components) is loaded. Describe anything you want to build—every approved option automatically becomes a reusable **Component** in your library, ready to dial in or drop onto any page.",
         createdAt: new Date().toISOString(),
         provider: "studio",
       },

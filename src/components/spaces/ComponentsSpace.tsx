@@ -636,14 +636,14 @@ export function ComponentsSpace() {
                   Add Variant
                 </button>
 
-                {/* Insert Instance on Active Page */}
+                {/* Add Component to Active Page */}
                 <button
                   type="button"
                   onClick={handleInsertOnPage}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-1.5 text-[11px] font-semibold text-white shadow-sm transition-colors hover:bg-indigo-700"
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-1.5 text-[11px] font-semibold text-white shadow-sm transition-colors hover:bg-indigo-700"
                 >
-                  <Sparkles className="h-3.5 w-3.5" />
-                  Insert Instance on Active Page
+                  <Plus className="h-3.5 w-3.5" />
+                  Add to Page
                 </button>
               </div>
             </div>

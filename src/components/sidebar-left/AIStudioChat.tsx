@@ -2,13 +2,13 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import {
-  ArrowLeftRight,
   ArrowUp,
   Check,
-  Diamond,
+  Component,
   FileText,
   Layers,
-  MessageSquare,
+  MessageCircleQuestion,
+  Pencil,
   RotateCcw,
   Settings2,
   Sparkles,
@@ -17,45 +17,37 @@ import {
 import { useStudioStore } from "@/store/studio-store";
 import type { AIExplorationResult } from "@/lib/ai-variations";
 
-type ChatMode = "auto" | "ask" | "create";
-type TargetKind = "page" | "component";
+type WorkflowAction = "build-component" | "edit-component" | "build-page";
 
 type AIChatApiResponse =
   | {
       kind: "reply";
       assistantMessage: string;
-      provider?: string;
+      provider: string;
     }
-  | ({
-      kind?: "variations";
-    } & AIExplorationResult);
+  | ({ kind: "variations" } & AIExplorationResult);
 
-export interface AIStudioChatProps {
-  forcedTarget?: TargetKind | null;
-  onConsumeForcedTarget?: () => void;
-}
-
-const PAGE_STARTER_PROMPTS = [
-  "3-tier pricing section",
-  "Editorial hero redesign",
-  "Testimonial Bento grid",
-  "What font is this hero using?",
-  "Explain my token system",
-];
-
-const COMPONENT_STARTER_PROMPTS = [
-  "Primary & ghost button component",
-  "Status badge pill component",
-  "KPI metric card component",
-  "Modal dialog component",
-];
-
-const ASK_STARTER_PROMPTS = [
-  "What font is this hero using?",
-  "Explain my token system",
-  "How should I improve contrast here?",
-  "Why are they scrollable?",
-];
+const PROMPTS_BY_WORKFLOW: Record<WorkflowAction, string[]> = {
+  "build-component": [
+    "Testimonial bento grid",
+    "3-tier pricing card",
+    "Editorial hero banner",
+    "Feature spotlight",
+    "Newsletter CTA bar",
+  ],
+  "edit-component": [
+    "Tighten spacing & boost contrast",
+    "Switch headline to editorial serif",
+    "Add an accent-highlighted primary card",
+    "Make layout more minimal & airy",
+  ],
+  "build-page": [
+    "SaaS landing hero section",
+    "3-tier pricing section",
+    "Customer testimonials strip",
+    "Metrics & CTA footer band",
+  ],
+};
 
 function formatProviderBadge(
   provider: string,
@@ -63,8 +55,7 @@ function formatProviderBadge(
   model?: string
 ): { label: string; isExternal: boolean } {
   if (provider === "local-qwen") {
-    const short =
-      (model?.trim() || "qwen4-35b-a3b").split("/").pop() ?? "qwen4-35b-a3b";
+    const short = (model?.trim() || "qwen4-35b-a3b").split("/").pop() ?? "qwen4-35b-a3b";
     return { label: `MLX · ${short.replace(/:latest$/, "")}`, isExternal: true };
   }
   if (provider === "local") return { label: "Local Studio", isExternal: false };
@@ -110,13 +101,11 @@ function renderFormattedMessage(content: string, isUser: boolean) {
   });
 }
 
-export function AIStudioChat({
-  forcedTarget,
-  onConsumeForcedTarget,
-}: AIStudioChatProps) {
+export function AIStudioChat() {
   const doc = useStudioStore((s) => s.doc);
   const activeSpace = useStudioStore((s) => s.activeSpace);
   const activePageId = useStudioStore((s) => s.activePageId);
+  const activeComponentId = useStudioStore((s) => s.activeComponentId);
   const selectedNodeIds = useStudioStore((s) => s.selectedNodeIds);
   const aiSettings = useStudioStore((s) => s.aiSettings);
   const isAiGenerating = useStudioStore((s) => s.isAiGenerating);
@@ -132,19 +121,45 @@ export function AIStudioChat({
   const showToast = useStudioStore((s) => s.showToast);
 
   const [input, setInput] = useState("");
-  const [mode, setMode] = useState<ChatMode>("auto");
-  const [targetKind, setTargetKind] = useState<TargetKind>(() =>
-    activeSpace === "components" ? "component" : "page"
-  );
+  const [askOnly, setAskOnly] = useState(false);
+  const [workflowOverride, setWorkflowOverride] = useState<WorkflowAction | null>(null);
   const [busyLabel, setBusyLabel] = useState("Thinking…");
 
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
-  const skipNextSpaceSyncRef = useRef(false);
 
   const activePage = doc.pages.find((p) => p.id === activePageId) ?? doc.pages[0];
+  const activeComponent = activeComponentId ? doc.components[activeComponentId] ?? null : null;
   const primarySelectedId = selectedNodeIds[0] ?? null;
   const selectedNode = primarySelectedId ? doc.nodes[primarySelectedId] ?? null : null;
+
+  // Automatic selection-aware workflow!
+  // - On Pages -> build-page (auto-saves as Component AND places live Instance!)
+  // - On Components with no component selected -> build-component
+  // - On Components with an active component -> build-component by default unless user clicks Edit Component (or sends a refinement prompt)
+  const inferredWorkflow: WorkflowAction =
+    activeSpace === "pages"
+      ? "build-page"
+      : activeComponent && selectedNode
+        ? "edit-component"
+        : "build-component";
+
+  const activeWorkflow: WorkflowAction =
+    workflowOverride === "edit-component" && !activeComponent
+      ? "build-component"
+      : workflowOverride ?? inferredWorkflow;
+
+  // Clear manual override when user explicitly switches spaces so context stays natural
+  useEffect(() => {
+    setWorkflowOverride(null);
+  }, [activeSpace]);
+
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (el) {
+      el.scrollTop = el.scrollHeight;
+    }
+  }, [doc.chatHistory.length, isAiGenerating]);
 
   const providerBadge = formatProviderBadge(
     aiSettings.provider,
@@ -156,36 +171,19 @@ export function AIStudioChat({
   const typeCount = doc.tokens.typography.length;
   const componentCount = Object.keys(doc.components).length;
 
-  // Sync Target Switcher Pill automatically whenever user switches Spaces (Pages <-> Components)
-  useEffect(() => {
-    if (skipNextSpaceSyncRef.current) {
-      skipNextSpaceSyncRef.current = false;
-      return;
-    }
-    if (activeSpace === "components") {
-      setTargetKind("component");
-    } else if (activeSpace === "pages") {
-      setTargetKind("page");
-    }
-  }, [activeSpace]);
-
-  // Honor "+ AI Component" jump from ComponentsPanel
-  useEffect(() => {
-    if (!forcedTarget) return;
-    setTargetKind(forcedTarget);
-    if (forcedTarget === "component") {
-      setMode("create");
+  const handleSelectWorkflow = (next: WorkflowAction) => {
+    setAskOnly(false);
+    setWorkflowOverride(next);
+    if (next === "build-page" && activeSpace !== "pages") {
+      setActiveSpace("pages");
+    } else if (
+      (next === "build-component" || next === "edit-component") &&
+      activeSpace !== "components"
+    ) {
+      setActiveSpace("components");
     }
     textareaRef.current?.focus();
-    onConsumeForcedTarget?.();
-  }, [forcedTarget, onConsumeForcedTarget]);
-
-  useEffect(() => {
-    const el = scrollRef.current;
-    if (el) {
-      el.scrollTop = el.scrollHeight;
-    }
-  }, [doc.chatHistory.length, isAiGenerating]);
+  };
 
   const handleSend = async (overridePrompt?: string) => {
     const promptText = (overridePrompt ?? input).trim();
@@ -197,13 +195,13 @@ export function AIStudioChat({
 
     setInput("");
     setBusyLabel(
-      mode === "ask"
+      askOnly
         ? "Answering from live studio context…"
-        : mode === "create"
-          ? targetKind === "component"
-            ? "Art-directing 3 component variations…"
-            : "Art-directing 3 Auto Layout variations…"
-          : "Thinking with Atelier AI…"
+        : activeWorkflow === "edit-component" && activeComponent
+          ? `Refining "${activeComponent.name}" (3 options)…`
+          : activeWorkflow === "build-page"
+            ? `Building for ${activePage?.name ?? "Page"} (3 options)…`
+            : "Designing 3 component variations…"
     );
     setIsAiGenerating(true);
 
@@ -215,9 +213,9 @@ export function AIStudioChat({
       createdAt: new Date().toISOString(),
     });
 
-    // Determine target container in Auto Layout flow
+    // Determine target container in Auto Layout flow for Page placement
     let targetParentId: string | null = activePage?.rootNodeId ?? null;
-    if (selectedNode) {
+    if (activeSpace === "pages" && selectedNode) {
       if (selectedNode.type === "stack" || selectedNode.type === "grid") {
         targetParentId = selectedNode.id;
       } else if (selectedNode.parentId) {
@@ -231,11 +229,13 @@ export function AIStudioChat({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           prompt: promptText,
-          mode,
-          targetKind,
+          mode: askOnly ? "ask" : "auto",
+          workflowMode: activeWorkflow,
+          activeComponentId: activeComponent?.id ?? null,
+          activeComponentName: activeComponent?.name ?? null,
           recentHistory,
           context: {
-            space: targetKind === "component" ? "components" : activeSpace,
+            space: activeWorkflow === "build-page" ? "pages" : "components",
             pageId: activePage?.id ?? activePageId,
             pageName: activePage?.name ?? "Home",
             targetParentId,
@@ -254,7 +254,7 @@ export function AIStudioChat({
 
       const data = (await res.json()) as AIChatApiResponse;
 
-      // Conversational reply branch: append message only, ZERO canvas mutations!
+      // Conversational Q&A reply: ZERO canvas mutations!
       if (data.kind === "reply" || !("exploration" in data) || !data.exploration) {
         addChatMessage({
           id: `msg_${Math.random().toString(36).slice(2, 9)}`,
@@ -266,34 +266,34 @@ export function AIStudioChat({
         return;
       }
 
-      // Design variations branch: register exploration + display side-by-side strip in its true space!
-      const isComponentExp = data.exploration.targetSpace === "components";
-      if (data.exploration && data.nodes) {
-        const destinationSpace = isComponentExp ? "components" : "pages";
-        if (activeSpace !== destinationSpace) {
-          skipNextSpaceSyncRef.current = true;
-          setActiveSpace(destinationSpace);
-        }
-        registerExploration(data.exploration, data.nodes, data.components);
+      // 3-Variation exploration: show right in its true workspace!
+      const destinationSpace =
+        data.exploration.targetSpace === "components" ? "components" : "pages";
+      if (activeSpace !== destinationSpace) {
+        setActiveSpace(destinationSpace);
       }
+      registerExploration(data.exploration, data.nodes, data.components);
 
+      const wf = data.exploration.workflowMode;
       addChatMessage({
         id: `msg_${Math.random().toString(36).slice(2, 9)}`,
         role: "assistant",
         content:
           data.assistantMessage ||
-          (isComponentExp
-            ? "Generated 3 reusable component directions in your Components workspace. Click **Save Component** (or **Save & Place on Page**) to add the winner to your Components Library."
-            : "Generated 3 token-bound Auto Layout page variations for side-by-side comparison."),
+          (wf === "edit-component"
+            ? `Generated 3 refined directions for **${activeComponent?.name ?? "your component"}**. Approve one to update it everywhere.`
+            : wf === "build-page"
+              ? `Generated 3 variations for **${activePage?.name ?? "your page"}**. Approving one automatically saves it as a reusable Component and places it live on your page.`
+              : "Generated 3 reusable component variations. Approve one to add it to your Components Library."),
         createdAt: new Date().toISOString(),
-        explorationId: data.exploration?.id,
+        explorationId: data.exploration.id,
         provider: data.provider || providerBadge.label,
       });
 
       showToast(
-        isComponentExp
-          ? "Generated 3 component variations in Components"
-          : "Generated 3 page variations on canvas"
+        wf === "build-page"
+          ? "3 variations ready — approve one to save & add to page"
+          : "3 component variations ready to approve"
       );
     } catch {
       addChatMessage({
@@ -309,113 +309,109 @@ export function AIStudioChat({
     }
   };
 
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === "Enter" && !e.shiftKey) {
-      e.preventDefault();
-      void handleSend();
-    }
-  };
-
-  const contextLabel = selectedNode
-    ? selectedNode.name
-    : activeSpace === "pages"
-      ? `${activePage?.name ?? "Home"} Page`
-      : activeSpace === "components"
-        ? "Components Library"
-        : "Design System";
-
-  const starterChips =
-    mode === "ask"
-      ? ASK_STARTER_PROMPTS
-      : targetKind === "component"
-        ? COMPONENT_STARTER_PROMPTS
-        : PAGE_STARTER_PROMPTS;
-
-  const placeholderText =
-    mode === "ask"
-      ? "Ask about layout, typography, contrast, or tokens…"
-      : mode === "create"
-        ? targetKind === "component"
-          ? "Describe a reusable component to generate 3 variations…"
-          : "Describe a section to generate 3 Auto Layout variations…"
-        : "Ask a question or describe a section/component to build…";
+  const starterPrompts = PROMPTS_BY_WORKFLOW[activeWorkflow];
 
   return (
-    <div className="flex flex-col flex-1 min-h-0 bg-white text-[#111827]">
-      {/* Top Context Bar: Provider Pill + Settings Gear + Target Switcher */}
-      <div className="px-3 py-2 border-b border-slate-900/10 space-y-2 bg-white">
-        {/* Row 1: Provider Status + Settings */}
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 min-w-0">
+    <div className="flex-1 flex flex-col min-h-0 bg-white">
+      {/* Top Provider Status Bar */}
+      <div className="px-3 py-2 border-b border-slate-900/10 flex items-center justify-between gap-2 bg-white">
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10px] font-medium bg-[#F4F5F8] border border-slate-900/10 text-[#111827] truncate">
             <span
-              className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium border truncate ${
-                providerBadge.isExternal
-                  ? "bg-[#4F46E5]/[0.08] text-[#4338CA] border-[#4F46E5]/20"
-                  : "bg-[#F4F5F8] text-[#374151] border-slate-900/10"
+              className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                providerBadge.isExternal ? "bg-emerald-500" : "bg-[#4F46E5]"
               }`}
-            >
-              <span
-                className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                  isAiGenerating
-                    ? "bg-[#D97706] animate-pulse"
-                    : providerBadge.isExternal
-                      ? "bg-[#4F46E5]"
-                      : "bg-emerald-500"
-                }`}
-              />
-              <span className="truncate">{providerBadge.label}</span>
-            </span>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => setModalOpen("aiSettingsOpen", true)}
-            title="AI Provider Settings (BYOK / Local MLX)"
-            className="p-1.5 rounded-md text-[#6B7280] hover:text-[#111827] hover:bg-[#F4F5F8] transition-colors cursor-pointer shrink-0"
-          >
-            <Settings2 className="w-3.5 h-3.5" />
-          </button>
+            />
+            <span className="truncate">{providerBadge.label}</span>
+          </span>
+          <span className="text-[10px] text-[#6B7280] font-mono shrink-0 tabular-nums">
+            {componentCount} cmp
+          </span>
         </div>
 
-        {/* Row 2: Target Switcher Pill (Page vs New Component) */}
-        <div className="flex items-center gap-1.5">
+        <button
+          type="button"
+          onClick={() => setModalOpen("aiSettingsOpen", true)}
+          title="AI Provider Settings (Apple MLX Qwen / BYOK)"
+          className="p-1.5 rounded-md text-[#6B7280] hover:text-[#111827] hover:bg-[#F4F5F8] transition-colors cursor-pointer"
+        >
+          <Settings2 className="w-3.5 h-3.5" />
+        </button>
+      </div>
+
+      {/* 3 Explicit Studio Workflow Actions: Build Component | Edit Component | Build Page */}
+      <div className="px-3 py-2 border-b border-slate-900/10 bg-[#FAFBFD] space-y-1.5">
+        <div className="grid grid-cols-3 gap-1 p-0.5 rounded-lg bg-[#EFF1F5] border border-slate-900/[0.08]">
           <button
             type="button"
-            onClick={() =>
-              setTargetKind((prev) => (prev === "page" ? "component" : "page"))
-            }
-            title="Click to switch generation target between active Page and Reusable Components Library"
-            className={`flex-1 flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-lg border text-[11px] font-medium transition-all cursor-pointer min-w-0 ${
-              targetKind === "component"
-                ? "bg-[#9333EA]/[0.08] hover:bg-[#9333EA]/[0.12] border-[#9333EA]/25 text-[#7E22CE]"
-                : "bg-[#4F46E5]/[0.08] hover:bg-[#4F46E5]/[0.12] border-[#4F46E5]/25 text-[#4338CA]"
+            onClick={() => handleSelectWorkflow("build-component")}
+            className={`flex items-center justify-center gap-1 py-1.5 px-1.5 rounded-md text-[10.5px] font-semibold transition-all cursor-pointer ${
+              activeWorkflow === "build-component"
+                ? "bg-white text-purple-700 shadow-xs ring-1 ring-purple-500/25"
+                : "text-slate-600 hover:text-slate-900"
             }`}
           >
-            <span className="inline-flex items-center gap-1.5 min-w-0">
-              {targetKind === "component" ? (
-                <Diamond className="w-3.5 h-3.5 shrink-0 fill-[#9333EA]/20" />
-              ) : (
-                <FileText className="w-3.5 h-3.5 shrink-0" />
-              )}
-              <span className="truncate">
-                {targetKind === "component"
-                  ? "Target: New Component"
-                  : `Target: Page (${activePage?.name ?? "Home"})`}
-              </span>
-            </span>
-            <ArrowLeftRight className="w-3 h-3 opacity-65 shrink-0" />
+            <Component className="w-3 h-3 shrink-0" />
+            <span className="truncate">Build Cmp</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={!activeComponent}
+            onClick={() => handleSelectWorkflow("edit-component")}
+            title={
+              activeComponent
+                ? `Iterate on "${activeComponent.name}"`
+                : "Create or select a component first to edit it"
+            }
+            className={`flex items-center justify-center gap-1 py-1.5 px-1.5 rounded-md text-[10.5px] font-semibold transition-all ${
+              !activeComponent
+                ? "text-slate-400 cursor-not-allowed"
+                : activeWorkflow === "edit-component"
+                  ? "bg-white text-purple-700 shadow-xs ring-1 ring-purple-500/25 cursor-pointer"
+                  : "text-slate-600 hover:text-slate-900 cursor-pointer"
+            }`}
+          >
+            <Pencil className="w-3 h-3 shrink-0" />
+            <span className="truncate">Edit Cmp</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleSelectWorkflow("build-page")}
+            className={`flex items-center justify-center gap-1 py-1.5 px-1.5 rounded-md text-[10.5px] font-semibold transition-all cursor-pointer ${
+              activeWorkflow === "build-page"
+                ? "bg-white text-indigo-700 shadow-xs ring-1 ring-indigo-500/25"
+                : "text-slate-600 hover:text-slate-900"
+            }`}
+          >
+            <FileText className="w-3 h-3 shrink-0" />
+            <span className="truncate">Build Page</span>
           </button>
         </div>
 
-        {/* Row 3: Active Selection + Token/Component Telemetry */}
-        <div className="flex items-center justify-between gap-2 text-[10px] text-[#6B7280] tabular-nums">
-          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#F4F5F8] border border-slate-900/[0.07] text-[#374151] font-medium truncate max-w-[54%]">
-            <span className="text-[#4F46E5]">@</span>
-            <span className="truncate">{contextLabel}</span>
+        {/* Crystal-clear single-line explanation of what approving will do */}
+        <div className="flex items-center justify-between gap-2 text-[10px] text-slate-500">
+          <span className="truncate">
+            {activeWorkflow === "build-component" && (
+              <>
+                Creates a new reusable <strong className="text-purple-700">Component</strong>
+              </>
+            )}
+            {activeWorkflow === "edit-component" && (
+              <>
+                Refines <strong className="text-purple-700">{activeComponent?.name}</strong> live everywhere
+              </>
+            )}
+            {activeWorkflow === "build-page" && (
+              <>
+                Saves Component &amp; adds to <strong className="text-indigo-700">{activePage?.name}</strong>
+              </>
+            )}
           </span>
-          <span className="inline-flex items-center gap-1 shrink-0 text-[#6B7280]">
-            <Layers className="w-3 h-3 text-[#9CA3AF]" />
-            {colorCount}c · {typeCount}t · {componentCount} cmp
+          <span className="font-mono text-[9.5px] text-slate-400 shrink-0 tabular-nums">
+            <Layers className="inline w-2.5 h-2.5 mr-0.5" />
+            {colorCount}c · {typeCount}t
           </span>
         </div>
       </div>
@@ -428,20 +424,14 @@ export function AIStudioChat({
         {doc.chatHistory.length === 0 ? (
           <div className="rounded-xl bg-[#F7F8FA] border border-slate-900/10 p-3.5 space-y-2">
             <div className="flex items-center gap-2 text-[#111827] text-[12px] font-semibold">
-              <Sparkles className="w-3.5 h-3.5 text-[#4F46E5]" />
-              <span>Atelier AI Studio</span>
+              <Sparkles className="w-3.5 h-3.5 text-purple-600" />
+              <span>Component-First AI Studio</span>
             </div>
             <p className="text-[11px] leading-relaxed text-[#4B5563]">
-              <strong className="font-semibold text-[#111827]">Ask questions</strong>{" "}
-              about your layout, fonts, contrast, or tokens — or{" "}
-              <strong className="font-semibold text-[#111827]">
-                describe any section or component
-              </strong>{" "}
-              to generate{" "}
-              <span className="text-[#4F46E5] font-medium">
-                3 side-by-side variations
-              </span>{" "}
-              in Flexbox/Grid Auto Layout.
+              Describe anything you want to build—no need to say &ldquo;component&rdquo;.
+              Every approved option automatically becomes a reusable{" "}
+              <span className="text-[#111827] font-semibold">Component</span> in your library.
+              Ask any question to converse without changing the canvas.
             </p>
           </div>
         ) : null}
@@ -451,21 +441,22 @@ export function AIStudioChat({
           const activeExp = msg.explorationId
             ? doc.explorations.find((e) => e.id === msg.explorationId)
             : undefined;
-          const isComponentExp = activeExp?.targetSpace === "components";
+          const isPageExp =
+            activeExp?.workflowMode === "build-page" || activeExp?.targetSpace === "pages";
 
           return (
             <div
               key={msg.id}
-              className={`flex flex-col gap-1 ${isUser ? "items-end" : "items-start"}`}
+              className={`flex flex-col gap-1.5 ${isUser ? "items-end" : "items-start"}`}
             >
               {!isUser && (
                 <div className="flex items-center gap-1.5 px-0.5">
                   <Sparkles className="w-3 h-3 text-[#4F46E5]" />
-                  <span className="text-[10px] font-medium text-[#6B7280]">
-                    Atelier AI
+                  <span className="text-[10px] font-semibold text-[#374151]">
+                    Studio AI
                   </span>
                   {msg.provider && (
-                    <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-[#F4F5F8] border border-slate-900/[0.06] text-[#6B7280]">
+                    <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-[#F4F5F8] border border-slate-900/[0.07] text-[#6B7280]">
                       {msg.provider}
                     </span>
                   )}
@@ -483,7 +474,7 @@ export function AIStudioChat({
                   {renderFormattedMessage(msg.content, isUser)}
                 </p>
 
-                {/* Attached Exploration Action Card (ONLY when message created 3 variations) */}
+                {/* Attached Exploration Action Card */}
                 {msg.explorationId && (
                   <div className="mt-2.5 pt-2.5 border-t border-slate-900/10">
                     {activeExp ? (
@@ -492,28 +483,19 @@ export function AIStudioChat({
                           <button
                             type="button"
                             onClick={() => {
-                              const target =
-                                activeExp.targetSpace === "components" ? "components" : "pages";
-                              setActiveSpace(target);
+                              setActiveSpace(isPageExp ? "pages" : "components");
                               if (activeExp.options[0]) {
                                 setSelectedNodeIds([activeExp.options[0].rootNodeId]);
                               }
-                              showToast(
-                                target === "components"
-                                  ? "Focused 3 AI component variations in Components"
-                                  : "Focused 3 AI variations on Pages canvas"
-                              );
                             }}
-                            className={`inline-flex items-center gap-1.5 text-[11px] font-medium transition-colors cursor-pointer ${
-                              isComponentExp
-                                ? "text-[#9333EA] hover:text-[#7E22CE]"
-                                : "text-[#4F46E5] hover:text-[#4338CA]"
+                            className={`inline-flex items-center gap-1.5 text-[11px] font-semibold transition-colors cursor-pointer ${
+                              isPageExp
+                                ? "text-[#4F46E5] hover:text-[#4338CA]"
+                                : "text-[#9333EA] hover:text-[#7E22CE]"
                             }`}
                           >
                             <Wand2 className="w-3 h-3" />
-                            {isComponentExp
-                              ? "View 3 Component Options"
-                              : "View 3 Variations"}
+                            View 3 Options
                           </button>
                           <button
                             type="button"
@@ -521,7 +503,7 @@ export function AIStudioChat({
                             className="inline-flex items-center gap-1 text-[11px] text-[#6B7280] hover:text-red-600 transition-colors cursor-pointer"
                           >
                             <RotateCcw className="w-3 h-3" />
-                            Revert
+                            Discard
                           </button>
                         </div>
 
@@ -530,17 +512,15 @@ export function AIStudioChat({
                             <button
                               key={opt.id}
                               type="button"
-                              onClick={() =>
-                                pickExplorationWinner(activeExp.id, opt.id)
-                              }
-                              title={`Commit ${opt.label}`}
-                              className={`px-2 py-1 rounded-md bg-white border border-slate-900/10 text-[10px] font-medium text-[#374151] transition-colors cursor-pointer truncate ${
-                                isComponentExp
-                                  ? "hover:bg-[#9333EA]/10 hover:border-[#9333EA]/35 hover:text-[#7E22CE]"
-                                  : "hover:bg-[#4F46E5]/10 hover:border-[#4F46E5]/35 hover:text-[#4338CA]"
+                              onClick={() => pickExplorationWinner(activeExp.id, opt.id)}
+                              title={`Approve ${opt.label}`}
+                              className={`px-2 py-1 rounded-md bg-white border border-slate-900/10 text-[10px] font-semibold text-[#374151] transition-colors cursor-pointer truncate ${
+                                isPageExp
+                                  ? "hover:bg-[#4F46E5] hover:border-[#4F46E5] hover:text-white"
+                                  : "hover:bg-[#9333EA] hover:border-[#9333EA] hover:text-white"
                               }`}
                             >
-                              Pick {["A", "B", "C"][i] ?? i + 1}
+                              Approve {["A", "B", "C"][i] ?? i + 1}
                             </button>
                           ))}
                         </div>
@@ -548,7 +528,7 @@ export function AIStudioChat({
                     ) : (
                       <div className="inline-flex items-center gap-1.5 text-[10px] text-emerald-700 font-medium">
                         <Check className="w-3 h-3" />
-                        Variation resolved
+                        Approved &amp; saved
                       </div>
                     )}
                   </div>
@@ -559,27 +539,31 @@ export function AIStudioChat({
         })}
 
         {isAiGenerating && (
-          <div className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl bg-[#4F46E5]/[0.06] border border-[#4F46E5]/20 text-[11px] text-[#4338CA] font-medium">
-            <span className="flex gap-1">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#4F46E5] animate-bounce [animation-delay:0ms]" />
-              <span className="w-1.5 h-1.5 rounded-full bg-[#4F46E5] animate-bounce [animation-delay:120ms]" />
-              <span className="w-1.5 h-1.5 rounded-full bg-[#4F46E5] animate-bounce [animation-delay:240ms]" />
-            </span>
-            <span>{busyLabel}</span>
+          <div className="flex items-start gap-2 rounded-xl bg-[#F7F8FA] border border-slate-900/10 px-3 py-2.5 text-[11px] text-[#4B5563]">
+            <Sparkles className="w-3.5 h-3.5 text-[#4F46E5] animate-pulse shrink-0 mt-0.5" />
+            <div className="space-y-0.5">
+              <div className="text-[#111827] font-medium">{busyLabel}</div>
+              <div className="text-[10px] text-[#6B7280]">
+                Using live CSS tokens &amp; Auto Layout
+              </div>
+            </div>
           </div>
         )}
       </div>
 
-      {/* Quick Starter Prompt Chips */}
-      <div className="px-3 pt-2 pb-1.5 border-t border-slate-900/10 bg-[#FAFBFD]">
-        <div className="flex flex-wrap gap-1.5">
-          {starterChips.map((chip) => (
+      {/* Starter Prompt Chips */}
+      <div className="px-3 py-2 border-t border-slate-900/[0.08] bg-[#FAFBFD]">
+        <div className="flex flex-wrap gap-1">
+          {starterPrompts.map((chip) => (
             <button
               key={chip}
               type="button"
               disabled={isAiGenerating}
-              onClick={() => void handleSend(chip)}
-              className="px-2 py-1 rounded-md bg-white hover:bg-[#F4F5F8] border border-slate-900/10 hover:border-slate-900/20 text-[10px] text-[#4B5563] hover:text-[#111827] transition-colors disabled:opacity-40 cursor-pointer"
+              onClick={() => {
+                setAskOnly(false);
+                void handleSend(chip);
+              }}
+              className="text-[10px] px-2 py-1 rounded-md bg-white hover:bg-[#F4F5F8] border border-slate-900/10 hover:border-slate-900/20 text-[#4B5563] hover:text-[#111827] transition-colors cursor-pointer disabled:opacity-40"
             >
               {chip}
             </button>
@@ -587,97 +571,69 @@ export function AIStudioChat({
         </div>
       </div>
 
-      {/* Composer with Auto | Ask | Create Mode Switcher */}
-      <div className="px-3 pt-2 pb-3 bg-[#FAFBFD] space-y-1.5">
-        <div className="flex items-center justify-between gap-2">
-          <div
-            role="radiogroup"
-            aria-label="AI Chat Mode"
-            className="inline-grid grid-cols-3 gap-0.5 p-0.5 rounded-lg bg-[#ECEEF4] border border-slate-900/[0.06]"
-          >
-            {(
-              [
-                { id: "auto" as const, label: "Auto", icon: Sparkles },
-                { id: "ask" as const, label: "Ask", icon: MessageSquare },
-                { id: "create" as const, label: "Create", icon: Wand2 },
-              ] as const
-            ).map((opt) => {
-              const Icon = opt.icon;
-              const isActive = mode === opt.id;
-              return (
-                <button
-                  key={opt.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={isActive}
-                  onClick={() => setMode(opt.id)}
-                  className={`inline-flex items-center justify-center gap-1 px-2 py-1 rounded-md text-[10px] font-medium transition-all cursor-pointer ${
-                    isActive
-                      ? "bg-white text-[#111827] shadow-[0_1px_2px_rgba(15,23,42,0.08)] ring-1 ring-slate-900/[0.06]"
-                      : "text-[#6B7280] hover:text-[#111827]"
-                  }`}
-                >
-                  <Icon
-                    className={`w-3 h-3 ${
-                      isActive
-                        ? opt.id === "create" && targetKind === "component"
-                          ? "text-[#9333EA]"
-                          : "text-[#4F46E5]"
-                        : "text-[#9CA3AF]"
-                    }`}
-                  />
-                  <span>{opt.label}</span>
-                </button>
-              );
-            })}
-          </div>
-
-          <span className="text-[10px] text-[#6B7280] truncate">
-            {mode === "ask"
-              ? "Q&A only"
-              : mode === "create"
-                ? "3× variations"
-                : "Smart route"}
-          </span>
-        </div>
-
-        <div className="relative rounded-xl bg-white border border-slate-900/15 focus-within:border-[#4F46E5] focus-within:ring-2 focus-within:ring-[#4F46E5]/15 transition-all shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+      {/* Composer */}
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          void handleSend();
+        }}
+        className="p-2.5 border-t border-slate-900/10 bg-white space-y-2"
+      >
+        <div className="relative rounded-xl bg-[#F7F8FA] border border-slate-900/12 focus-within:border-[#4F46E5] focus-within:bg-white focus-within:ring-2 focus-within:ring-[#4F46E5]/15 transition-all">
           <textarea
             ref={textareaRef}
             rows={2}
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            onKeyDown={handleKeyDown}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                void handleSend();
+              }
+            }}
+            placeholder={
+              askOnly
+                ? "Ask a question about your layout, tokens, or fonts…"
+                : activeWorkflow === "edit-component" && activeComponent
+                  ? `Refine "${activeComponent.name}" or ask a question…`
+                  : activeWorkflow === "build-page"
+                    ? `Describe what to add to ${activePage?.name ?? "Page"}…`
+                    : "Describe anything to build (e.g. 'testimonial grid', 'pricing card')…"
+            }
             disabled={isAiGenerating}
-            placeholder={placeholderText}
-            className="w-full resize-none bg-transparent px-3 pt-2.5 pb-9 text-[12px] text-[#111827] placeholder-[#9CA3AF] focus:outline-none"
+            className="w-full resize-none bg-transparent px-3 pt-2.5 pb-9 text-[12px] text-[#111827] placeholder-[#6B7280] focus:outline-none disabled:opacity-50"
           />
-          <div className="absolute bottom-2 left-2.5 right-2 flex items-center justify-between">
-            <span className="text-[10px] text-[#9CA3AF]">
-              ↵ Send · ⇧↵ New line
-            </span>
+
+          <div className="absolute bottom-2 left-2.5 right-2 flex items-center justify-between gap-2">
             <button
               type="button"
-              disabled={!input.trim() || isAiGenerating}
-              onClick={() => void handleSend()}
-              className={`inline-flex items-center justify-center w-6 h-6 rounded-lg text-white transition-colors cursor-pointer disabled:bg-slate-900/[0.08] disabled:text-[#9CA3AF] ${
-                mode !== "ask" && targetKind === "component"
-                  ? "bg-[#9333EA] hover:bg-[#7E22CE]"
-                  : "bg-[#4F46E5] hover:bg-[#4338CA]"
+              onClick={() => setAskOnly((v) => !v)}
+              title="Toggle Ask-only mode (questions also auto-detect automatically)"
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[10px] font-medium transition-colors cursor-pointer ${
+                askOnly
+                  ? "bg-indigo-50 border-indigo-300 text-indigo-700"
+                  : "bg-white border-slate-900/10 text-slate-500 hover:text-slate-900"
               }`}
-              title={
-                mode === "ask"
-                  ? "Send Question"
-                  : mode === "create"
-                    ? "Generate 3 Variations"
-                    : "Send to Atelier AI"
-              }
+            >
+              <MessageCircleQuestion className="w-3 h-3" />
+              <span>{askOnly ? "Ask Only" : "Auto Q&A"}</span>
+            </button>
+
+            <button
+              type="submit"
+              disabled={!input.trim() || isAiGenerating}
+              title="Send (Enter)"
+              className={`inline-flex items-center justify-center w-7 h-7 rounded-lg text-white disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer shadow-xs ${
+                activeWorkflow === "build-page" || askOnly
+                  ? "bg-[#4F46E5] hover:bg-[#4338CA]"
+                  : "bg-[#9333EA] hover:bg-[#7E22CE]"
+              }`}
             >
               <ArrowUp className="w-3.5 h-3.5" />
             </button>
           </div>
         </div>
-      </div>
+      </form>
     </div>
   );
 }

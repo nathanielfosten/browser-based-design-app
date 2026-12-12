@@ -49,9 +49,9 @@ interface SvgSample {
 const AGENCY_SVG_SAMPLES: SvgSample[] = [
   {
     id: "monogram",
-    label: "Atelier Monogram",
+    label: "Studio Monogram",
     markup: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
-  <title>Atelier Monogram</title>
+  <title>Studio Monogram</title>
   <path d="M32 6L56 54H44.5L32 28.5L19.5 54H8L32 6Z" fill="#4F46E5"/>
   <path d="M23.5 44H40.5L44.5 54H19.5L23.5 44Z" fill="#818CF8"/>
 </svg>`,

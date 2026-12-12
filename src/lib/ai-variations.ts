@@ -1335,7 +1335,7 @@ function buildHeroVariations(
       gap: "var(--space-3)",
       sizing: { widthMode: "hug", heightMode: "hug", maxWidth: 700 },
     });
-    b.text(titleBox, "Eyebrow", "ATELIER STUDIO · ENGINE V4", {
+    b.text(titleBox, "Eyebrow", "DESIGN STUDIO · SYSTEM V4", {
       tokenId: "t-mono",
       role: "mono",
       color: "var(--color-accent)",
@@ -1405,7 +1405,7 @@ function buildTestimonialVariations(
   const quotes = [
     {
       quote:
-        "Atelier completely erased the gap between our design critiques and front-end PRs. Every layout already speaks CSS Grid.",
+        "This studio completely erased the gap between our design critiques and front-end PRs. Every layout already speaks CSS Grid.",
       author: "Elena Rostova",
       role: "VP of Design · Linearis",
       metric: "3.4× faster handoff",
@@ -1570,7 +1570,7 @@ function buildFeatureVariations(
         rationale: "Brings high-energy visual polish with radiant gradient surfaces and primary action.",
         visualStyle: "bold",
         layoutMode: "grid-3",
-        eyebrow: "Atelier Engine",
+        eyebrow: "Design Engine",
         headline: "From prompt to shipped component.",
         subheadline: "Iterate visually with AI variations while staying 100% bound to your system.",
         primaryCta: "Explore Components",
@@ -1853,7 +1853,7 @@ function buildNavbarVariations(
       sizing: { widthMode: "hug", heightMode: "hug" },
     });
     b.sparkleIcon(brand, "var(--color-accent)", 18);
-    b.text(brand, "Wordmark", "ATELIER", {
+    b.text(brand, "Wordmark", "STUDIO", {
       tokenId: "t-mono",
       role: "mono",
       fontWeight: 600,
@@ -1922,7 +1922,7 @@ function buildGenericVariations(
     faq: [
       {
         eyebrow: "01 · LAYOUT",
-        title: "Does Atelier export real Flexbox & Grid?",
+        title: "Does this export real Flexbox & Grid?",
         description:
           "Yes. Every container on the canvas is natively compiled to CSS Flexbox or Grid—never fragile absolute coordinates unless explicitly opted out.",
       },
@@ -1947,7 +1947,7 @@ function buildGenericVariations(
     footer: [
       { eyebrow: "PRODUCT", title: "Studio Platform", description: "Pages · Components · Design System · Prototype Share · Code Export" },
       { eyebrow: "RESOURCES", title: "Documentation", description: "Auto Layout Guide · W3C Tokens Spec · Keyboard Shortcuts · API" },
-      { eyebrow: "COMPANY", title: "Atelier Labs", description: "About · Changelog · Security · Contact · © 2026 Atelier" },
+      { eyebrow: "COMPANY", title: "Studio Labs", description: "About · Changelog · Security · Contact · © 2026 Studio" },
     ],
   };
 

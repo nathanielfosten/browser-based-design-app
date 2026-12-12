@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Atelier — HTML-Native Design System Studio",
+  title: "Design Studio — HTML-Native Component & Page Tool",
   description:
     "Browser-based HTML/CSS design tool with strict Auto Layout, reusable components, live Google Fonts exploration, full SVG vector booleans, AI variations, and shareable prototypes.",
 };

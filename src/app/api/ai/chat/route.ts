@@ -28,7 +28,7 @@ import {
 } from "@/lib/local-llm";
 
 type AIChatMode = "auto" | "ask" | "create";
-type AITargetKind = "page" | "component";
+type AIWorkflowMode = "build-component" | "edit-component" | "build-page";
 
 interface ChatHistoryItem {
   role: "user" | "assistant";
@@ -38,7 +38,9 @@ interface ChatHistoryItem {
 interface ChatRequestBody {
   prompt?: string;
   mode?: AIChatMode;
-  targetKind?: AITargetKind;
+  workflowMode?: AIWorkflowMode;
+  activeComponentId?: string | null;
+  activeComponentName?: string | null;
   recentHistory?: ChatHistoryItem[];
   context?: {
     space?: StudioSpace;
@@ -110,28 +112,71 @@ function detectIntent(
   return "variations";
 }
 
-function resolveEffectiveTargetSpace(
+function resolveWorkflowDecision(
   prompt: string,
   contextSpace: StudioSpace,
-  targetKind?: AITargetKind
-): StudioSpace {
-  // 1. If the user explicitly asked for a "component", ALWAYS target the Components Library!
-  const explicitlyMentionsComponent = /\bcomponents?\b/i.test(prompt);
-  if (explicitlyMentionsComponent) return "components";
-
-  // 2. If the user explicitly selected Component target or is currently in Components space -> Components!
-  if (targetKind === "component") return "components";
-  if (contextSpace === "components") return "components";
-
-  // 3. UI widget prompts (button, badge, card, modal, input, etc.) without mentioning "page" -> Components!
-  const explicitlyMentionsPage = /\b(?:page|landing page|homepage|website)\b/i.test(prompt);
-  const asksForWidget =
-    /\b(?:button|badge|card|modal|dialog|input|chip|pill|avatar|dropdown|tabs|toast|tooltip|accordion|toggle|switch)\b/i.test(
-      prompt
+  explicitWorkflow?: AIWorkflowMode,
+  activeComponentId?: string | null,
+  hasSelectedNode?: boolean
+): {
+  workflowMode: AIWorkflowMode;
+  targetSpace: StudioSpace;
+  replaceComponentId: string | null;
+} {
+  const lower = prompt.toLowerCase();
+  const isRefinementPrompt =
+    /\b(?:make it|make this|update this|change the|tighten|bigger|smaller|bolder|lighter|darker|refine|tweak|adjust|improve|fix the|change color|add a variant|redesign this)\b/i.test(
+      lower
     );
-  if (asksForWidget && !explicitlyMentionsPage) return "components";
+  const explicitlyNewCreation =
+    /\b(?:create|build|make|generate|add)\s+(?:a|an|new)\b/i.test(lower);
 
-  return "pages";
+  // Respect explicit workflow pill when provided
+  if (explicitWorkflow === "edit-component" && activeComponentId && !explicitlyNewCreation) {
+    return {
+      workflowMode: "edit-component",
+      targetSpace: "components",
+      replaceComponentId: activeComponentId,
+    };
+  }
+  if (explicitWorkflow === "build-component") {
+    return {
+      workflowMode: "build-component",
+      targetSpace: "components",
+      replaceComponentId: null,
+    };
+  }
+  if (explicitWorkflow === "build-page") {
+    return {
+      workflowMode: "build-page",
+      targetSpace: "pages",
+      replaceComponentId: null,
+    };
+  }
+
+  // Automatic selection-aware fallback:
+  // 1. Editing an open component in Components space with a refinement prompt -> edit in place
+  if (contextSpace === "components" && activeComponentId && isRefinementPrompt && !explicitlyNewCreation) {
+    return {
+      workflowMode: "edit-component",
+      targetSpace: "components",
+      replaceComponentId: activeComponentId,
+    };
+  }
+  // 2. On Pages space -> build-page (still auto-saves to Components AND places live Instance!)
+  if (contextSpace === "pages" && (hasSelectedNode || /\bpage\b/i.test(lower))) {
+    return {
+      workflowMode: "build-page",
+      targetSpace: "pages",
+      replaceComponentId: null,
+    };
+  }
+  // 3. Default component-first: nothing selected or in Components -> build a new Component!
+  return {
+    workflowMode: "build-component",
+    targetSpace: "components",
+    replaceComponentId: null,
+  };
 }
 
 function describeSelectedNode(
@@ -272,7 +317,7 @@ function buildLocalStudioReply(
   }
 
   if (/^(?:hi|hello|hey|thanks|thank you)\b/.test(lower)) {
-    return `Hey! I'm Atelier AI — ready to answer questions about your **${pageName ?? "active"}** layout, tokens, and components, or generate **3 side-by-side Auto Layout variations** whenever you describe something to build.${suffix}`;
+    return `Hey! I'm your Studio AI — ready to answer questions about your **${pageName ?? "active"}** layout, tokens, and components, or build **3 side-by-side component variations** whenever you describe something to design.${suffix}`;
   }
 
   return `Inspecting **${sel ? `${sel.name} (${sel.type})` : `${pageName ?? "Home"} (${context.space} space)`}**: your document has **${context.tokens.colors.length} color tokens**, **${context.tokens.typography.length} typography tokens**, and **${Object.keys(context.components ?? {}).length} reusable components**.\n\nAsk anything specific about spacing, fonts, contrast, or components — or switch to **Create** mode when you want me to generate 3 side-by-side variations on the canvas.${suffix}`;
@@ -465,7 +510,7 @@ export async function POST(req: Request) {
 
       const studioSnapshot = buildStudioContextSummary(context, pageName);
       const chatSystemPrompt = [
-        "You are Atelier's Principal Design Director & Frontend Architect embedded in an HTML/CSS-native Auto Layout design studio.",
+        "You are a Principal Design Director & Frontend Architect embedded in an HTML/CSS-native Auto Layout design studio.",
         "The user is asking a conversational question, critique, or explanation — NOT asking you to generate canvas nodes.",
         "Give a crisp, direct, genuinely helpful answer grounded strictly in the live studio context below.",
         "Guidelines:",
@@ -556,20 +601,36 @@ export async function POST(req: Request) {
     }
 
     // -------------------------------------------------------------------------
-    // Branch 2: Design Generation -> 3 Side-by-Side Variations
+    // Branch 2: Design Generation -> 3 Side-by-Side Component-First Variations
     // -------------------------------------------------------------------------
-    const effectiveTargetSpace = resolveEffectiveTargetSpace(
+    const decision = resolveWorkflowDecision(
       prompt,
       context.space,
-      body.targetKind
+      body.workflowMode,
+      body.activeComponentId,
+      Boolean(context.selectedNode)
     );
     const generationContext: AIVariationContext = {
       ...context,
-      space: effectiveTargetSpace,
+      space: decision.targetSpace,
     };
 
+    const decorateExploration = <T extends { exploration: import("@/types/document").AIExploration }>(
+      res: T
+    ): T => ({
+      ...res,
+      exploration: {
+        ...res.exploration,
+        targetSpace: decision.targetSpace,
+        workflowMode: decision.workflowMode,
+        replaceComponentId: decision.replaceComponentId,
+      },
+    });
+
     if (resolved.kind === "local") {
-      const localResult = generateLocalThreeVariations(prompt, generationContext);
+      const localResult = decorateExploration(
+        generateLocalThreeVariations(prompt, generationContext)
+      );
       return NextResponse.json({ kind: "variations" as const, ...localResult });
     }
 
@@ -584,12 +645,14 @@ export async function POST(req: Request) {
       : `Active space: ${generationContext.space}, Page: ${pageName ?? generationContext.pageId}.`;
 
     const targetDirective =
-      effectiveTargetSpace === "components"
-        ? "TARGET: Reusable Component for the Components Library. Design compact, self-contained reusable component variations that can be instantiated across pages."
-        : `TARGET: Page Section for "${pageName ?? generationContext.pageId}". Design full-width, token-bound Auto Layout page section variations.`;
+      decision.workflowMode === "edit-component"
+        ? `ACTION: Edit existing Master Component "${body.activeComponentName ?? "Component"}". Produce 3 refined variations of this component while preserving its core purpose and token bindings.`
+        : decision.workflowMode === "build-component"
+          ? "ACTION: Build a new Reusable Component for the Components Library. Design 3 distinct, self-contained component variations bound to active design tokens."
+          : `ACTION: Build a Page Module for "${pageName ?? generationContext.pageId}" (auto-saved as a reusable component and placed live on the page). Design 3 distinct Auto Layout variations.`;
 
     const systemPrompt = [
-      "You are Atelier's Principal Design Director & Frontend Architect.",
+      "You are a Principal Design Director & Frontend Architect.",
       "Your mandate: ALWAYS produce exactly 3 visually distinct, studio-grade UI layout variations (Option A: editorial, Option B: minimal, Option C: bold).",
       targetDirective,
       "All copy should feel crisp, authentic, product-ready (never lorem ipsum), and tailored specifically to the user's request.",
@@ -609,11 +672,8 @@ export async function POST(req: Request) {
           userPrompt: `Design 3 distinct art-directed variations for: "${prompt}"`,
         });
 
-        const hydrated = hydrateAiBlueprintToNodes(
-          blueprint,
-          prompt,
-          generationContext,
-          resolved.label
+        const hydrated = decorateExploration(
+          hydrateAiBlueprintToNodes(blueprint, prompt, generationContext, resolved.label)
         );
         return NextResponse.json({ kind: "variations" as const, ...hydrated });
       }
@@ -632,11 +692,8 @@ export async function POST(req: Request) {
         prompt: `Design 3 distinct art-directed variations for: "${prompt}"`,
       });
 
-      const hydrated = hydrateAiBlueprintToNodes(
-        object,
-        prompt,
-        generationContext,
-        resolved.label
+      const hydrated = decorateExploration(
+        hydrateAiBlueprintToNodes(object, prompt, generationContext, resolved.label)
       );
 
       return NextResponse.json({ kind: "variations" as const, ...hydrated });
@@ -645,7 +702,9 @@ export async function POST(req: Request) {
         `[Atelier AI] Provider ${resolved.label} failed, falling back to Local Studio Engine:`,
         llmError
       );
-      const fallback = generateLocalThreeVariations(prompt, generationContext);
+      const fallback = decorateExploration(
+        generateLocalThreeVariations(prompt, generationContext)
+      );
       const isQwenOffline = resolved.kind === "local-qwen";
       return NextResponse.json({
         kind: "variations" as const,

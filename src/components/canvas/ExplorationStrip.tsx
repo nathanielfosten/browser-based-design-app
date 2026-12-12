@@ -233,61 +233,23 @@ export const ExplorationStrip: React.FC<ExplorationStripProps> = ({
                           {opt.subtitle}
                         </p>
                       </div>
-                      <div className="flex shrink-0 items-center gap-1.5">
-                        {isComponentTarget ? (
-                          <>
-                            <button
-                              type="button"
-                              onPointerDown={(e) => e.stopPropagation()}
-                              onClick={() =>
-                                pickExplorationWinner(exp.id, opt.id, {
-                                  insertInstanceOnPage: true,
-                                })
-                              }
-                              title="Save as reusable Master Component AND insert a live Instance on your active Page"
-                              className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-purple-200 bg-white px-2.5 py-1.5 text-[10.5px] font-semibold text-purple-700 transition-all hover:bg-purple-50 active:scale-[0.98]"
-                            >
-                              + Place on Page
-                            </button>
-                            <button
-                              type="button"
-                              onPointerDown={(e) => e.stopPropagation()}
-                              onClick={() => pickExplorationWinner(exp.id, opt.id)}
-                              className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg bg-[#9333ea] px-3 py-1.5 text-[11px] font-semibold text-white shadow-[0_4px_14px_rgba(147,51,234,0.28)] transition-all hover:bg-[#7e22ce] active:scale-[0.98]"
-                            >
-                              <Check className="h-3.5 w-3.5" />
-                              Save Component
-                            </button>
-                          </>
-                        ) : (
-                          <>
-                            <button
-                              type="button"
-                              onPointerDown={(e) => e.stopPropagation()}
-                              onClick={() =>
-                                pickExplorationWinner(exp.id, opt.id, {
-                                  saveAsComponent: true,
-                                  insertInstanceOnPage: true,
-                                })
-                              }
-                              title="Promote to reusable Master Component in Components Library AND place a live Instance on this Page"
-                              className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-purple-200 bg-white px-2.5 py-1.5 text-[10.5px] font-semibold text-purple-700 transition-all hover:bg-purple-50 active:scale-[0.98]"
-                            >
-                              <Component className="h-3 w-3" />
-                              As Component
-                            </button>
-                            <button
-                              type="button"
-                              onPointerDown={(e) => e.stopPropagation()}
-                              onClick={() => pickExplorationWinner(exp.id, opt.id)}
-                              className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg bg-[#4f46e5] px-3 py-1.5 text-[11px] font-semibold text-white shadow-[0_4px_14px_rgba(79,70,229,0.28)] transition-all hover:bg-[#4338ca] active:scale-[0.98]"
-                            >
-                              <Check className="h-3.5 w-3.5" />
-                              Add to Page
-                            </button>
-                          </>
-                        )}
-                      </div>
+                      <button
+                        type="button"
+                        onPointerDown={(e) => e.stopPropagation()}
+                        onClick={() => pickExplorationWinner(exp.id, opt.id)}
+                        className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-[11px] font-semibold text-white transition-all active:scale-[0.98] ${
+                          isComponentTarget
+                            ? "bg-[#9333ea] shadow-[0_4px_14px_rgba(147,51,234,0.28)] hover:bg-[#7e22ce]"
+                            : "bg-[#4f46e5] shadow-[0_4px_14px_rgba(79,70,229,0.28)] hover:bg-[#4338ca]"
+                        }`}
+                      >
+                        <Check className="h-3.5 w-3.5" />
+                        {exp.replaceComponentId
+                          ? "Apply to Component"
+                          : isComponentTarget
+                            ? "Approve Component"
+                            : "Approve & Add to Page"}
+                      </button>
                     </div>
 
                     {/* Desktop-Proportioned Live DOM Preview (1040px scaled cleanly to 476px, zero scrollbars) */}

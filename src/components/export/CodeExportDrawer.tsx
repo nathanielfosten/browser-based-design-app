@@ -112,7 +112,7 @@ export function CodeExportDrawer() {
         doc.name
           .toLowerCase()
           .replace(/[^a-z0-9]+/g, "-")
-          .replace(/^-|-$/g, "") || "atelier-project";
+          .replace(/^-|-$/g, "") || "design-studio-project";
       a.href = url;
       a.download = `${slug}-export.zip`;
       document.body.appendChild(a);

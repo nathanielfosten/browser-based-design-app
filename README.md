@@ -1,4 +1,4 @@
-# Atelier (`browser-based-design-app`)
+# `browser-based-design-app`
 
 An HTML/CSS-native, design-system-first, component-first browser design studio built to replace Figma and Paper for agency teams.
 

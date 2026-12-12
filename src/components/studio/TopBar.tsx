@@ -150,20 +150,20 @@ export function TopBar() {
     dotClass: string;
   }> = [
     {
-      id: "pages",
-      label: "Pages",
-      icon: <LayoutTemplate className="w-3 h-3" />,
-      activeClass: "bg-white text-indigo-700 ring-1 ring-indigo-500/25 shadow-xs",
-      activeIconClass: "text-indigo-600",
-      dotClass: "bg-indigo-600",
-    },
-    {
       id: "components",
       label: "Components",
       icon: <Diamond className="w-3 h-3" />,
       activeClass: "bg-white text-purple-700 ring-1 ring-purple-500/25 shadow-xs",
       activeIconClass: "text-purple-600",
       dotClass: "bg-purple-600",
+    },
+    {
+      id: "pages",
+      label: "Pages",
+      icon: <LayoutTemplate className="w-3 h-3" />,
+      activeClass: "bg-white text-indigo-700 ring-1 ring-indigo-500/25 shadow-xs",
+      activeIconClass: "text-indigo-600",
+      dotClass: "bg-indigo-600",
     },
     {
       id: "tokens",
@@ -201,16 +201,14 @@ export function TopBar() {
 
   return (
     <header className="h-[46px] shrink-0 bg-white border-b border-slate-900/10 px-2.5 flex items-center justify-between gap-2 select-none z-40">
-      {/* LEFT: Atelier Monogram + Project Switcher + Space Switcher */}
+      {/* LEFT: Studio Mark + Project Switcher + Space Switcher */}
       <div className="flex items-center gap-1.5 min-w-0 shrink-0">
-        {/* Atelier Monogram */}
+        {/* Studio Mark */}
         <div
           className="w-7 h-7 rounded-lg bg-slate-900 border border-slate-900/15 shadow-2xs flex items-center justify-center shrink-0"
-          title="Atelier — HTML/CSS-Native Design Studio"
+          title="HTML/CSS-Native Design Studio"
         >
-          <span className="font-mono text-[12px] font-bold tracking-tight text-white">
-            A<span className="text-indigo-400">.</span>
-          </span>
+          <Diamond className="w-3.5 h-3.5 text-white" />
         </div>
 
         {/* Project Switcher Dropdown */}

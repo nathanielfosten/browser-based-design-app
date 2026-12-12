@@ -421,7 +421,7 @@ export function AISettingsModal() {
               <code className="font-mono text-[10.5px] px-1 py-0.5 rounded bg-white border border-emerald-200 text-slate-800">
                 127.0.0.1
               </code>
-              . If Apple MLX, Ollama, or LM Studio isn&apos;t running yet, Atelier gracefully falls
+              . If Apple MLX, Ollama, or LM Studio isn&apos;t running yet, the studio gracefully falls
               back to the built-in Local Studio Engine.
             </span>
           </div>

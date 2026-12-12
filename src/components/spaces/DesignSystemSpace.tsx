@@ -1035,7 +1035,7 @@ export function DesignSystemSpace() {
                       fontWeight: 600,
                     }}
                   >
-                    ATELIER SPECIMEN · ISSUE 04 / 2026
+                    TYPE SPECIMEN · ISSUE 04 / 2026
                   </span>
                   <span
                     className="text-slate-500"

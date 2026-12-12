@@ -574,7 +574,7 @@ export function RightInspector({
                             baseNode.instance?.variantSelection
                           );
                           setActiveComponentId(instanceComponent.id);
-                          setActiveSpace("components");
+                          setActiveSpace("edit-component");
                           if (masterRoot) setSelectedNodeIds([masterRoot]);
                         }}
                         className="inline-flex items-center gap-1 rounded-md border border-purple-200 bg-white px-2 py-1 text-[10px] font-semibold text-purple-700 shadow-xs hover:bg-purple-50"

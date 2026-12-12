@@ -1,20 +1,33 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  AlertTriangle,
+  Check,
+  ChevronDown,
+  ChevronUp,
   Component,
+  Crosshair,
   Layers,
-  MousePointerClick,
+  Loader2,
+  MousePointer2,
+  Pin,
   Plus,
+  RotateCcw,
   Sparkles,
-  SquarePlus,
+  Trash2,
+  Undo2,
+  X,
 } from "lucide-react";
 import type {
+  ComponentAnnotation,
   ComponentDefinition,
   DesignDocument,
   InteractiveState,
   SceneNode,
+  SceneNodeType,
 } from "@/types/document";
+import type { AnnotationApplyResult } from "@/lib/direct-component-editor";
 import { useStudioStore } from "@/store/studio-store";
 import {
   compileInteractiveStateCss,
@@ -28,9 +41,8 @@ import {
   serializeVariantKey,
 } from "@/lib/component-resolver";
 import { ensureGoogleFontsLoaded } from "@/lib/google-fonts";
-import { ExplorationStrip } from "@/components/canvas/ExplorationStrip";
 
-const CATEGORY_ORDER = ["Actions", "Indicators", "Surfaces", "Data", "Custom"];
+type EditInteractionMode = "annotate" | "select";
 
 const PREVIEW_STATES: Array<{ id: InteractiveState; label: string }> = [
   { id: "default", label: "Default" },
@@ -39,12 +51,126 @@ const PREVIEW_STATES: Array<{ id: InteractiveState; label: string }> = [
   { id: "focus", label: ":focus" },
 ];
 
+interface QuickChip {
+  label: string;
+  instruction: string;
+}
+
+function getQuickChipsForNodeType(type: SceneNodeType): QuickChip[] {
+  if (type === "text") {
+    return [
+      { label: "Text to white", instruction: "Change the text to white" },
+      { label: "Make bolder", instruction: "Make it bold" },
+      { label: "Bigger size", instruction: "Make the text bigger" },
+      { label: "Center align", instruction: "Center align the text" },
+    ];
+  }
+  if (type === "stack" || type === "grid") {
+    return [
+      { label: "Dark background", instruction: "Make background dark" },
+      { label: "Text to white", instruction: "Change the text to white" },
+      { label: "Tighten padding", instruction: "Tighter padding" },
+      { label: "Add border", instruction: "Add 1px indigo border" },
+    ];
+  }
+  if (type === "vector") {
+    return [
+      { label: "Fill indigo", instruction: "Change fill to indigo" },
+      { label: "Fill white", instruction: "Change fill to white" },
+      { label: "Stroke white", instruction: "Change border to white" },
+      { label: "Hide layer", instruction: "Hide this" },
+    ];
+  }
+  return [
+    { label: "Dark background", instruction: "Make background dark" },
+    { label: "Text to white", instruction: "Change the text to white" },
+    { label: "Rounded 12px", instruction: "Set radius to 12px" },
+    { label: "Add border", instruction: "Add 1px indigo border" },
+  ];
+}
+
+function collectComponentSubtreeNodes(
+  component: ComponentDefinition,
+  nodes: Record<string, SceneNode>
+): Record<string, SceneNode> {
+  const subtree: Record<string, SceneNode> = {};
+  const visited = new Set<string>();
+
+  const walk = (id: string) => {
+    if (visited.has(id)) return;
+    visited.add(id);
+    const node = nodes[id];
+    if (!node) return;
+    subtree[id] = node;
+    for (const childId of node.children) {
+      walk(childId);
+    }
+  };
+
+  for (const rootId of Object.values(component.variants)) {
+    walk(rootId);
+  }
+  return subtree;
+}
+
+function computePopoverPosition(
+  anchorX: number,
+  anchorY: number,
+  width: number,
+  height: number
+): { left: number; top: number } {
+  if (typeof window === "undefined") {
+    return { left: anchorX + 16, top: anchorY + 12 };
+  }
+  const margin = 16;
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  let left = anchorX + 18;
+  if (left + width + margin > vw) {
+    left = Math.max(margin, anchorX - width - 18);
+  }
+  let top = anchorY - 28;
+  if (top + height + margin > vh) {
+    top = Math.max(margin, vh - height - margin);
+  }
+  if (top < margin) top = margin;
+  return { left, top };
+}
+
+interface DraftAnnotationTarget {
+  componentId: string;
+  variantKey: string;
+  targetNodeId: string;
+  targetNodeName: string;
+  targetNodeType: SceneNodeType;
+  xPercent: number;
+  yPercent: number;
+  anchorClientX: number;
+  anchorClientY: number;
+}
+
+interface ActivePinDetail {
+  annotationId: string;
+  anchorClientX: number;
+  anchorClientY: number;
+}
+
+interface HoverBoxState {
+  nodeId: string;
+  nodeName: string;
+  nodeType: SceneNodeType;
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
 interface MasterNodeViewProps {
   nodeId: string;
   doc: DesignDocument;
   parentDirection: "row" | "col" | "grid" | null;
   selectedNodeIds: string[];
-  onSelectNode: (nodeId: string) => void;
+  onNodeClick: (nodeId: string, e: React.MouseEvent) => void;
   forcedState: InteractiveState;
   previewFontFamily: string | null;
   previewTypographyTokenId: string | null;
@@ -56,7 +182,7 @@ function MasterNodeView({
   doc,
   parentDirection,
   selectedNodeIds,
-  onSelectNode,
+  onNodeClick,
   forcedState,
   previewFontFamily,
   previewTypographyTokenId,
@@ -76,7 +202,7 @@ function MasterNodeView({
 
   const handleClick = (e: React.MouseEvent) => {
     e.stopPropagation();
-    onSelectNode(node.id);
+    onNodeClick(node.id, e);
   };
 
   const selectionStyle: React.CSSProperties = isSelected
@@ -106,6 +232,7 @@ function MasterNodeView({
 
     return (
       <div
+        data-master-node-id={node.id}
         data-state-source={masterRoot.id}
         onClick={handleClick}
         style={{ ...mergedStyle, ...selectionStyle }}
@@ -146,7 +273,7 @@ function MasterNodeView({
                     : null
               }
               selectedNodeIds={selectedNodeIds}
-              onSelectNode={onSelectNode}
+              onNodeClick={onNodeClick}
               forcedState={forcedState}
               previewFontFamily={previewFontFamily}
               previewTypographyTokenId={previewTypographyTokenId}
@@ -162,6 +289,7 @@ function MasterNodeView({
   if (node.type === "slot") {
     return (
       <div
+        data-master-node-id={node.id}
         onClick={handleClick}
         style={{ ...reactStyle, ...selectionStyle }}
         className="rounded-lg border border-dashed border-purple-400 bg-purple-50 px-3 py-2 text-center"
@@ -178,6 +306,7 @@ function MasterNodeView({
     const vb = node.vector.viewBox;
     return (
       <div
+        data-master-node-id={node.id}
         data-state-source={node.id}
         onClick={handleClick}
         style={{ ...reactStyle, ...selectionStyle, display: "inline-flex" }}
@@ -211,6 +340,7 @@ function MasterNodeView({
   if (node.type === "image" && node.image) {
     return (
       <div
+        data-master-node-id={node.id}
         data-state-source={node.id}
         onClick={handleClick}
         style={{ ...reactStyle, ...selectionStyle, overflow: "hidden" }}
@@ -234,6 +364,7 @@ function MasterNodeView({
   if (node.type === "text" && node.text) {
     return (
       <div
+        data-master-node-id={node.id}
         data-state-source={node.id}
         onClick={handleClick}
         style={{ ...reactStyle, ...selectionStyle }}
@@ -253,6 +384,7 @@ function MasterNodeView({
 
   return (
     <div
+      data-master-node-id={node.id}
       data-state-source={node.id}
       onClick={handleClick}
       style={{ ...reactStyle, ...selectionStyle }}
@@ -264,7 +396,7 @@ function MasterNodeView({
           doc={doc}
           parentDirection={nextParentDir}
           selectedNodeIds={selectedNodeIds}
-          onSelectNode={onSelectNode}
+          onNodeClick={onNodeClick}
           forcedState={forcedState}
           previewFontFamily={previewFontFamily}
           previewTypographyTokenId={previewTypographyTokenId}
@@ -275,13 +407,280 @@ function MasterNodeView({
   );
 }
 
+interface VariantPreviewSurfaceProps {
+  componentId: string;
+  variantKey: string;
+  rootId: string | undefined;
+  doc: DesignDocument;
+  parentDirection: "row" | "col" | "grid" | null;
+  selectedNodeIds: string[];
+  forcedState: InteractiveState;
+  previewFontFamily: string | null;
+  previewTypographyTokenId: string | null;
+  interactionMode: EditInteractionMode;
+  variantAnnotations: ComponentAnnotation[];
+  pinNumberById: Map<string, number>;
+  draftTarget: DraftAnnotationTarget | null;
+  activePinId: string | null;
+  onSelectNode: (nodeId: string) => void;
+  onOpenDraft: (draft: DraftAnnotationTarget) => void;
+  onSelectPin: (annotation: ComponentAnnotation, e: React.MouseEvent) => void;
+  className?: string;
+  innerWrapperClassName?: string;
+  emptyLabel?: string;
+  cornerTag?: React.ReactNode;
+}
+
+function VariantPreviewSurface({
+  componentId,
+  variantKey,
+  rootId,
+  doc,
+  parentDirection,
+  selectedNodeIds,
+  forcedState,
+  previewFontFamily,
+  previewTypographyTokenId,
+  interactionMode,
+  variantAnnotations,
+  pinNumberById,
+  draftTarget,
+  activePinId,
+  onSelectNode,
+  onOpenDraft,
+  onSelectPin,
+  className = "",
+  innerWrapperClassName = "",
+  emptyLabel = "Missing root node",
+  cornerTag,
+}: VariantPreviewSurfaceProps) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [hoverBox, setHoverBox] = useState<HoverBoxState | null>(null);
+
+  useEffect(() => {
+    if (interactionMode !== "annotate") {
+      setHoverBox(null);
+    }
+  }, [interactionMode]);
+
+  const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (interactionMode !== "annotate") return;
+    const targetEl = e.target as HTMLElement | null;
+    if (!targetEl || targetEl.closest("[data-annotation-pin]")) {
+      setHoverBox(null);
+      return;
+    }
+    const masterEl = targetEl.closest<HTMLElement>("[data-master-node-id]");
+    const container = containerRef.current;
+    if (!masterEl || !container) {
+      setHoverBox(null);
+      return;
+    }
+    const nodeId = masterEl.getAttribute("data-master-node-id");
+    if (!nodeId) {
+      setHoverBox(null);
+      return;
+    }
+    const node = doc.nodes[nodeId];
+    if (!node) {
+      setHoverBox(null);
+      return;
+    }
+
+    const cRect = container.getBoundingClientRect();
+    const elRect = masterEl.getBoundingClientRect();
+    const left = elRect.left - cRect.left + container.scrollLeft;
+    const top = elRect.top - cRect.top + container.scrollTop;
+
+    setHoverBox((prev) => {
+      if (
+        prev &&
+        prev.nodeId === nodeId &&
+        Math.abs(prev.left - left) < 0.5 &&
+        Math.abs(prev.top - top) < 0.5 &&
+        Math.abs(prev.width - elRect.width) < 0.5 &&
+        Math.abs(prev.height - elRect.height) < 0.5
+      ) {
+        return prev;
+      }
+      return {
+        nodeId,
+        nodeName: node.name,
+        nodeType: node.type,
+        left,
+        top,
+        width: elRect.width,
+        height: elRect.height,
+      };
+    });
+  };
+
+  const handleNodeClick = (nodeId: string, e: React.MouseEvent) => {
+    onSelectNode(nodeId);
+    if (interactionMode !== "annotate") return;
+
+    const node = doc.nodes[nodeId];
+    const container = containerRef.current;
+    if (!node || !container) return;
+
+    const rect = container.getBoundingClientRect();
+    const rawX = rect.width > 0 ? ((e.clientX - rect.left) / rect.width) * 100 : 50;
+    const rawY = rect.height > 0 ? ((e.clientY - rect.top) / rect.height) * 100 : 50;
+    const xPercent = Math.min(96, Math.max(4, Math.round(rawX * 10) / 10));
+    const yPercent = Math.min(96, Math.max(4, Math.round(rawY * 10) / 10));
+
+    onOpenDraft({
+      componentId,
+      variantKey,
+      targetNodeId: node.id,
+      targetNodeName: node.name,
+      targetNodeType: node.type,
+      xPercent,
+      yPercent,
+      anchorClientX: e.clientX,
+      anchorClientY: e.clientY,
+    });
+  };
+
+  const isDraftInThisVariant =
+    draftTarget &&
+    draftTarget.componentId === componentId &&
+    draftTarget.variantKey === variantKey;
+
+  const rootNode = rootId ? doc.nodes[rootId] : null;
+
+  return (
+    <div
+      ref={containerRef}
+      data-variant-preview={variantKey}
+      onMouseMove={handleMouseMove}
+      onMouseLeave={() => setHoverBox(null)}
+      onClick={() => {
+        if (rootId) onSelectNode(rootId);
+      }}
+      className={`relative ${
+        interactionMode === "annotate" ? "cursor-crosshair" : "cursor-pointer"
+      } ${className}`}
+    >
+      {rootId && rootNode ? (
+        <div className={innerWrapperClassName}>
+          <MasterNodeView
+            nodeId={rootId}
+            doc={doc}
+            parentDirection={parentDirection}
+            selectedNodeIds={selectedNodeIds}
+            onNodeClick={handleNodeClick}
+            forcedState={forcedState}
+            previewFontFamily={previewFontFamily}
+            previewTypographyTokenId={previewTypographyTokenId}
+          />
+        </div>
+      ) : (
+        <span className="font-mono text-[10px] text-slate-400">{emptyLabel}</span>
+      )}
+
+      {/* Agentation Live Hover Ring + Floating Micro-Tag */}
+      {interactionMode === "annotate" && hoverBox && (
+        <div
+          className="pointer-events-none absolute z-20 rounded-[5px] border-2 border-violet-500 bg-violet-500/[0.06] shadow-[0_0_0_1px_rgba(255,255,255,0.65)] transition-[left,top,width,height] duration-75"
+          style={{
+            left: hoverBox.left,
+            top: hoverBox.top,
+            width: Math.max(12, hoverBox.width),
+            height: Math.max(12, hoverBox.height),
+          }}
+        >
+          <div
+            className="pointer-events-none absolute left-0 inline-flex items-center gap-1 whitespace-nowrap rounded-md bg-violet-600 px-1.5 py-0.5 text-[10px] font-medium leading-none text-white shadow-md"
+            style={{
+              top: hoverBox.top < 26 ? 4 : -22,
+            }}
+          >
+            <span className="max-w-[160px] truncate">{hoverBox.nodeName}</span>
+            <span className="font-mono text-[9px] text-violet-200">
+              · {hoverBox.nodeType}
+            </span>
+          </div>
+        </div>
+      )}
+
+      {/* Draft Pin Indicator while Composer Popover is open */}
+      {isDraftInThisVariant && (
+        <div
+          className="pointer-events-none absolute z-30 -translate-x-1/2 -translate-y-1/2"
+          style={{
+            left: `${draftTarget.xPercent}%`,
+            top: `${draftTarget.yPercent}%`,
+          }}
+        >
+          <span className="relative flex h-6 w-6 items-center justify-center">
+            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-purple-400 opacity-60" />
+            <span className="relative inline-flex h-6 w-6 items-center justify-center rounded-full border-2 border-white bg-purple-600 text-white shadow-lg">
+              <Plus className="h-3.5 w-3.5" />
+            </span>
+          </span>
+        </div>
+      )}
+
+      {/* Numbered Spatial Pins Overlay */}
+      {variantAnnotations.map((ann) => {
+        const num = pinNumberById.get(ann.id) ?? 1;
+        const isActive = activePinId === ann.id;
+        const pinColorClass =
+          ann.status === "applying"
+            ? "animate-pulse bg-indigo-600 text-white ring-2 ring-white"
+            : ann.status === "applied"
+              ? "bg-emerald-600 text-white ring-2 ring-white"
+              : ann.status === "error"
+                ? "bg-amber-500 text-white ring-2 ring-white"
+                : "bg-purple-600 text-white ring-2 ring-white";
+
+        return (
+          <button
+            key={ann.id}
+            type="button"
+            data-annotation-pin={ann.id}
+            title={`#${num} ${ann.targetNodeName}: ${ann.instruction}`}
+            onClick={(e) => {
+              e.stopPropagation();
+              onSelectPin(ann, e);
+            }}
+            style={{
+              left: `${ann.xPercent}%`,
+              top: `${ann.yPercent}%`,
+            }}
+            className={`absolute z-30 flex h-6 w-6 -translate-x-1/2 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full font-mono text-[10px] font-bold shadow-md transition-transform hover:scale-110 ${pinColorClass} ${
+              isActive ? "scale-115 ring-[3px] ring-purple-300" : ""
+            }`}
+          >
+            {ann.status === "applying" ? (
+              <Loader2 className="h-3 w-3 animate-spin" />
+            ) : ann.status === "applied" ? (
+              <Check className="h-3.5 w-3.5 stroke-[2.5]" />
+            ) : ann.status === "error" ? (
+              <AlertTriangle className="h-3 w-3" />
+            ) : (
+              num
+            )}
+          </button>
+        );
+      })}
+
+      {cornerTag}
+    </div>
+  );
+}
+
 export function ComponentsSpace() {
   const doc = useStudioStore((s) => s.doc);
+  const past = useStudioStore((s) => s.past);
   const activeComponentId = useStudioStore((s) => s.activeComponentId);
   const selectedNodeIds = useStudioStore((s) => s.selectedNodeIds);
   const activeInteractiveState = useStudioStore((s) => s.activeInteractiveState);
   const previewFontFamily = useStudioStore((s) => s.previewFontFamily);
   const previewTypographyTokenId = useStudioStore((s) => s.previewTypographyTokenId);
+  const annotations = useStudioStore((s) => s.annotations);
+  const isApplyingAnnotations = useStudioStore((s) => s.isApplyingAnnotations);
 
   const setActiveComponentId = useStudioStore((s) => s.setActiveComponentId);
   const setSelectedNodeIds = useStudioStore((s) => s.setSelectedNodeIds);
@@ -289,13 +688,30 @@ export function ComponentsSpace() {
   const setActiveInteractiveState = useStudioStore((s) => s.setActiveInteractiveState);
   const addComponentVariant = useStudioStore((s) => s.addComponentVariant);
   const instantiateComponent = useStudioStore((s) => s.instantiateComponent);
+  const addAnnotation = useStudioStore((s) => s.addAnnotation);
+  const removeAnnotation = useStudioStore((s) => s.removeAnnotation);
+  const clearAnnotations = useStudioStore((s) => s.clearAnnotations);
+  const setAnnotationStatus = useStudioStore((s) => s.setAnnotationStatus);
+  const setIsApplyingAnnotations = useStudioStore((s) => s.setIsApplyingAnnotations);
+  const applyDirectNodePatches = useStudioStore((s) => s.applyDirectNodePatches);
+  const undo = useStudioStore((s) => s.undo);
   const commitHistory = useStudioStore((s) => s.commitHistory);
   const persistNow = useStudioStore((s) => s.persistNow);
   const showToast = useStudioStore((s) => s.showToast);
 
+  // Agentation interaction mode (Annotate ON by default!)
+  const [interactionMode, setInteractionMode] =
+    useState<EditInteractionMode>("annotate");
+  const [draftTarget, setDraftTarget] = useState<DraftAnnotationTarget | null>(null);
+  const [draftInstruction, setDraftInstruction] = useState("");
+  const [activePinDetail, setActivePinDetail] = useState<ActivePinDetail | null>(null);
+  const [queueDrawerOpen, setQueueDrawerOpen] = useState(false);
+
   const [addingVariant, setAddingVariant] = useState(false);
   const [newVariantName, setNewVariantName] = useState("");
   const [targetAxisName, setTargetAxisName] = useState<string>("");
+
+  const composerTextareaRef = useRef<HTMLTextAreaElement>(null);
 
   const componentList = useMemo(() => Object.values(doc.components), [doc.components]);
 
@@ -315,22 +731,68 @@ export function ComponentsSpace() {
     if (activeComponent?.variantAxes[0]) {
       setTargetAxisName(activeComponent.variantAxes[0].name);
     }
+    setDraftTarget(null);
+    setDraftInstruction("");
+    setActivePinDetail(null);
+    setQueueDrawerOpen(false);
   }, [activeComponent?.id, activeComponent?.variantAxes]);
 
-  // Group components by category
-  const groupedComponents = useMemo(() => {
-    const map = new Map<string, ComponentDefinition[]>();
-    for (const cat of CATEGORY_ORDER) {
-      map.set(cat, []);
+  // Close popovers on Escape
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setDraftTarget(null);
+        setActivePinDetail(null);
+        setQueueDrawerOpen(false);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, []);
+
+  // Auto-focus composer textarea whenever a new draft target opens
+  useEffect(() => {
+    if (draftTarget) {
+      requestAnimationFrame(() => {
+        composerTextareaRef.current?.focus();
+      });
     }
-    for (const comp of componentList) {
-      const cat = comp.category || "Custom";
-      const list = map.get(cat) ?? [];
-      list.push(comp);
-      map.set(cat, list);
-    }
-    return Array.from(map.entries()).filter(([, items]) => items.length > 0);
-  }, [componentList]);
+  }, [draftTarget]);
+
+  const componentAnnotations = useMemo(() => {
+    if (!activeComponent) return [];
+    return annotations.filter((a) => a.componentId === activeComponent.id);
+  }, [annotations, activeComponent]);
+
+  const pinNumberById = useMemo(() => {
+    const map = new Map<string, number>();
+    componentAnnotations.forEach((ann, idx) => {
+      map.set(ann.id, idx + 1);
+    });
+    return map;
+  }, [componentAnnotations]);
+
+  const queuedAnnotations = useMemo(
+    () => componentAnnotations.filter((a) => a.status === "queued"),
+    [componentAnnotations]
+  );
+
+  const appliedAnnotations = useMemo(
+    () => componentAnnotations.filter((a) => a.status === "applied"),
+    [componentAnnotations]
+  );
+
+  const errorAnnotations = useMemo(
+    () => componentAnnotations.filter((a) => a.status === "error"),
+    [componentAnnotations]
+  );
+
+  const activePinAnnotation = useMemo(() => {
+    if (!activePinDetail) return null;
+    return (
+      componentAnnotations.find((a) => a.id === activePinDetail.annotationId) ?? null
+    );
+  }, [activePinDetail, componentAnnotations]);
 
   const activeInstanceCount = useMemo(() => {
     if (!activeComponent) return 0;
@@ -342,6 +804,185 @@ export function ComponentsSpace() {
     const states = compileInteractiveStateCss(doc.nodes, ".studio-doc-root");
     return `${vars}\n\n${states}`;
   }, [doc.tokens, doc.nodes]);
+
+  const applyAnnotationsBatch = useCallback(
+    async (targetAnnotations: ComponentAnnotation[]) => {
+      if (!activeComponent || targetAnnotations.length === 0) return;
+
+      setIsApplyingAnnotations(true);
+      for (const ann of targetAnnotations) {
+        setAnnotationStatus(ann.id, "applying");
+      }
+
+      try {
+        const latestState = useStudioStore.getState();
+        const latestComp =
+          latestState.doc.components[activeComponent.id] ?? activeComponent;
+        const subtreeNodes = collectComponentSubtreeNodes(
+          latestComp,
+          latestState.doc.nodes
+        );
+
+        const res = await fetch("/api/ai/edit-component", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            componentName: latestComp.name,
+            subtreeNodes,
+            annotations: targetAnnotations.map((a) => ({
+              id: a.id,
+              targetNodeId: a.targetNodeId,
+              targetNodeName: a.targetNodeName,
+              instruction: a.instruction,
+            })),
+            tokens: latestState.doc.tokens,
+            aiSettings: latestState.aiSettings,
+          }),
+        });
+
+        if (!res.ok) {
+          const errBody = (await res.json().catch(() => ({}))) as {
+            error?: string;
+          };
+          throw new Error(errBody.error || `HTTP ${res.status}`);
+        }
+
+        const data = (await res.json()) as AnnotationApplyResult;
+
+        if (data.patches && data.patches.length > 0) {
+          const appliedSummaries = (data.results ?? [])
+            .filter((r) => r.status === "applied" && r.summary)
+            .map((r) => r.summary);
+          const toastMsg =
+            appliedSummaries.length === 1
+              ? `Applied: ${appliedSummaries[0]}`
+              : `Applied ${targetAnnotations.length} edits via ${
+                  data.provider || "Direct Patch Engine"
+                }`;
+          applyDirectNodePatches(data.patches, toastMsg);
+        }
+
+        const resultById = new Map(
+          (data.results ?? []).map((r) => [r.annotationId, r])
+        );
+        let errorCount = 0;
+
+        for (const ann of targetAnnotations) {
+          const r = resultById.get(ann.id);
+          if (r) {
+            setAnnotationStatus(ann.id, r.status, r.summary);
+            if (r.status === "error") errorCount++;
+          } else if (data.patches && data.patches.length > 0) {
+            setAnnotationStatus(ann.id, "applied", `Updated ${ann.targetNodeName}`);
+          } else {
+            setAnnotationStatus(ann.id, "error", "No matching changes produced");
+            errorCount++;
+          }
+        }
+
+        if (errorCount > 0 && (!data.patches || data.patches.length === 0)) {
+          showToast(
+            errorCount === 1
+              ? "Edit needs attention — click the amber pin for details"
+              : `${errorCount} annotations need attention`
+          );
+        }
+      } catch (err) {
+        const msg =
+          err instanceof Error ? err.message : "Failed to apply annotation";
+        for (const ann of targetAnnotations) {
+          setAnnotationStatus(ann.id, "error", msg);
+        }
+        showToast(`Edit failed: ${msg}`);
+      } finally {
+        setIsApplyingAnnotations(false);
+      }
+    },
+    [
+      activeComponent,
+      applyDirectNodePatches,
+      setAnnotationStatus,
+      setIsApplyingAnnotations,
+      showToast,
+    ]
+  );
+
+  const handleOpenDraft = useCallback((draft: DraftAnnotationTarget) => {
+    setActivePinDetail(null);
+    setDraftTarget(draft);
+    setDraftInstruction("");
+  }, []);
+
+  const handleSelectPin = useCallback(
+    (ann: ComponentAnnotation, e: React.MouseEvent) => {
+      setDraftTarget(null);
+      setSelectedNodeIds([ann.targetNodeId]);
+      const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+      setActivePinDetail({
+        annotationId: ann.id,
+        anchorClientX: rect.left + rect.width / 2,
+        anchorClientY: rect.top + rect.height / 2,
+      });
+    },
+    [setSelectedNodeIds]
+  );
+
+  const handleQueueDraftPin = useCallback(() => {
+    if (!draftTarget) return;
+    const clean = draftInstruction.trim();
+    if (!clean) return;
+
+    addAnnotation({
+      componentId: draftTarget.componentId,
+      variantKey: draftTarget.variantKey,
+      targetNodeId: draftTarget.targetNodeId,
+      targetNodeName: draftTarget.targetNodeName,
+      targetNodeType: draftTarget.targetNodeType,
+      xPercent: draftTarget.xPercent,
+      yPercent: draftTarget.yPercent,
+      instruction: clean,
+    });
+
+    setDraftTarget(null);
+    setDraftInstruction("");
+    showToast(`Pinned edit on "${draftTarget.targetNodeName}"`);
+  }, [addAnnotation, draftInstruction, draftTarget, showToast]);
+
+  const handleApplyDraftNow = useCallback(() => {
+    if (!draftTarget || isApplyingAnnotations) return;
+    const clean = draftInstruction.trim();
+    if (!clean) return;
+
+    const created = addAnnotation({
+      componentId: draftTarget.componentId,
+      variantKey: draftTarget.variantKey,
+      targetNodeId: draftTarget.targetNodeId,
+      targetNodeName: draftTarget.targetNodeName,
+      targetNodeType: draftTarget.targetNodeType,
+      xPercent: draftTarget.xPercent,
+      yPercent: draftTarget.yPercent,
+      instruction: clean,
+    });
+
+    setDraftTarget(null);
+    setDraftInstruction("");
+    void applyAnnotationsBatch([created]);
+  }, [
+    addAnnotation,
+    applyAnnotationsBatch,
+    draftInstruction,
+    draftTarget,
+    isApplyingAnnotations,
+  ]);
+
+  const handleQuickChipClick = (chip: QuickChip) => {
+    setDraftInstruction((prev) => {
+      const trimmed = prev.trim();
+      if (!trimmed) return chip.instruction;
+      return `${trimmed}, ${chip.instruction.toLowerCase()}`;
+    });
+    composerTextareaRef.current?.focus();
+  };
 
   const handleCreateNewComponent = () => {
     commitHistory();
@@ -412,7 +1053,7 @@ export function ComponentsSpace() {
       positioning: { mode: "flow" },
       styles: { color: "var(--color-text-muted)" },
       text: {
-        content: "Edit in the Right Inspector — changes sync to every instance.",
+        content: "Click any layer to annotate directly or dial CSS properties.",
         style: { typographyTokenId: "t-body", fontSize: 13 },
       },
     };
@@ -438,7 +1079,8 @@ export function ComponentsSpace() {
           key: "subtitle",
           label: "Subtitle",
           type: "text",
-          defaultValue: "Edit in the Right Inspector — changes sync to every instance.",
+          defaultValue:
+            "Click any layer to annotate directly or dial CSS properties.",
         },
       ],
     };
@@ -471,18 +1113,37 @@ export function ComponentsSpace() {
     setActiveSpace("pages");
   };
 
-  // Determine matrix structure (2-axis table vs 1-axis responsive grid)
   const axisRow = activeComponent?.variantAxes[0] ?? null;
   const axisCol = activeComponent?.variantAxes[1] ?? null;
-  const hasComponentExplorations = doc.explorations.some(
-    (e) => e.status === "active" && e.targetSpace === "components"
-  );
+
+  const draftPopoverPos = draftTarget
+    ? computePopoverPosition(
+        draftTarget.anchorClientX,
+        draftTarget.anchorClientY,
+        304,
+        255
+      )
+    : null;
+
+  const pinDetailPos =
+    activePinDetail && activePinAnnotation
+      ? computePopoverPosition(
+          activePinDetail.anchorClientX,
+          activePinDetail.anchorClientY,
+          286,
+          210
+        )
+      : null;
+
+  const quickChips = draftTarget
+    ? getQuickChipsForNodeType(draftTarget.targetNodeType)
+    : [];
 
   return (
     <div className="flex h-full flex-1 flex-col overflow-hidden bg-[#ECEAF4] text-slate-900">
       <style dangerouslySetInnerHTML={{ __html: compiledCss }} />
 
-      {/* ── CLEAN HORIZONTAL COMPONENT LIBRARY STRIP (No redundant sidebar!) ── */}
+      {/* ── CLEAN HORIZONTAL COMPONENT LIBRARY STRIP ── */}
       <div className="flex shrink-0 items-center justify-between gap-3 border-b border-purple-500/15 bg-white px-4 py-2">
         <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto">
           <span className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-purple-200 bg-purple-50 px-2 py-1 font-mono text-[10px] font-semibold uppercase tracking-[0.06em] text-purple-700">
@@ -497,7 +1158,7 @@ export function ComponentsSpace() {
 
           {componentList.length === 0 ? (
             <span className="text-[11px] text-slate-400">
-              No saved components yet — prompt the AI chat on the left or click + New
+              No saved components yet — build one with AI or start from blank
             </span>
           ) : (
             <div className="flex items-center gap-1.5">
@@ -505,13 +1166,20 @@ export function ComponentsSpace() {
                 const isSelected = activeComponent?.id === comp.id;
                 const count = getAllComponentInstances(doc, comp.id).length;
                 const variantCount = Object.keys(comp.variants).length;
+                const queuedCount = annotations.filter(
+                  (a) => a.componentId === comp.id && a.status === "queued"
+                ).length;
+
                 return (
                   <button
                     key={comp.id}
                     type="button"
                     onClick={() => {
                       setActiveComponentId(comp.id);
-                      const rootId = getComponentVariantRootId(comp, comp.defaultVariant);
+                      const rootId = getComponentVariantRootId(
+                        comp,
+                        comp.defaultVariant
+                      );
                       if (rootId) setSelectedNodeIds([rootId]);
                     }}
                     className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-medium transition-all ${
@@ -526,12 +1194,17 @@ export function ComponentsSpace() {
                       }`}
                     />
                     <span>{comp.name}</span>
-                    <span className="font-mono text-[9.5px] text-slate-400">
+                    <span className="font-mono text-[9.5px] tabular-nums text-slate-400">
                       {variantCount}v
                     </span>
                     {count > 0 && (
                       <span className="rounded-full bg-white px-1.5 py-0.2 font-mono text-[9px] tabular-nums text-purple-700 ring-1 ring-purple-200">
                         {count}×
+                      </span>
+                    )}
+                    {queuedCount > 0 && (
+                      <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-purple-600 px-1 font-mono text-[9px] font-bold tabular-nums text-white">
+                        {queuedCount}
                       </span>
                     )}
                   </button>
@@ -541,21 +1214,31 @@ export function ComponentsSpace() {
           )}
         </div>
 
-        <button
-          type="button"
-          onClick={handleCreateNewComponent}
-          className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-md border border-purple-200 bg-purple-50 px-2.5 text-[11px] font-semibold text-purple-700 transition-colors hover:bg-purple-100"
-        >
-          <Plus className="h-3.5 w-3.5" />
-          New Component
-        </button>
+        <div className="flex shrink-0 items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setActiveSpace("build-component")}
+            className="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-md bg-purple-600 px-2.5 text-[11px] font-semibold text-white shadow-xs transition-colors hover:bg-purple-700"
+          >
+            <Sparkles className="h-3 w-3" />
+            + Build with AI
+          </button>
+          <button
+            type="button"
+            onClick={handleCreateNewComponent}
+            className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-md border border-slate-900/12 bg-white px-2.5 text-[11px] font-semibold text-slate-700 transition-colors hover:border-purple-300 hover:bg-purple-50 hover:text-purple-800"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            Blank
+          </button>
+        </div>
       </div>
 
-      {/* ── MAIN STAGE: AI COMPONENT EXPLORATIONS + LIVE VARIANT MATRIX ── */}
-      <div className="flex flex-1 flex-col overflow-hidden">
+      {/* ── MAIN STAGE: AGENTATION DIRECT EDIT STUDIO + LIVE VARIANT MATRIX ── */}
+      <div className="relative flex flex-1 flex-col overflow-hidden">
         {!activeComponent ? (
           <div
-            className="flex-1 overflow-auto p-6"
+            className="flex flex-1 flex-col items-center justify-center overflow-auto p-10 text-center"
             style={{
               backgroundColor: "#ECEAF4",
               backgroundImage:
@@ -563,27 +1246,41 @@ export function ComponentsSpace() {
               backgroundSize: "20px 20px",
             }}
           >
-            {hasComponentExplorations ? (
-              <div className="pb-8">
-                <ExplorationStrip filterSpace="components" layout="stack" />
+            <div className="max-w-md rounded-2xl border border-purple-500/20 bg-white/95 p-8 shadow-xl backdrop-blur">
+              <div className="mx-auto mb-3.5 flex h-12 w-12 items-center justify-center rounded-2xl border border-purple-200 bg-purple-50 shadow-xs">
+                <Component className="h-6 w-6 text-purple-600" />
               </div>
-            ) : (
-              <div className="flex h-full min-h-[380px] flex-col items-center justify-center p-10 text-center">
-                <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl border border-purple-200 bg-white shadow-sm">
-                  <Component className="h-6 w-6 text-purple-600" />
-                </div>
-                <h2 className="text-[14px] font-semibold text-slate-900">No Components Yet</h2>
-                <p className="mt-1 max-w-md text-[12px] text-slate-600">
-                  Ask the AI chat on the left to create a reusable component (e.g.{" "}
-                  <span className="font-medium text-purple-700">&ldquo;Create a pricing card component&rdquo;</span>
-                  ), click <strong>+ New Component</strong> above, or promote any frame with ⌘⌥K.
-                </p>
+              <h2 className="text-[15px] font-semibold tracking-tight text-slate-900">
+                No Components Yet
+              </h2>
+              <p className="mt-1.5 text-[12px] leading-relaxed text-slate-600">
+                Generate a reusable HTML/CSS component with AI, then click any element
+                directly on the live canvas to refine typography, colors, and spacing in
+                place.
+              </p>
+              <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setActiveSpace("build-component")}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-purple-600 px-4 py-2 text-[12px] font-semibold text-white shadow-sm transition-colors hover:bg-purple-700"
+                >
+                  <Sparkles className="h-3.5 w-3.5" />
+                  Build Your First Component
+                </button>
+                <button
+                  type="button"
+                  onClick={handleCreateNewComponent}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-900/12 bg-white px-3.5 py-2 text-[12px] font-medium text-slate-700 transition-colors hover:border-purple-300 hover:bg-purple-50 hover:text-purple-800"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Start Blank
+                </button>
               </div>
-            )}
+            </div>
           </div>
         ) : (
           <>
-            {/* Top Toolbar for Selected Component */}
+            {/* Top Toolbar for Active Component */}
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-purple-500/15 bg-white/95 px-5 py-2.5">
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
@@ -605,6 +1302,37 @@ export function ComponentsSpace() {
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
+                {/* Annotate | Select Mode Toggle */}
+                <div className="flex items-center gap-0.5 rounded-lg border border-purple-200/80 bg-[#F4F5F8] p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setInteractionMode("annotate")}
+                    className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1 text-[11px] font-semibold transition-all ${
+                      interactionMode === "annotate"
+                        ? "bg-purple-600 text-white shadow-xs"
+                        : "text-slate-600 hover:text-slate-900"
+                    }`}
+                  >
+                    <Crosshair className="h-3 w-3" />
+                    Annotate
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setInteractionMode("select");
+                      setDraftTarget(null);
+                    }}
+                    className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1 text-[11px] font-semibold transition-all ${
+                      interactionMode === "select"
+                        ? "bg-white text-slate-900 shadow-xs ring-1 ring-slate-900/10"
+                        : "text-slate-600 hover:text-slate-900"
+                    }`}
+                  >
+                    <MousePointer2 className="h-3 w-3" />
+                    Select
+                  </button>
+                </div>
+
                 {/* Interactive State Preview Switcher */}
                 <div className="flex items-center gap-0.5 rounded-lg border border-slate-900/10 bg-[#F4F5F8] p-0.5">
                   {PREVIEW_STATES.map((st) => {
@@ -614,7 +1342,7 @@ export function ComponentsSpace() {
                         key={st.id}
                         type="button"
                         onClick={() => setActiveInteractiveState(st.id)}
-                        className={`rounded-md px-2 py-1 font-mono text-[10px] font-semibold transition-colors ${
+                        className={`cursor-pointer rounded-md px-2 py-1 font-mono text-[10px] font-semibold transition-colors ${
                           active
                             ? "bg-white text-purple-700 shadow-xs ring-1 ring-slate-900/10"
                             : "text-slate-500 hover:text-slate-900"
@@ -630,7 +1358,7 @@ export function ComponentsSpace() {
                 <button
                   type="button"
                   onClick={() => setAddingVariant((v) => !v)}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-purple-200 bg-purple-50 px-3 py-1.5 text-[11px] font-semibold text-purple-700 transition-colors hover:bg-purple-100"
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-purple-200 bg-purple-50 px-3 py-1.5 text-[11px] font-semibold text-purple-700 transition-colors hover:bg-purple-100"
                 >
                   <Plus className="h-3.5 w-3.5 text-purple-600" />
                   Add Variant
@@ -680,61 +1408,41 @@ export function ComponentsSpace() {
                 <button
                   type="button"
                   onClick={handleCommitVariant}
-                  className="h-7 rounded-md bg-purple-600 px-3 text-[11px] font-semibold text-white shadow-xs hover:bg-purple-700"
+                  className="h-7 cursor-pointer rounded-md bg-purple-600 px-3 text-[11px] font-semibold text-white shadow-xs hover:bg-purple-700"
                 >
                   Create Variant
                 </button>
                 <button
                   type="button"
                   onClick={() => setAddingVariant(false)}
-                  className="h-7 rounded-md border border-slate-900/10 bg-white px-2.5 text-[11px] font-medium text-slate-600 hover:bg-[#F4F5F8] hover:text-slate-900"
+                  className="h-7 cursor-pointer rounded-md border border-slate-900/10 bg-white px-2.5 text-[11px] font-medium text-slate-600 hover:bg-[#F4F5F8] hover:text-slate-900"
                 >
                   Cancel
                 </button>
               </div>
             )}
 
-            {/* Live Variant Matrix Canvas (Distinct Lavender-Gray Studio Mat) */}
+            {/* Live Variant Matrix Canvas (Full Width, Lavender-Gray Studio Mat) */}
             <div
-              className="flex-1 overflow-auto p-4 xl:p-7"
+              className="flex-1 overflow-auto p-4 pb-28 xl:p-7 xl:pb-28"
               style={{
                 backgroundColor: "#ECEAF4",
                 backgroundImage:
                   "radial-gradient(rgba(126, 34, 206, 0.13) 1px, transparent 1px)",
                 backgroundSize: "20px 20px",
               }}
+              onClick={() => {
+                setActivePinDetail(null);
+              }}
             >
-              {hasComponentExplorations && (
-                <div className="mb-6">
-                  <ExplorationStrip filterSpace="components" layout="stack" />
-                </div>
-              )}
-
-              <div className="studio-doc-root mx-auto max-w-[1160px] space-y-4">
-                {/* Helper Hint */}
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-purple-500/20 bg-white/92 px-3.5 py-2 text-[11px] text-slate-600 shadow-xs backdrop-blur">
-                  <span className="flex items-center gap-2">
-                    <MousePointerClick className="h-3.5 w-3.5 shrink-0 text-purple-600" />
-                    <span>
-                      Click any variant tile to dial its CSS properties — propagates live to{" "}
-                      <strong className="font-semibold text-slate-900">
-                        {activeInstanceCount}
-                      </strong>{" "}
-                      instances.
-                    </span>
-                  </span>
-                  <span className="font-mono text-[10px] text-purple-700 whitespace-nowrap">
-                    Live :hover / :active / :focus
-                  </span>
-                </div>
-
+              <div className="studio-doc-root mx-auto max-w-[1200px] space-y-4">
                 {/* 2-AXIS MATRIX (e.g. Button: Variant x Size) */}
                 {axisRow && axisCol ? (
-                  <div className="overflow-x-auto rounded-2xl border border-purple-500/25 bg-white p-4 xl:p-6 shadow-lg">
+                  <div className="overflow-x-auto rounded-2xl border border-purple-500/25 bg-white p-4 shadow-lg xl:p-6">
                     <div
                       className="grid gap-3"
                       style={{
-                        gridTemplateColumns: `80px repeat(${axisCol.options.length}, minmax(118px, 1fr))`,
+                        gridTemplateColumns: `84px repeat(${axisCol.options.length}, minmax(132px, 1fr))`,
                       }}
                     >
                       {/* Top-Left Corner Axis Label */}
@@ -765,43 +1473,49 @@ export function ComponentsSpace() {
                               [axisRow.name]: rowOpt,
                               [axisCol.name]: colOpt,
                             };
-                            const key = serializeVariantKey(selection, activeComponent);
+                            const key = serializeVariantKey(
+                              selection,
+                              activeComponent
+                            );
                             const rootId = activeComponent.variants[key];
                             const isTileSelected =
                               Boolean(rootId) && selectedNodeIds.includes(rootId);
+                            const variantPins = componentAnnotations.filter(
+                              (a) => a.variantKey === key
+                            );
 
                             return (
-                              <div
+                              <VariantPreviewSurface
                                 key={`${rowOpt}-${colOpt}`}
-                                onClick={() => {
-                                  if (rootId) setSelectedNodeIds([rootId]);
-                                }}
-                                className={`group relative flex min-h-[118px] cursor-pointer flex-col items-center justify-center rounded-xl border p-5 transition-all ${
+                                componentId={activeComponent.id}
+                                variantKey={key}
+                                rootId={rootId}
+                                doc={doc}
+                                parentDirection={null}
+                                selectedNodeIds={selectedNodeIds}
+                                forcedState={activeInteractiveState}
+                                previewFontFamily={previewFontFamily}
+                                previewTypographyTokenId={previewTypographyTokenId}
+                                interactionMode={interactionMode}
+                                variantAnnotations={variantPins}
+                                pinNumberById={pinNumberById}
+                                draftTarget={draftTarget}
+                                activePinId={activePinDetail?.annotationId ?? null}
+                                onSelectNode={(id) => setSelectedNodeIds([id])}
+                                onOpenDraft={handleOpenDraft}
+                                onSelectPin={handleSelectPin}
+                                emptyLabel="Fallback variant"
+                                className={`group flex min-h-[124px] flex-col items-center justify-center rounded-xl border p-5 transition-all ${
                                   isTileSelected
                                     ? "border-purple-500 bg-purple-50/60 shadow-[0_0_0_1px_rgba(147,51,234,0.3)]"
                                     : "border-slate-900/10 bg-[#F7F8FA] hover:border-purple-300 hover:bg-purple-50/25"
                                 }`}
-                              >
-                                {rootId && doc.nodes[rootId] ? (
-                                  <MasterNodeView
-                                    nodeId={rootId}
-                                    doc={doc}
-                                    parentDirection={null}
-                                    selectedNodeIds={selectedNodeIds}
-                                    onSelectNode={(id) => setSelectedNodeIds([id])}
-                                    forcedState={activeInteractiveState}
-                                    previewFontFamily={previewFontFamily}
-                                    previewTypographyTokenId={previewTypographyTokenId}
-                                  />
-                                ) : (
-                                  <span className="font-mono text-[10px] text-slate-400">
-                                    Fallback variant
+                                cornerTag={
+                                  <span className="pointer-events-none absolute bottom-2 right-2.5 font-mono text-[9px] text-slate-400 opacity-0 transition-opacity group-hover:opacity-100">
+                                    {rowOpt} / {colOpt}
                                   </span>
-                                )}
-                                <span className="pointer-events-none absolute bottom-2 right-2.5 font-mono text-[9px] text-slate-400 opacity-0 transition-opacity group-hover:opacity-100">
-                                  {rowOpt} / {colOpt}
-                                </span>
-                              </div>
+                                }
+                              />
                             );
                           })}
                         </React.Fragment>
@@ -828,57 +1542,69 @@ export function ComponentsSpace() {
                           {variantEntries.map(([variantKey, rootId]) => {
                             const isTileSelected = selectedNodeIds.includes(rootId);
                             const rootNode = doc.nodes[rootId];
-                            const isFillWidth = rootNode?.sizing.widthMode === "fill";
+                            const isFillWidth =
+                              rootNode?.sizing.widthMode === "fill";
                             const displayLabel = variantKey
                               .split("|")
                               .map((seg) => seg.split("=")[1] ?? seg)
                               .join(" · ");
+                            const variantPins = componentAnnotations.filter(
+                              (a) => a.variantKey === variantKey
+                            );
 
                             return (
                               <div
                                 key={variantKey}
-                                onClick={() => setSelectedNodeIds([rootId])}
-                                className={`flex cursor-pointer flex-col overflow-hidden rounded-xl border transition-all ${
+                                className={`flex flex-col overflow-hidden rounded-xl border transition-all ${
                                   isTileSelected
                                     ? "border-purple-500 bg-purple-50/60 shadow-[0_0_0_1px_rgba(147,51,234,0.35)]"
                                     : "border-slate-900/10 bg-[#F7F8FA] hover:border-purple-300"
                                 }`}
                               >
                                 <div className="flex items-center justify-between border-b border-slate-900/8 bg-white px-3.5 py-2">
-                                  <span className="font-mono text-[10px] font-semibold text-purple-700">
-                                    {displayLabel}
-                                  </span>
+                                  <div className="flex items-center gap-2">
+                                    <span className="font-mono text-[10px] font-semibold text-purple-700">
+                                      {displayLabel}
+                                    </span>
+                                    {variantPins.length > 0 && (
+                                      <span className="inline-flex items-center gap-1 rounded-full bg-purple-50 px-1.5 py-0.5 font-mono text-[9px] font-semibold tabular-nums text-purple-700 ring-1 ring-purple-200">
+                                        <Pin className="h-2.5 w-2.5" />
+                                        {variantPins.length}
+                                      </span>
+                                    )}
+                                  </div>
                                   <span className="font-mono text-[9px] text-slate-400">
                                     {variantKey}
                                   </span>
                                 </div>
 
-                                <div
-                                  className={`flex flex-1 p-5 overflow-x-auto ${
+                                <VariantPreviewSurface
+                                  componentId={activeComponent.id}
+                                  variantKey={variantKey}
+                                  rootId={rootId}
+                                  doc={doc}
+                                  parentDirection="col"
+                                  selectedNodeIds={selectedNodeIds}
+                                  forcedState={activeInteractiveState}
+                                  previewFontFamily={previewFontFamily}
+                                  previewTypographyTokenId={previewTypographyTokenId}
+                                  interactionMode={interactionMode}
+                                  variantAnnotations={variantPins}
+                                  pinNumberById={pinNumberById}
+                                  draftTarget={draftTarget}
+                                  activePinId={activePinDetail?.annotationId ?? null}
+                                  onSelectNode={(id) => setSelectedNodeIds([id])}
+                                  onOpenDraft={handleOpenDraft}
+                                  onSelectPin={handleSelectPin}
+                                  className={`flex flex-1 overflow-x-auto p-6 ${
                                     isFillWidth
                                       ? "flex-col items-stretch justify-start"
                                       : "items-center justify-center"
                                   }`}
-                                >
-                                  {rootNode ? (
-                                    <div className={isFillWidth ? "w-full min-w-0" : ""}>
-                                      <MasterNodeView
-                                        nodeId={rootId}
-                                        doc={doc}
-                                        parentDirection="col"
-                                        selectedNodeIds={selectedNodeIds}
-                                        onSelectNode={(id) => setSelectedNodeIds([id])}
-                                        forcedState={activeInteractiveState}
-                                        previewFontFamily={previewFontFamily}
-                                        previewTypographyTokenId={previewTypographyTokenId}
-                                      />
-                                    </div>
-                                  ) : (
-                                    <span className="font-mono text-[10px] text-slate-400">
-                                      Missing root node
-                                    </span>
-                                  )}
-                                </div>
+                                  innerWrapperClassName={
+                                    isFillWidth ? "w-full min-w-0" : ""
+                                  }
+                                />
                               </div>
                             );
                           })}
@@ -893,7 +1619,8 @@ export function ComponentsSpace() {
                   <div className="rounded-xl border border-slate-900/10 bg-white p-4 shadow-xs">
                     <div className="mb-2.5 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                       <Layers className="h-3.5 w-3.5 text-purple-600" />
-                      Exposed Instance Props &amp; Slots ({activeComponent.props.length})
+                      Exposed Instance Props &amp; Slots (
+                      {activeComponent.props.length})
                     </div>
                     <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
                       {activeComponent.props.map((prop) => (
@@ -925,9 +1652,461 @@ export function ComponentsSpace() {
                 )}
               </div>
             </div>
+
+            {/* ── FLOATING BOTTOM-CENTER AGENTATION ACTION BAR ── */}
+            <div className="pointer-events-none absolute inset-x-0 bottom-5 z-40 flex flex-col items-center px-4">
+              {/* Expandable Queued Annotations Preview Drawer */}
+              {queueDrawerOpen && queuedAnnotations.length > 0 && (
+                <div className="pointer-events-auto mb-2 w-full max-w-[460px] rounded-2xl border border-purple-200 bg-white/98 p-3 shadow-2xl backdrop-blur-xl">
+                  <div className="mb-2 flex items-center justify-between">
+                    <span className="text-[11px] font-semibold text-slate-900">
+                      Queued Annotations ({queuedAnnotations.length})
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setQueueDrawerOpen(false)}
+                      className="cursor-pointer rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                  <div className="max-h-[180px] space-y-1.5 overflow-y-auto pr-0.5">
+                    {queuedAnnotations.map((ann) => {
+                      const num = pinNumberById.get(ann.id) ?? 1;
+                      return (
+                        <div
+                          key={ann.id}
+                          onClick={() => setSelectedNodeIds([ann.targetNodeId])}
+                          className="flex cursor-pointer items-start justify-between gap-2 rounded-lg border border-slate-900/8 bg-[#F8F9FB] px-2.5 py-1.5 transition-colors hover:border-purple-300 hover:bg-purple-50/40"
+                        >
+                          <div className="flex min-w-0 items-start gap-2">
+                            <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-purple-600 font-mono text-[9px] font-bold text-white">
+                              {num}
+                            </span>
+                            <div className="min-w-0">
+                              <div className="truncate font-mono text-[10px] font-semibold text-purple-700">
+                                {ann.targetNodeName} ({ann.targetNodeType})
+                              </div>
+                              <div className="truncate text-[11px] text-slate-700">
+                                {ann.instruction}
+                              </div>
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              removeAnnotation(ann.id);
+                            }}
+                            title="Remove pin"
+                            className="shrink-0 cursor-pointer rounded p-1 text-slate-400 hover:bg-white hover:text-rose-600"
+                          >
+                            <Trash2 className="h-3 w-3" />
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* Primary Floating Bar */}
+              <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-2.5 rounded-2xl border border-slate-900/12 bg-white/95 px-4 py-2.5 shadow-2xl backdrop-blur-xl">
+                {queuedAnnotations.length > 0 ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setQueueDrawerOpen((v) => !v)}
+                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-purple-200 bg-purple-50 px-2.5 py-1 text-[11px] font-semibold text-purple-800 transition-colors hover:bg-purple-100"
+                    >
+                      <span className="inline-block h-2 w-2 rounded-full bg-purple-600" />
+                      <span className="tabular-nums">
+                        {queuedAnnotations.length} queued
+                      </span>
+                      {queueDrawerOpen ? (
+                        <ChevronDown className="h-3 w-3 text-purple-600" />
+                      ) : (
+                        <ChevronUp className="h-3 w-3 text-purple-600" />
+                      )}
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={isApplyingAnnotations}
+                      onClick={() => {
+                        setQueueDrawerOpen(false);
+                        void applyAnnotationsBatch(queuedAnnotations);
+                      }}
+                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-purple-600 px-3.5 py-1.5 text-[11.5px] font-semibold text-white shadow-sm transition-colors hover:bg-purple-700 disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                      {isApplyingAnnotations ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Sparkles className="h-3.5 w-3.5" />
+                      )}
+                      {isApplyingAnnotations
+                        ? "Applying…"
+                        : `Apply ${queuedAnnotations.length} Annotation${
+                            queuedAnnotations.length === 1 ? "" : "s"
+                          }`}
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={isApplyingAnnotations}
+                      onClick={() => {
+                        setQueueDrawerOpen(false);
+                        clearAnnotations(activeComponent.id, false);
+                      }}
+                      className="cursor-pointer rounded-lg px-2 py-1 text-[11px] font-medium text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-800"
+                    >
+                      Clear
+                    </button>
+
+                    {past.length > 0 && (
+                      <>
+                        <div className="h-4 w-[1px] bg-slate-900/10" />
+                        <button
+                          type="button"
+                          onClick={undo}
+                          className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-slate-900/10 bg-[#F7F8FA] px-2 py-1 text-[11px] font-medium text-slate-700 transition-colors hover:bg-slate-100"
+                        >
+                          <Undo2 className="h-3 w-3" />
+                          Undo (⌘Z)
+                        </button>
+                      </>
+                    )}
+                  </>
+                ) : appliedAnnotations.length > 0 || errorAnnotations.length > 0 ? (
+                  <>
+                    {appliedAnnotations.length > 0 && (
+                      <div className="inline-flex items-center gap-2 text-[11.5px] font-medium text-slate-800">
+                        <span className="flex h-5 w-5 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
+                          <Check className="h-3 w-3 stroke-[2.5]" />
+                        </span>
+                        <span>
+                          <strong className="font-semibold text-emerald-700 tabular-nums">
+                            {appliedAnnotations.length} applied
+                          </strong>
+                          {appliedAnnotations[appliedAnnotations.length - 1]
+                            ?.summary && (
+                            <span className="ml-1.5 text-slate-500">
+                              ·{" "}
+                              {
+                                appliedAnnotations[appliedAnnotations.length - 1]
+                                  .summary
+                              }
+                            </span>
+                          )}
+                        </span>
+                      </div>
+                    )}
+
+                    {errorAnnotations.length > 0 && (
+                      <button
+                        type="button"
+                        disabled={isApplyingAnnotations}
+                        onClick={() => void applyAnnotationsBatch(errorAnnotations)}
+                        className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-800 transition-colors hover:bg-amber-100"
+                      >
+                        <RotateCcw className="h-3 w-3" />
+                        Retry {errorAnnotations.length} Failed
+                      </button>
+                    )}
+
+                    {appliedAnnotations.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActivePinDetail(null);
+                          clearAnnotations(activeComponent.id, true);
+                        }}
+                        className="cursor-pointer rounded-lg border border-slate-900/10 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 transition-colors hover:bg-[#F4F5F8] hover:text-slate-900"
+                      >
+                        Clear Resolved
+                      </button>
+                    )}
+
+                    {past.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={undo}
+                        className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-slate-900/10 bg-[#F7F8FA] px-2.5 py-1 text-[11px] font-semibold text-slate-700 transition-colors hover:bg-slate-100"
+                      >
+                        <Undo2 className="h-3 w-3" />
+                        Undo (⌘Z)
+                      </button>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <div className="flex items-center gap-2 text-[11.5px] text-slate-700">
+                      <span
+                        className={`inline-block h-2 w-2 rounded-full ${
+                          interactionMode === "annotate"
+                            ? "bg-purple-600 shadow-[0_0_0_3px_rgba(147,51,234,0.18)]"
+                            : "bg-slate-400"
+                        }`}
+                      />
+                      {interactionMode === "annotate" ? (
+                        <span>
+                          <strong className="font-semibold text-slate-900">
+                            Annotate Mode:
+                          </strong>{" "}
+                          click any element on the component to edit directly
+                        </span>
+                      ) : (
+                        <span>
+                          <strong className="font-semibold text-slate-900">
+                            Select Mode:
+                          </strong>{" "}
+                          click any layer to adjust in the Right Inspector
+                        </span>
+                      )}
+                    </div>
+
+                    {interactionMode === "select" && (
+                      <button
+                        type="button"
+                        onClick={() => setInteractionMode("annotate")}
+                        className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-purple-50 px-2.5 py-1 text-[11px] font-semibold text-purple-700 ring-1 ring-purple-200 transition-colors hover:bg-purple-100"
+                      >
+                        <Crosshair className="h-3 w-3" />
+                        Switch to Annotate
+                      </button>
+                    )}
+
+                    {past.length > 0 && (
+                      <>
+                        <div className="h-4 w-[1px] bg-slate-900/10" />
+                        <button
+                          type="button"
+                          onClick={undo}
+                          className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-slate-900/10 bg-[#F7F8FA] px-2.5 py-1 text-[11px] font-semibold text-slate-700 transition-colors hover:bg-slate-100"
+                        >
+                          <Undo2 className="h-3 w-3" />
+                          Undo (⌘Z)
+                        </button>
+                      </>
+                    )}
+                  </>
+                )}
+              </div>
+            </div>
           </>
         )}
       </div>
+
+      {/* ── CLICK-TO-ANNOTATE FLOATING POPOVER (Agentation Composer) ── */}
+      {draftTarget && draftPopoverPos && (
+        <>
+          <div
+            className="fixed inset-0 z-40"
+            onClick={() => {
+              setDraftTarget(null);
+              setDraftInstruction("");
+            }}
+          />
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              left: draftPopoverPos.left,
+              top: draftPopoverPos.top,
+            }}
+            className="fixed z-50 w-[300px] rounded-xl border border-purple-300 bg-white p-3 shadow-2xl"
+          >
+            {/* Header */}
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <span className="inline-flex min-w-0 items-center gap-1.5 rounded-full border border-purple-200 bg-purple-50 px-2.5 py-0.5 text-[10.5px] font-semibold text-purple-800">
+                <Crosshair className="h-3 w-3 shrink-0 text-purple-600" />
+                <span className="truncate">
+                  Targeting: {draftTarget.targetNodeName} (
+                  {draftTarget.targetNodeType})
+                </span>
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setDraftTarget(null);
+                  setDraftInstruction("");
+                }}
+                aria-label="Close annotation popover"
+                className="shrink-0 cursor-pointer rounded-md p-1 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+
+            {/* Instruction Input */}
+            <textarea
+              ref={composerTextareaRef}
+              autoFocus
+              rows={3}
+              value={draftInstruction}
+              onChange={(e) => setDraftInstruction(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") {
+                  e.preventDefault();
+                  setDraftTarget(null);
+                  setDraftInstruction("");
+                } else if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+                  e.preventDefault();
+                  handleQueueDraftPin();
+                } else if (e.key === "Enter" && !e.shiftKey) {
+                  e.preventDefault();
+                  handleApplyDraftNow();
+                }
+              }}
+              placeholder="e.g. change the text to white, make it 48px bold, padding 24px…"
+              className="w-full resize-none rounded-lg border border-slate-900/12 bg-[#F8F9FB] px-2.5 py-2 text-[12px] leading-snug text-slate-900 placeholder-slate-400 outline-none transition-colors focus:border-purple-500 focus:bg-white"
+            />
+
+            {/* Contextual 1-Click Quick Chips */}
+            <div className="mt-2 flex flex-wrap gap-1">
+              {quickChips.map((chip) => (
+                <button
+                  key={chip.label}
+                  type="button"
+                  onClick={() => handleQuickChipClick(chip)}
+                  className="cursor-pointer rounded-md border border-slate-900/10 bg-[#F7F8FA] px-2 py-0.5 text-[10.5px] font-medium text-slate-600 transition-colors hover:border-purple-300 hover:bg-purple-50 hover:text-purple-800"
+                >
+                  {chip.label}
+                </button>
+              ))}
+            </div>
+
+            {/* Footer Actions */}
+            <div className="mt-3 flex items-center justify-between gap-2 border-t border-slate-900/8 pt-2.5">
+              <span className="font-mono text-[9.5px] text-slate-400">
+                ↵ Apply · ⌘↵ Queue
+              </span>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={!draftInstruction.trim()}
+                  onClick={handleQueueDraftPin}
+                  className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-purple-200 bg-purple-50 px-2.5 py-1.5 text-[11px] font-semibold text-purple-700 transition-colors hover:bg-purple-100 disabled:cursor-not-allowed disabled:opacity-45"
+                >
+                  <Pin className="h-3 w-3" />
+                  Queue Pin
+                </button>
+                <button
+                  type="button"
+                  disabled={!draftInstruction.trim() || isApplyingAnnotations}
+                  onClick={handleApplyDraftNow}
+                  className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-purple-600 px-3 py-1.5 text-[11px] font-semibold text-white shadow-xs transition-colors hover:bg-purple-700 disabled:cursor-not-allowed disabled:opacity-45"
+                >
+                  {isApplyingAnnotations ? (
+                    <Loader2 className="h-3 w-3 animate-spin" />
+                  ) : (
+                    <Sparkles className="h-3 w-3" />
+                  )}
+                  Apply Now
+                </button>
+              </div>
+            </div>
+          </div>
+        </>
+      )}
+
+      {/* ── EXISTING PIN DETAIL POPOVER ── */}
+      {activePinAnnotation && pinDetailPos && (
+        <>
+          <div
+            className="fixed inset-0 z-40"
+            onClick={() => setActivePinDetail(null)}
+          />
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              left: pinDetailPos.left,
+              top: pinDetailPos.top,
+            }}
+            className="fixed z-50 w-[284px] rounded-xl border border-slate-900/15 bg-white p-3 shadow-2xl"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex min-w-0 items-center gap-1.5">
+                <span
+                  className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full font-mono text-[10px] font-bold text-white ${
+                    activePinAnnotation.status === "applied"
+                      ? "bg-emerald-600"
+                      : activePinAnnotation.status === "error"
+                        ? "bg-amber-500"
+                        : activePinAnnotation.status === "applying"
+                          ? "bg-indigo-600"
+                          : "bg-purple-600"
+                  }`}
+                >
+                  {pinNumberById.get(activePinAnnotation.id) ?? 1}
+                </span>
+                <span className="truncate text-[11.5px] font-semibold text-slate-900">
+                  {activePinAnnotation.targetNodeName}
+                </span>
+                <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[9px] text-slate-500">
+                  {activePinAnnotation.targetNodeType}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActivePinDetail(null)}
+                className="shrink-0 cursor-pointer rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+
+            <p className="mt-2 rounded-lg border border-slate-900/8 bg-[#F8F9FB] px-2.5 py-2 text-[11.5px] leading-snug text-slate-800">
+              &ldquo;{activePinAnnotation.instruction}&rdquo;
+            </p>
+
+            {activePinAnnotation.summary && (
+              <div
+                className={`mt-2 rounded-lg border px-2.5 py-1.5 text-[11px] leading-snug ${
+                  activePinAnnotation.status === "error"
+                    ? "border-amber-200 bg-amber-50 text-amber-800"
+                    : "border-emerald-200 bg-emerald-50 text-emerald-800"
+                }`}
+              >
+                <span className="font-mono text-[9.5px] font-semibold uppercase tracking-wide opacity-80">
+                  {activePinAnnotation.status === "error" ? "Issue: " : "Applied: "}
+                </span>
+                {activePinAnnotation.summary}
+              </div>
+            )}
+
+            <div className="mt-3 flex items-center justify-between gap-2 border-t border-slate-900/8 pt-2">
+              <button
+                type="button"
+                onClick={() => {
+                  removeAnnotation(activePinAnnotation.id);
+                  setActivePinDetail(null);
+                }}
+                className="inline-flex cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium text-rose-600 transition-colors hover:bg-rose-50"
+              >
+                <Trash2 className="h-3 w-3" />
+                Delete Pin
+              </button>
+
+              {(activePinAnnotation.status === "queued" ||
+                activePinAnnotation.status === "error") && (
+                <button
+                  type="button"
+                  disabled={isApplyingAnnotations}
+                  onClick={() => {
+                    const target = activePinAnnotation;
+                    setActivePinDetail(null);
+                    void applyAnnotationsBatch([target]);
+                  }}
+                  className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-purple-600 px-2.5 py-1 text-[11px] font-semibold text-white shadow-xs transition-colors hover:bg-purple-700 disabled:opacity-50"
+                >
+                  <RotateCcw className="h-3 w-3" />
+                  {activePinAnnotation.status === "error" ? "Retry" : "Apply Now"}
+                </button>
+              )}
+            </div>
+          </div>
+        </>
+      )}
     </div>
   );
 }

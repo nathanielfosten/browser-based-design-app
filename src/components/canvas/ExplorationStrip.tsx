@@ -98,7 +98,10 @@ export const ExplorationStrip: React.FC<ExplorationStripProps> = ({
   const activeExplorations = doc.explorations.filter((e) => {
     if (e.status !== "active") return false;
     if (!filterSpace) return true;
-    const expSpace = e.targetSpace === "components" ? "components" : "pages";
+    const expSpace =
+      e.targetSpace === "build-component" || e.targetSpace === "edit-component"
+        ? "components"
+        : "pages";
     return expSpace === filterSpace;
   });
   if (activeExplorations.length === 0) return null;
@@ -106,7 +109,8 @@ export const ExplorationStrip: React.FC<ExplorationStripProps> = ({
   return (
     <div className="mb-14 flex flex-col gap-6">
       {activeExplorations.map((exp) => {
-        const isComponentTarget = exp.targetSpace === "components";
+        const isComponentTarget =
+          exp.targetSpace === "build-component" || exp.targetSpace === "edit-component";
         const targetPage =
           doc.pages.find((p) => p.id === exp.targetPageId) ?? doc.pages[0];
 

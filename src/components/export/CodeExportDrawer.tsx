@@ -70,7 +70,7 @@ export function CodeExportDrawer() {
     const exportScope =
       scope === "selection" && selectedNode
         ? "selection"
-        : activeSpace === "components" && activeComponentId && scope !== "selection"
+        : activeSpace === "edit-component" && activeComponentId && scope !== "selection"
           ? "component"
           : "page";
 

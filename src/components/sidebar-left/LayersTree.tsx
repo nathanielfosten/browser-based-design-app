@@ -84,7 +84,7 @@ export function LayersTree() {
   let treeHeaderLabel = activePage ? `${activePage.name} Layers` : "Layers";
 
   if (
-    activeSpace === "components" &&
+    activeSpace === "edit-component" &&
     activeComponentId &&
     doc.components[activeComponentId]
   ) {

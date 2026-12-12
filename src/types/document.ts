@@ -1,4 +1,9 @@
-export type StudioSpace = "pages" | "components" | "tokens";
+export type StudioSpace =
+  | "overview"
+  | "build-component"
+  | "edit-component"
+  | "pages"
+  | "tokens";
 
 export type BreakpointKey = "desktop" | "tablet" | "mobile";
 
@@ -391,6 +396,38 @@ export interface AIProviderSettings {
   model: string;
   apiKey: string;
   baseUrl?: string;
+}
+
+export interface ComponentAnnotation {
+  id: string;
+  componentId: string;
+  variantKey: string;
+  targetNodeId: string;
+  targetNodeName: string;
+  targetNodeType: SceneNodeType;
+  /** Pin position inside the variant card in percentages (0..100) */
+  xPercent: number;
+  yPercent: number;
+  instruction: string;
+  status: "queued" | "applying" | "applied" | "error";
+  summary?: string;
+  createdAt: string;
+}
+
+export interface DirectNodePatch {
+  nodeId: string;
+  name?: string;
+  hidden?: boolean;
+  styles?: Partial<StyleProps>;
+  sizing?: Partial<SizingSpec>;
+  positioning?: Partial<PositionSpec>;
+  stack?: Partial<StackLayoutSpec>;
+  grid?: Partial<GridLayoutSpec>;
+  text?: {
+    content?: string;
+    style?: Partial<TextStyleSpec>;
+  };
+  vector?: Partial<VectorSpec>;
 }
 
 export interface ProjectSummary {

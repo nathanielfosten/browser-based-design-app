@@ -55,7 +55,7 @@ function getTargetParentId(): string {
     }
   }
 
-  if (activeSpace === "components" && activeComponentId) {
+  if (activeSpace === "edit-component" && activeComponentId) {
     const comp = doc.components[activeComponentId];
     if (comp) {
       const firstRoot = Object.values(comp.variants)[0];

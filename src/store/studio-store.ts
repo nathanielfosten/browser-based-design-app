@@ -10,8 +10,10 @@ import type {
   BreakpointKey,
   ColorToken,
   CommentThread,
+  ComponentAnnotation,
   ComponentDefinition,
   DesignDocument,
+  DirectNodePatch,
   InteractiveState,
   NodeOverride,
   ProjectSummary,
@@ -88,6 +90,11 @@ export interface StudioState {
   // AI settings (BYOK)
   aiSettings: AIProviderSettings;
   isAiGenerating: boolean;
+  pendingAiPrompt: string | null;
+
+  // Agentation-style direct component annotations
+  annotations: ComponentAnnotation[];
+  isApplyingAnnotations: boolean;
 
   // Toast feedback
   toastMessage: string | null;
@@ -139,7 +146,22 @@ export interface StudioState {
   ) => void;
   setAiSettings: (settings: Partial<AIProviderSettings>) => void;
   setIsAiGenerating: (busy: boolean) => void;
+  setPendingAiPrompt: (prompt: string | null) => void;
   showToast: (msg: string | null) => void;
+
+  // Agentation-style direct component annotations & surgical node patching
+  addAnnotation: (
+    ann: Omit<ComponentAnnotation, "id" | "createdAt" | "status">
+  ) => ComponentAnnotation;
+  removeAnnotation: (id: string) => void;
+  clearAnnotations: (componentId?: string, onlyApplied?: boolean) => void;
+  setAnnotationStatus: (
+    id: string,
+    status: ComponentAnnotation["status"],
+    summary?: string
+  ) => void;
+  setIsApplyingAnnotations: (busy: boolean) => void;
+  applyDirectNodePatches: (patches: DirectNodePatch[], toastMsg?: string) => void;
 
   // -------------------------------------------------------------------------
   // Actions: Pages & Scene Graph (Strict Flow-First Auto Layout)
@@ -354,7 +376,7 @@ export const useStudioStore = create<StudioState>()(
       past: [],
       future: [],
 
-      activeSpace: "components",
+      activeSpace: "overview",
       activePageId: initialDoc.pages[0]?.id ?? "page-home",
       activeBreakpoint: "desktop",
       activeComponentId: Object.keys(initialDoc.components)[0] ?? null,
@@ -384,6 +406,9 @@ export const useStudioStore = create<StudioState>()(
 
       aiSettings: loadSavedAiSettings(),
       isAiGenerating: false,
+      pendingAiPrompt: null,
+      annotations: [],
+      isApplyingAnnotations: false,
       toastMessage: null,
 
       // -----------------------------------------------------------------------
@@ -453,15 +478,16 @@ export const useStudioStore = create<StudioState>()(
             const data = (await res.json()) as { project: DesignDocument };
             set((s) => {
               s.doc = data.project;
-              s.activeSpace = "components";
+              const firstCompId = Object.keys(data.project.components)[0] ?? null;
+              s.activeSpace = firstCompId ? "overview" : "build-component";
               s.activePageId = data.project.pages[0]?.id ?? "page-home";
-              s.activeComponentId = Object.keys(data.project.components)[0] ?? null;
-              const firstCompId = Object.keys(data.project.components)[0];
+              s.activeComponentId = firstCompId;
               const firstComp = firstCompId ? data.project.components[firstCompId] : null;
               const firstMaster = firstComp
                 ? getComponentVariantRootId(firstComp, firstComp.defaultVariant)
                 : null;
               s.selectedNodeIds = firstMaster ? [firstMaster] : [];
+              s.annotations = [];
               s.past = [];
               s.future = [];
             });
@@ -557,7 +583,7 @@ export const useStudioStore = create<StudioState>()(
           s.activeInteractiveState = "default";
           s.editingTextNodeId = null;
           s.editingVectorNodeId = null;
-          if (space === "components") {
+          if (space === "edit-component") {
             const compId = s.activeComponentId ?? Object.keys(s.doc.components)[0] ?? null;
             s.activeComponentId = compId;
             const comp = compId ? s.doc.components[compId] : null;
@@ -732,6 +758,99 @@ export const useStudioStore = create<StudioState>()(
         set((s) => {
           s.isAiGenerating = busy;
         }),
+
+      setPendingAiPrompt: (prompt) =>
+        set((s) => {
+          s.pendingAiPrompt = prompt;
+        }),
+
+      addAnnotation: (ann) => {
+        const created: ComponentAnnotation = {
+          ...ann,
+          id: makeId("ann"),
+          status: "queued",
+          createdAt: new Date().toISOString(),
+        };
+        set((s) => {
+          s.annotations.push(created);
+        });
+        return created;
+      },
+
+      removeAnnotation: (id) =>
+        set((s) => {
+          s.annotations = s.annotations.filter((a) => a.id !== id);
+        }),
+
+      clearAnnotations: (componentId, onlyApplied = false) =>
+        set((s) => {
+          s.annotations = s.annotations.filter((a) => {
+            if (componentId && a.componentId !== componentId) return true;
+            if (onlyApplied) return a.status !== "applied";
+            return false;
+          });
+        }),
+
+      setAnnotationStatus: (id, status, summary) =>
+        set((s) => {
+          const target = s.annotations.find((a) => a.id === id);
+          if (target) {
+            target.status = status;
+            if (summary !== undefined) target.summary = summary;
+          }
+        }),
+
+      setIsApplyingAnnotations: (busy) =>
+        set((s) => {
+          s.isApplyingAnnotations = busy;
+        }),
+
+      applyDirectNodePatches: (patches, toastMsg) => {
+        if (!patches || patches.length === 0) return;
+        let appliedCount = 0;
+        set((s) => {
+          pushSnapshot(s);
+          for (const patch of patches) {
+            const node = s.doc.nodes[patch.nodeId];
+            if (!node) continue;
+            appliedCount++;
+            if (patch.name !== undefined) node.name = patch.name;
+            if (patch.hidden !== undefined) node.hidden = patch.hidden;
+            if (patch.styles) {
+              node.styles = { ...node.styles, ...patch.styles };
+            }
+            if (patch.sizing) {
+              node.sizing = { ...node.sizing, ...patch.sizing };
+            }
+            if (patch.positioning) {
+              node.positioning = { ...node.positioning, ...patch.positioning };
+            }
+            if (patch.stack && node.stack) {
+              node.stack = { ...node.stack, ...patch.stack };
+            }
+            if (patch.grid && node.grid) {
+              node.grid = { ...node.grid, ...patch.grid };
+            }
+            if (patch.text && node.text) {
+              if (patch.text.content !== undefined) {
+                node.text.content = patch.text.content;
+              }
+              if (patch.text.style) {
+                node.text.style = { ...node.text.style, ...patch.text.style };
+              }
+            }
+            if (patch.vector && node.vector) {
+              node.vector = { ...node.vector, ...patch.vector };
+            }
+          }
+        });
+        if (appliedCount > 0) {
+          scheduleSave();
+          get().showToast(
+            toastMsg ?? `Applied direct edit to ${appliedCount} layer${appliedCount === 1 ? "" : "s"}`
+          );
+        }
+      },
 
       showToast: (msg) => {
         set((s) => {
@@ -1672,7 +1791,7 @@ export const useStudioStore = create<StudioState>()(
             }
 
             s.activeComponentId = existingComp.id;
-            s.activeSpace = "components";
+            s.activeSpace = "edit-component";
             s.selectedNodeIds = [winner.rootNodeId];
             s.doc.explorations = s.doc.explorations.filter((e) => e.id !== explorationId);
             toastMsg = `Updated "${existingComp.name}" across all instances`;
@@ -1745,15 +1864,15 @@ export const useStudioStore = create<StudioState>()(
               s.selectedNodeIds = [instId];
               toastMsg = `Added "${compName}" to ${page?.name ?? "Page"} & saved to Components`;
             } else {
-              s.activeSpace = "components";
+              s.activeSpace = "edit-component";
               s.selectedNodeIds = [winner.rootNodeId];
               toastMsg = `Created "${compName}" component`;
             }
           } else {
-            // ── MODE 3: BUILD COMPONENT -> OPEN IMMEDIATELY IN COMPONENT EDITOR! ──
-            s.activeSpace = "components";
+            // ── MODE 3: BUILD COMPONENT -> OPEN IMMEDIATELY IN EDIT COMPONENT (AGENTATION)! ──
+            s.activeSpace = "edit-component";
             s.selectedNodeIds = [winner.rootNodeId];
-            toastMsg = `Created "${compName}" — ready to dial in or add to a page`;
+            toastMsg = `Created "${compName}" — click any element to annotate & refine`;
           }
 
           s.doc.explorations = s.doc.explorations.filter((e) => e.id !== explorationId);

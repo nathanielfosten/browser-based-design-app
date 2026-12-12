@@ -135,14 +135,14 @@ function resolveWorkflowDecision(
   if (explicitWorkflow === "edit-component" && activeComponentId && !explicitlyNewCreation) {
     return {
       workflowMode: "edit-component",
-      targetSpace: "components",
+      targetSpace: "edit-component",
       replaceComponentId: activeComponentId,
     };
   }
   if (explicitWorkflow === "build-component") {
     return {
       workflowMode: "build-component",
-      targetSpace: "components",
+      targetSpace: "build-component",
       replaceComponentId: null,
     };
   }
@@ -155,11 +155,16 @@ function resolveWorkflowDecision(
   }
 
   // Automatic selection-aware fallback:
-  // 1. Editing an open component in Components space with a refinement prompt -> edit in place
-  if (contextSpace === "components" && activeComponentId && isRefinementPrompt && !explicitlyNewCreation) {
+  // 1. Editing an open component in Edit Component space with a refinement prompt -> edit in place
+  if (
+    contextSpace === "edit-component" &&
+    activeComponentId &&
+    isRefinementPrompt &&
+    !explicitlyNewCreation
+  ) {
     return {
       workflowMode: "edit-component",
-      targetSpace: "components",
+      targetSpace: "edit-component",
       replaceComponentId: activeComponentId,
     };
   }
@@ -171,10 +176,10 @@ function resolveWorkflowDecision(
       replaceComponentId: null,
     };
   }
-  // 3. Default component-first: nothing selected or in Components -> build a new Component!
+  // 3. Default component-first: nothing selected or in Build Component -> build a new Component!
   return {
     workflowMode: "build-component",
-    targetSpace: "components",
+    targetSpace: "build-component",
     replaceComponentId: null,
   };
 }
@@ -313,7 +318,7 @@ function buildLocalStudioReply(
     const compNames = Object.values(context.components ?? {})
       .map((c) => `**${c.name}** (${Object.keys(c.variants).length}v)`)
       .join(", ");
-    return `You currently have **${Object.keys(context.components ?? {}).length} reusable components**: ${compNames || "none yet"}.\n\nSwitch to the **Components** tab (\`⌥3\`) to insert instances into Auto Layout flow or edit masters, or flip the **Target** pill above to **New Component** and switch to **Create** mode to generate 3 component directions.${suffix}`;
+    return `You currently have **${Object.keys(context.components ?? {}).length} reusable components**: ${compNames || "none yet"}.\n\nUse **Build** to generate 3 new component directions with AI, **Edit** to annotate & refine masters with direct dials, or **Pages** to place live instances into responsive Auto Layout flow.${suffix}`;
   }
 
   if (/^(?:hi|hello|hey|thanks|thank you)\b/.test(lower)) {

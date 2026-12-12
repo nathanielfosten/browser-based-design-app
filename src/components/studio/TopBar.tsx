@@ -14,6 +14,7 @@ import {
   Hand,
   HelpCircle,
   Hexagon,
+  LayoutGrid,
   LayoutTemplate,
   MessageSquare,
   Minus,
@@ -144,36 +145,54 @@ export function TopBar() {
   const spaces: Array<{
     id: StudioSpace;
     label: string;
+    title: string;
     icon: React.ReactNode;
     activeClass: string;
     activeIconClass: string;
-    dotClass: string;
   }> = [
     {
-      id: "components",
-      label: "Components",
-      icon: <Diamond className="w-3 h-3" />,
+      id: "overview",
+      label: "Overview",
+      title: "Overview — All Components & Pages",
+      icon: <LayoutGrid className="w-3 h-3" />,
+      activeClass: "bg-white text-slate-900 ring-1 ring-indigo-500/25 shadow-xs",
+      activeIconClass: "text-indigo-600",
+    },
+    {
+      id: "build-component",
+      label: "Build",
+      title: "Build Component — AI 3-Variation Studio",
+      icon: <Sparkles className="w-3 h-3" />,
       activeClass: "bg-white text-purple-700 ring-1 ring-purple-500/25 shadow-xs",
       activeIconClass: "text-purple-600",
-      dotClass: "bg-purple-600",
+    },
+    {
+      id: "edit-component",
+      label: "Edit",
+      title: "Edit Component — Pin Annotations & Direct Dials",
+      icon: <Diamond className="w-3 h-3" />,
+      activeClass: "bg-white text-violet-700 ring-1 ring-violet-500/25 shadow-xs",
+      activeIconClass: "text-violet-600",
     },
     {
       id: "pages",
       label: "Pages",
+      title: "Build Page — Responsive Canvas & AI",
       icon: <LayoutTemplate className="w-3 h-3" />,
       activeClass: "bg-white text-indigo-700 ring-1 ring-indigo-500/25 shadow-xs",
       activeIconClass: "text-indigo-600",
-      dotClass: "bg-indigo-600",
     },
     {
       id: "tokens",
-      label: "Design System",
+      label: "Tokens",
+      title: "Design System — Tokens & Fonts",
       icon: <Palette className="w-3 h-3" />,
       activeClass: "bg-white text-emerald-700 ring-1 ring-emerald-500/25 shadow-xs",
       activeIconClass: "text-emerald-600",
-      dotClass: "bg-emerald-600",
     },
   ];
+
+  const showToolRail = activeSpace === "pages" || activeSpace === "edit-component";
 
   const renderToolBtn = (
     id: ToolId,
@@ -216,7 +235,7 @@ export function TopBar() {
           <button
             type="button"
             onClick={() => setProjectMenuOpen((v) => !v)}
-            className="flex items-center gap-1 px-1.5 py-1 rounded-md hover:bg-[#F3F4F7] text-[11.5px] font-medium text-slate-900 max-w-[126px] xl:max-w-[180px] transition-colors cursor-pointer"
+            className="flex items-center gap-1 px-1.5 py-1 rounded-md hover:bg-[#F3F4F7] text-[11.5px] font-medium text-slate-900 max-w-[116px] xl:max-w-[168px] transition-colors cursor-pointer"
           >
             <span className="truncate">{doc.name}</span>
             {isSaving && (
@@ -344,7 +363,7 @@ export function TopBar() {
 
         <div className="h-4 w-[1px] bg-slate-900/10 mx-0.5" />
 
-        {/* Space Switcher Segmented Pill */}
+        {/* Space Switcher 5-View Segmented Pill */}
         <div className="flex items-center p-0.5 rounded-lg bg-[#F3F4F7] border border-slate-900/10 shrink-0">
           {spaces.map((sp) => {
             const isActive = activeSpace === sp.id;
@@ -352,16 +371,14 @@ export function TopBar() {
               <button
                 key={sp.id}
                 type="button"
+                title={sp.title}
                 onClick={() => setActiveSpace(sp.id)}
-                className={`flex items-center gap-1.5 px-2 py-1 rounded-md text-[11px] font-medium whitespace-nowrap shrink-0 transition-all cursor-pointer ${
+                className={`flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-medium whitespace-nowrap shrink-0 transition-all cursor-pointer ${
                   isActive
                     ? sp.activeClass
                     : "text-slate-600 hover:text-slate-900 hover:bg-white/60"
                 }`}
               >
-                {isActive && sp.id === "pages" && (
-                  <span className={`w-1.5 h-1.5 rounded-full ${sp.dotClass} shrink-0`} />
-                )}
                 <span className={isActive ? sp.activeIconClass : "text-slate-400"}>
                   {sp.icon}
                 </span>
@@ -372,86 +389,88 @@ export function TopBar() {
         </div>
       </div>
 
-      {/* CENTER: Figma-Standard Tool Rail */}
-      <div className="flex items-center gap-0.5 px-1 py-1 rounded-lg bg-[#F3F4F7] border border-slate-900/10 shrink-0">
-        {renderToolBtn("select", "Select", "V", <MousePointer2 className="w-3.5 h-3.5" />)}
-        {renderToolBtn("hand", "Hand / Pan", "H", <Hand className="w-3.5 h-3.5" />)}
+      {/* CENTER: Figma-Standard Tool Rail (Pages & Edit Component only) */}
+      {showToolRail && (
+        <div className="flex items-center gap-0.5 px-1 py-1 rounded-lg bg-[#F3F4F7] border border-slate-900/10 shrink-0">
+          {renderToolBtn("select", "Select", "V", <MousePointer2 className="w-3.5 h-3.5" />)}
+          {renderToolBtn("hand", "Hand / Pan", "H", <Hand className="w-3.5 h-3.5" />)}
 
-        <div className="h-4 w-[1px] bg-slate-900/10 mx-1" />
+          <div className="h-4 w-[1px] bg-slate-900/10 mx-1" />
 
-        {renderToolBtn("stack", "Stack Container (Flexbox)", "F", <LayoutTemplate className="w-3.5 h-3.5" />)}
-        {renderToolBtn("grid", "Grid Container", "G", <Grid3x3 className="w-3.5 h-3.5" />)}
-        {renderToolBtn("text", "Text Layer", "T", <Type className="w-3.5 h-3.5" />)}
+          {renderToolBtn("stack", "Stack Container (Flexbox)", "F", <LayoutTemplate className="w-3.5 h-3.5" />)}
+          {renderToolBtn("grid", "Grid Container", "G", <Grid3x3 className="w-3.5 h-3.5" />)}
+          {renderToolBtn("text", "Text Layer", "T", <Type className="w-3.5 h-3.5" />)}
 
-        {/* Shapes Dropdown */}
-        <div className="relative flex items-center" ref={shapesMenuRef}>
-          <button
-            type="button"
-            onClick={() => setActiveTool(activeShapeMeta.id)}
-            title={`${activeShapeMeta.label}${activeShapeMeta.shortcut ? ` (${activeShapeMeta.shortcut})` : ""}`}
-            className={`flex items-center justify-center w-7 h-7 rounded-l-md transition-colors cursor-pointer ${
-              SHAPE_TOOL_IDS.has(activeTool)
-                ? "bg-indigo-600 text-white shadow-xs"
-                : "text-slate-600 hover:text-slate-900 hover:bg-white/90"
-            }`}
-          >
-            {activeShapeMeta.icon}
-          </button>
-          <button
-            type="button"
-            onClick={() => setShapesMenuOpen((v) => !v)}
-            title="More Shapes (R / O / L / Arrow / Polygon / Star)"
-            className={`flex items-center justify-center w-4 h-7 rounded-r-md transition-colors cursor-pointer ${
-              SHAPE_TOOL_IDS.has(activeTool)
-                ? "bg-indigo-600 text-white/90 hover:bg-indigo-700"
-                : "text-slate-500 hover:text-slate-900 hover:bg-white/90"
-            }`}
-          >
-            <ChevronDown className="w-2.5 h-2.5" />
-          </button>
+          {/* Shapes Dropdown */}
+          <div className="relative flex items-center" ref={shapesMenuRef}>
+            <button
+              type="button"
+              onClick={() => setActiveTool(activeShapeMeta.id)}
+              title={`${activeShapeMeta.label}${activeShapeMeta.shortcut ? ` (${activeShapeMeta.shortcut})` : ""}`}
+              className={`flex items-center justify-center w-7 h-7 rounded-l-md transition-colors cursor-pointer ${
+                SHAPE_TOOL_IDS.has(activeTool)
+                  ? "bg-indigo-600 text-white shadow-xs"
+                  : "text-slate-600 hover:text-slate-900 hover:bg-white/90"
+              }`}
+            >
+              {activeShapeMeta.icon}
+            </button>
+            <button
+              type="button"
+              onClick={() => setShapesMenuOpen((v) => !v)}
+              title="More Shapes (R / O / L / Arrow / Polygon / Star)"
+              className={`flex items-center justify-center w-4 h-7 rounded-r-md transition-colors cursor-pointer ${
+                SHAPE_TOOL_IDS.has(activeTool)
+                  ? "bg-indigo-600 text-white/90 hover:bg-indigo-700"
+                  : "text-slate-500 hover:text-slate-900 hover:bg-white/90"
+              }`}
+            >
+              <ChevronDown className="w-2.5 h-2.5" />
+            </button>
 
-          {shapesMenuOpen && (
-            <div className="absolute left-0 top-full mt-1.5 w-44 rounded-xl bg-white border border-slate-900/12 shadow-xl shadow-slate-900/10 p-1 z-50">
-              {SHAPE_TOOLS.map((sh) => {
-                const selected = activeTool === sh.id;
-                return (
-                  <button
-                    key={sh.id}
-                    type="button"
-                    onClick={() => {
-                      setActiveTool(sh.id);
-                      setLastShapeTool(sh.id);
-                      setShapesMenuOpen(false);
-                    }}
-                    className={`w-full flex items-center justify-between px-2 py-1.5 rounded-md text-[11px] transition-colors cursor-pointer ${
-                      selected
-                        ? "bg-indigo-50 text-indigo-700 font-medium"
-                        : "text-slate-700 hover:bg-[#F3F4F7] hover:text-slate-900"
-                    }`}
-                  >
-                    <span className="flex items-center gap-2">
-                      {sh.icon}
-                      <span>{sh.label}</span>
-                    </span>
-                    {sh.shortcut && (
-                      <kbd className="text-[10px] font-mono text-slate-400">
-                        {sh.shortcut}
-                      </kbd>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          )}
+            {shapesMenuOpen && (
+              <div className="absolute left-0 top-full mt-1.5 w-44 rounded-xl bg-white border border-slate-900/12 shadow-xl shadow-slate-900/10 p-1 z-50">
+                {SHAPE_TOOLS.map((sh) => {
+                  const selected = activeTool === sh.id;
+                  return (
+                    <button
+                      key={sh.id}
+                      type="button"
+                      onClick={() => {
+                        setActiveTool(sh.id);
+                        setLastShapeTool(sh.id);
+                        setShapesMenuOpen(false);
+                      }}
+                      className={`w-full flex items-center justify-between px-2 py-1.5 rounded-md text-[11px] transition-colors cursor-pointer ${
+                        selected
+                          ? "bg-indigo-50 text-indigo-700 font-medium"
+                          : "text-slate-700 hover:bg-[#F3F4F7] hover:text-slate-900"
+                      }`}
+                    >
+                      <span className="flex items-center gap-2">
+                        {sh.icon}
+                        <span>{sh.label}</span>
+                      </span>
+                      {sh.shortcut && (
+                        <kbd className="text-[10px] font-mono text-slate-400">
+                          {sh.shortcut}
+                        </kbd>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {renderToolBtn("pen", "Pen Tool", "P", <PenTool className="w-3.5 h-3.5" />)}
+          {renderToolBtn("icon", "Icon Picker", "I", <Sparkles className="w-3.5 h-3.5" />)}
+
+          <div className="h-4 w-[1px] bg-slate-900/10 mx-1" />
+
+          {renderToolBtn("comment", "Pin Comment", "C", <MessageSquare className="w-3.5 h-3.5" />)}
         </div>
-
-        {renderToolBtn("pen", "Pen Tool", "P", <PenTool className="w-3.5 h-3.5" />)}
-        {renderToolBtn("icon", "Icon Picker", "I", <Sparkles className="w-3.5 h-3.5" />)}
-
-        <div className="h-4 w-[1px] bg-slate-900/10 mx-1" />
-
-        {renderToolBtn("comment", "Pin Comment", "C", <MessageSquare className="w-3.5 h-3.5" />)}
-      </div>
+      )}
 
       {/* RIGHT: Undo/Redo, Zoom Pill, Comments, Share Prototype, Export Code, Cheatsheet */}
       <div className="flex items-center gap-1.5 shrink-0">

@@ -22,6 +22,8 @@ import { VectorDials } from "@/components/inspector/VectorDials";
 import { VectorModals } from "@/components/inspector/VectorModals";
 import { PrototypeDials } from "@/components/inspector/PrototypeDials";
 import { ComponentsSpace } from "@/components/spaces/ComponentsSpace";
+import { OverviewSpace } from "@/components/spaces/OverviewSpace";
+import { BuildComponentSpace } from "@/components/spaces/BuildComponentSpace";
 import { DesignSystemSpace } from "@/components/spaces/DesignSystemSpace";
 import { CodeExportDrawer } from "@/components/export/CodeExportDrawer";
 
@@ -51,19 +53,29 @@ export default function AtelierStudioPage() {
   }, [doc.tokens.typography]);
 
   const openCommentCount = doc.comments.filter((c) => !c.resolved).length;
+  const showLeftAiSidebar =
+    activeSpace === "build-component" || activeSpace === "pages";
+  const showRightInspector =
+    activeSpace === "edit-component" || activeSpace === "pages";
 
   return (
     <div className="h-screen w-screen flex flex-col bg-[#e5e7ec] text-[#111827] overflow-hidden select-none">
       {/* Top Studio Bar & Tool Rail */}
       <TopBar />
 
-      {/* Main 3-Pane Studio Workspace */}
+      {/* Main Studio Workspace */}
       <div className="flex-1 flex min-h-0 overflow-hidden relative">
-        {/* Left Sidebar: AI Studio + Pages + Components */}
-        <LeftSidebar />
+        {/* Left Sidebar (AI Chat): ONLY in Build Component & Build Page */}
+        {showLeftAiSidebar && <LeftSidebar />}
 
-        {/* Center Stage: Pages Canvas | Components Matrix | Design System & Type Lab */}
+        {/* Center Stage: Overview | Build Component | Edit Component | Build Page | Design System */}
         <main className="flex-1 min-w-0 relative flex flex-col overflow-hidden bg-[#e5e7ec]">
+          {activeSpace === "overview" && <OverviewSpace />}
+
+          {activeSpace === "build-component" && <BuildComponentSpace />}
+
+          {activeSpace === "edit-component" && <ComponentsSpace />}
+
           {activeSpace === "pages" && (
             <InfiniteCanvas
               renderArtboardOverlay={(args) => (
@@ -79,8 +91,6 @@ export default function AtelierStudioPage() {
               )}
             />
           )}
-
-          {activeSpace === "components" && <ComponentsSpace />}
 
           {activeSpace === "tokens" && <DesignSystemSpace />}
 
@@ -111,8 +121,8 @@ export default function AtelierStudioPage() {
           )}
         </main>
 
-        {/* Right Inspector: Design Dials, Layers/Pages, Prototype & Tokens */}
-        {activeSpace !== "tokens" && (
+        {/* Right Inspector: ONLY in Edit Component & Build Page */}
+        {showRightInspector && (
           <RightInspector
             layersSlot={<LayersTree />}
             vectorDialsSlot={<VectorDials />}

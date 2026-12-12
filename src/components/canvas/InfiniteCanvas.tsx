@@ -659,7 +659,7 @@ export const InfiniteCanvas: React.FC<InfiniteCanvasProps> = ({
         }}
       >
         {/* Active AI 2-3 Variation Comparison Strip (Pages only) */}
-        {doc.explorations.some((e) => e.status === "active" && e.targetSpace !== "components") && (
+        {doc.explorations.some((e) => e.status === "active" && e.targetSpace === "pages") && (
           <ExplorationStrip filterSpace="pages" />
         )}
 

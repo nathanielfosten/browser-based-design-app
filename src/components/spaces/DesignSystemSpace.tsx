@@ -30,6 +30,14 @@ import { FontExplorer } from "@/components/inspector/FontExplorer";
 type SubTab = "tokens" | "specimen";
 type PairingRole = "display" | "heading" | "body" | "mono";
 
+const LIGHT_CHECKERBOARD: React.CSSProperties = {
+  backgroundColor: "#ffffff",
+  backgroundImage:
+    "linear-gradient(45deg, #e2e8f0 25%, transparent 25%), linear-gradient(-45deg, #e2e8f0 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #e2e8f0 75%), linear-gradient(-45deg, transparent 75%, #e2e8f0 75%)",
+  backgroundSize: "10px 10px",
+  backgroundPosition: "0 0, 0 5px, 5px -5px, -5px 0px",
+};
+
 function parsePx(val: string): number {
   const n = parseFloat(val);
   return Number.isFinite(n) ? n : 0;
@@ -54,7 +62,7 @@ export function DesignSystemSpace() {
   // Add Color Inline Form
   const [addingColor, setAddingColor] = useState(false);
   const [newColorName, setNewColorName] = useState("");
-  const [newColorHex, setNewColorHex] = useState("#8B5CF6");
+  const [newColorHex, setNewColorHex] = useState("#4F46E5");
   const [newColorGroup, setNewColorGroup] = useState<ColorToken["group"]>("accent");
 
   // Type Pairing Specimen Lab State
@@ -262,38 +270,38 @@ export function DesignSystemSpace() {
     [specimenOpenType]
   );
 
+  const totalTokens =
+    doc.tokens.colors.length +
+    doc.tokens.typography.length +
+    doc.tokens.spacing.length +
+    doc.tokens.radii.length +
+    doc.tokens.shadows.length;
+
   return (
-    <div className="flex h-full flex-1 flex-col overflow-hidden bg-[#0b0c0f] text-[#f2f4f8]">
+    <div className="flex h-full flex-1 flex-col overflow-hidden bg-[#F5F6F9] text-slate-900">
       <style dangerouslySetInnerHTML={{ __html: tokenCss }} />
 
       {/* Top Space Header */}
-      <div className="flex h-12 shrink-0 items-center justify-between border-b border-white/[0.08] bg-[#12141a] px-5">
-        <div className="flex items-center gap-4">
+      <div className="flex h-12 shrink-0 items-center justify-between border-b border-slate-900/10 bg-white px-5">
+        <div className="flex items-center gap-3">
           <div className="flex items-center gap-2">
-            <div className="flex h-6 w-6 items-center justify-center rounded-md bg-[#5e72ff]/18 text-[#8fa0ff]">
-              <Palette className="h-3.5 w-3.5" />
-            </div>
-            <h1 className="text-[13px] font-semibold tracking-tight text-[#f2f4f8]">
-              Design System
-            </h1>
-            <span className="rounded-full border border-white/[0.08] bg-[#181b23] px-2 py-0.5 font-mono text-[10px] text-[#9aa2b1]">
-              {doc.tokens.colors.length +
-                doc.tokens.typography.length +
-                doc.tokens.spacing.length +
-                doc.tokens.radii.length +
-                doc.tokens.shadows.length}{" "}
-              tokens
+            <span className="inline-flex items-center gap-1.5 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-[0.06em] text-emerald-700">
+              <Palette className="h-3 w-3 text-emerald-600" />
+              DESIGN SYSTEM · Live CSS Tokens
+            </span>
+            <span className="rounded-full border border-slate-900/10 bg-[#F4F5F8] px-2 py-0.5 font-mono text-[10px] tabular-nums text-slate-600">
+              {totalTokens} tokens
             </span>
           </div>
 
-          <div className="flex rounded-lg border border-white/[0.08] bg-[#0b0c0f] p-0.5 text-[11px]">
+          <div className="flex rounded-lg border border-slate-900/10 bg-[#F4F5F8] p-0.5 text-[11px]">
             <button
               type="button"
               onClick={() => setSubTab("tokens")}
-              className={`flex items-center gap-1.5 rounded-md px-3 py-1 font-medium transition-colors ${
+              className={`flex items-center gap-1.5 rounded-md px-3 py-1 font-semibold transition-colors ${
                 subTab === "tokens"
-                  ? "bg-[#202430] text-white"
-                  : "text-[#9aa2b1] hover:text-white"
+                  ? "bg-white text-indigo-700 shadow-xs ring-1 ring-slate-900/10"
+                  : "text-slate-500 hover:text-slate-900"
               }`}
             >
               <Sliders className="h-3 w-3" />
@@ -302,10 +310,10 @@ export function DesignSystemSpace() {
             <button
               type="button"
               onClick={() => setSubTab("specimen")}
-              className={`flex items-center gap-1.5 rounded-md px-3 py-1 font-medium transition-colors ${
+              className={`flex items-center gap-1.5 rounded-md px-3 py-1 font-semibold transition-colors ${
                 subTab === "specimen"
-                  ? "bg-[#5e72ff] text-white"
-                  : "text-[#9aa2b1] hover:text-white"
+                  ? "bg-indigo-600 text-white shadow-xs"
+                  : "text-slate-500 hover:text-slate-900"
               }`}
             >
               <Type className="h-3 w-3" />
@@ -317,9 +325,9 @@ export function DesignSystemSpace() {
         <button
           type="button"
           onClick={handleCopyAllCssVars}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#181b23] px-3 py-1.5 text-[11px] font-medium text-[#d4d9e3] transition-colors hover:border-white/[0.16] hover:text-white"
+          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-900/12 bg-white px-3 py-1.5 text-[11px] font-semibold text-slate-700 shadow-xs transition-colors hover:bg-[#F4F5F8] hover:text-slate-900"
         >
-          <Copy className="h-3 w-3 text-[#8fa0ff]" />
+          <Copy className="h-3 w-3 text-indigo-600" />
           Copy :root CSS
         </button>
       </div>
@@ -328,16 +336,16 @@ export function DesignSystemSpace() {
       {/* SUB-TAB 1: TOKENS MATRIX                                          */}
       {/* ══════════════════════════════════════════════════════════════════ */}
       {subTab === "tokens" && (
-        <div className="flex-1 overflow-y-auto px-7 py-6">
+        <div className="flex-1 overflow-y-auto bg-[#F5F6F9] px-7 py-6">
           <div className="mx-auto max-w-[1180px] space-y-10 pb-12">
             {/* ── COLORS SECTION ─────────────────────────────────────────── */}
             <section className="space-y-3">
               <div className="flex items-center justify-between">
                 <div>
-                  <h2 className="text-[14px] font-semibold text-[#f2f4f8]">
+                  <h2 className="text-[14px] font-semibold tracking-tight text-slate-900">
                     Flat Color Tokens
                   </h2>
-                  <p className="text-[11px] text-[#9aa2b1]">
+                  <p className="text-[11px] text-slate-500">
                     Direct CSS Custom Properties compiled live to every page artboard and
                     master component.
                   </p>
@@ -345,40 +353,40 @@ export function DesignSystemSpace() {
                 <button
                   type="button"
                   onClick={() => setAddingColor((a) => !a)}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.1] bg-[#181b23] px-3 py-1.5 text-[11px] font-medium text-[#f2f4f8] hover:border-[#5e72ff]/60 hover:bg-[#5e72ff]/12"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-900/12 bg-white px-3 py-1.5 text-[11px] font-semibold text-slate-800 shadow-xs transition-colors hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700"
                 >
-                  <Plus className="h-3.5 w-3.5 text-[#8fa0ff]" />
+                  <Plus className="h-3.5 w-3.5 text-indigo-600" />
                   Add Color
                 </button>
               </div>
 
               {addingColor && (
-                <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#5e72ff]/40 bg-[#12141a] p-3">
+                <div className="flex flex-wrap items-center gap-2 rounded-xl border border-indigo-200 bg-white p-3 shadow-sm">
                   <input
                     type="color"
                     value={newColorHex}
                     onChange={(e) => setNewColorHex(e.target.value)}
-                    className="h-8 w-8 cursor-pointer rounded border border-white/15 bg-transparent"
+                    className="h-8 w-8 cursor-pointer rounded border border-slate-900/15 bg-transparent"
                   />
                   <input
                     type="text"
                     placeholder="Token name (e.g. Electric Violet)"
                     value={newColorName}
                     onChange={(e) => setNewColorName(e.target.value)}
-                    className="h-8 min-w-[200px] flex-1 rounded-md border border-white/[0.08] bg-[#0b0c0f] px-2.5 text-[12px] text-[#f2f4f8] outline-none focus:border-[#5e72ff]"
+                    className="h-8 min-w-[200px] flex-1 rounded-md border border-slate-900/10 bg-[#F4F5F8] px-2.5 text-[12px] text-slate-900 placeholder-slate-400 outline-none focus:border-indigo-500 focus:bg-white"
                   />
                   <input
                     type="text"
                     value={newColorHex}
                     onChange={(e) => setNewColorHex(e.target.value)}
-                    className="h-8 w-28 rounded-md border border-white/[0.08] bg-[#0b0c0f] px-2.5 font-mono text-[11px] text-[#f2f4f8] outline-none focus:border-[#5e72ff]"
+                    className="h-8 w-28 rounded-md border border-slate-900/10 bg-[#F4F5F8] px-2.5 font-mono text-[11px] text-slate-900 outline-none focus:border-indigo-500 focus:bg-white"
                   />
                   <select
                     value={newColorGroup}
                     onChange={(e) =>
                       setNewColorGroup(e.target.value as ColorToken["group"])
                     }
-                    className="h-8 rounded-md border border-white/[0.08] bg-[#181b23] px-2.5 text-[11px] text-[#f2f4f8] outline-none"
+                    className="h-8 rounded-md border border-slate-900/10 bg-[#F4F5F8] px-2.5 text-[11px] text-slate-900 outline-none focus:border-indigo-500 focus:bg-white"
                   >
                     <option value="surface">Surface</option>
                     <option value="text">Text</option>
@@ -389,14 +397,14 @@ export function DesignSystemSpace() {
                   <button
                     type="button"
                     onClick={handleAddColor}
-                    className="h-8 rounded-md bg-[#5e72ff] px-3 text-[11px] font-medium text-white hover:bg-[#4f63f5]"
+                    className="h-8 rounded-md bg-indigo-600 px-3 text-[11px] font-semibold text-white hover:bg-indigo-700"
                   >
                     Create
                   </button>
                   <button
                     type="button"
                     onClick={() => setAddingColor(false)}
-                    className="h-8 rounded-md border border-white/[0.08] px-2.5 text-[11px] text-[#9aa2b1] hover:text-white"
+                    className="h-8 rounded-md border border-slate-900/10 bg-white px-2.5 text-[11px] font-medium text-slate-600 hover:bg-[#F4F5F8] hover:text-slate-900"
                   >
                     Cancel
                   </button>
@@ -409,22 +417,25 @@ export function DesignSystemSpace() {
                   return (
                     <div
                       key={tok.id}
-                      className="group overflow-hidden rounded-xl border border-white/[0.08] bg-[#12141a] transition-colors hover:border-white/[0.16]"
+                      className="group overflow-hidden rounded-xl border border-slate-900/10 bg-white shadow-xs transition-all hover:border-slate-900/20 hover:shadow-sm"
                     >
-                      <label className="relative block h-16 w-full cursor-pointer border-b border-white/[0.06]">
+                      <label
+                        className="relative block h-16 w-full cursor-pointer border-b border-slate-900/8"
+                        style={LIGHT_CHECKERBOARD}
+                      >
                         <div
                           className="h-full w-full"
                           style={{ background: tok.value }}
                         />
                         <input
                           type="color"
-                          value={isHex ? tok.value : "#5e72ff"}
+                          value={isHex ? tok.value : "#4f46e5"}
                           onChange={(e) =>
                             updateColorToken(tok.id, { value: e.target.value })
                           }
                           className="absolute inset-0 cursor-pointer opacity-0"
                         />
-                        <span className="absolute right-2 top-2 rounded bg-black/55 px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-wider text-white/85 backdrop-blur-sm">
+                        <span className="absolute right-2 top-2 rounded bg-white/92 px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase tracking-wider text-slate-700 ring-1 ring-slate-900/10 backdrop-blur-sm">
                           {tok.group}
                         </span>
                       </label>
@@ -436,13 +447,13 @@ export function DesignSystemSpace() {
                             onChange={(e) =>
                               updateColorToken(tok.id, { name: e.target.value })
                             }
-                            className="min-w-0 flex-1 bg-transparent text-[12px] font-semibold text-[#f2f4f8] outline-none focus:text-[#8fa0ff]"
+                            className="min-w-0 flex-1 bg-transparent text-[12px] font-semibold text-slate-900 outline-none focus:text-indigo-700"
                           />
                           <button
                             type="button"
                             title="Delete token"
                             onClick={() => deleteColorToken(tok.id)}
-                            className="opacity-0 transition-opacity group-hover:opacity-100 text-[#666e7e] hover:text-red-400"
+                            className="opacity-0 transition-opacity group-hover:opacity-100 text-slate-400 hover:text-rose-600"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>
@@ -452,10 +463,10 @@ export function DesignSystemSpace() {
                           <button
                             type="button"
                             onClick={() => copyText(`var(${tok.cssVar})`, tok.id)}
-                            className="flex min-w-0 flex-1 items-center gap-1 rounded border border-white/[0.06] bg-[#181b23] px-1.5 py-1 font-mono text-[10px] text-[#9aa2b1] hover:border-white/[0.14] hover:text-white"
+                            className="flex min-w-0 flex-1 items-center gap-1 rounded border border-slate-900/8 bg-[#F4F5F8] px-1.5 py-1 font-mono text-[10px] text-slate-600 hover:border-slate-900/18 hover:text-slate-900"
                           >
                             {copiedId === tok.id ? (
-                              <Check className="h-2.5 w-2.5 shrink-0 text-emerald-400" />
+                              <Check className="h-2.5 w-2.5 shrink-0 text-emerald-600" />
                             ) : (
                               <Copy className="h-2.5 w-2.5 shrink-0 opacity-60" />
                             )}
@@ -467,7 +478,7 @@ export function DesignSystemSpace() {
                             onChange={(e) =>
                               updateColorToken(tok.id, { value: e.target.value })
                             }
-                            className="h-6 w-[82px] rounded border border-white/[0.08] bg-[#0b0c0f] px-1.5 font-mono text-[10px] tabular-nums text-[#e5e9f2] outline-none focus:border-[#5e72ff]"
+                            className="h-6 w-[82px] rounded border border-slate-900/10 bg-[#F4F5F8] px-1.5 font-mono text-[10px] tabular-nums text-slate-900 outline-none focus:border-indigo-500 focus:bg-white"
                           />
                         </div>
                       </div>
@@ -481,10 +492,10 @@ export function DesignSystemSpace() {
             <section className="space-y-3">
               <div className="flex items-center justify-between">
                 <div>
-                  <h2 className="text-[14px] font-semibold text-[#f2f4f8]">
+                  <h2 className="text-[14px] font-semibold tracking-tight text-slate-900">
                     Typography Scale Ramp
                   </h2>
-                  <p className="text-[11px] text-[#9aa2b1]">
+                  <p className="text-[11px] text-slate-500">
                     Hover any Google Font in the explorer to live-preview across all linked
                     text nodes.
                   </p>
@@ -493,7 +504,7 @@ export function DesignSystemSpace() {
                   <button
                     type="button"
                     onClick={() => setSubTab("specimen")}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#5e72ff]/35 bg-[#5e72ff]/12 px-3 py-1.5 text-[11px] font-medium text-[#c7d2fe] hover:bg-[#5e72ff]/20"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-[11px] font-semibold text-indigo-700 transition-colors hover:bg-indigo-100"
                   >
                     <Wand2 className="h-3.5 w-3.5" />
                     Open Pairing Lab
@@ -511,26 +522,26 @@ export function DesignSystemSpace() {
                         letterSpacing: 0.02,
                       })
                     }
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.1] bg-[#181b23] px-3 py-1.5 text-[11px] font-medium text-[#f2f4f8] hover:border-[#5e72ff]/60"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-900/12 bg-white px-3 py-1.5 text-[11px] font-semibold text-slate-800 shadow-xs hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700"
                   >
-                    <Plus className="h-3.5 w-3.5 text-[#8fa0ff]" />
+                    <Plus className="h-3.5 w-3.5 text-indigo-600" />
                     Add Style
                   </button>
                 </div>
               </div>
 
-              <div className="divide-y divide-white/[0.06] overflow-visible rounded-xl border border-white/[0.08] bg-[#12141a]">
+              <div className="divide-y divide-slate-900/8 overflow-visible rounded-xl border border-slate-900/10 bg-white shadow-xs">
                 {doc.tokens.typography.map((tok) => (
                   <div
                     key={tok.id}
                     className="grid grid-cols-1 items-center gap-4 p-4 lg:grid-cols-[180px_1fr_220px_210px]"
                   >
                     <div>
-                      <div className="text-[12px] font-semibold text-[#f2f4f8]">
+                      <div className="text-[12px] font-semibold text-slate-900">
                         {tok.name}
                       </div>
-                      <div className="mt-0.5 flex items-center gap-1.5 font-mono text-[10px] text-[#666e7e]">
-                        <span className="rounded bg-[#181b23] px-1.5 py-0.5 uppercase text-[#9aa2b1]">
+                      <div className="mt-0.5 flex items-center gap-1.5 font-mono text-[10px] text-slate-500">
+                        <span className="rounded border border-slate-900/8 bg-[#F4F5F8] px-1.5 py-0.5 font-semibold uppercase text-slate-600">
                           {tok.role}
                         </span>
                         <span>{tok.fontSize}px</span>
@@ -540,7 +551,7 @@ export function DesignSystemSpace() {
                     </div>
 
                     <div
-                      className="truncate text-[#f2f4f8]"
+                      className="truncate text-slate-900"
                       style={{
                         fontFamily: `"${tok.fontFamily}", sans-serif`,
                         fontSize: `${Math.min(44, tok.fontSize)}px`,
@@ -572,7 +583,7 @@ export function DesignSystemSpace() {
 
                     <div className="grid grid-cols-3 gap-1.5">
                       <div>
-                        <span className="mb-0.5 block font-mono text-[9px] text-[#666e7e]">
+                        <span className="mb-0.5 block font-mono text-[9px] font-semibold text-slate-400">
                           SIZE
                         </span>
                         <input
@@ -585,11 +596,11 @@ export function DesignSystemSpace() {
                               fontSize: Math.max(10, Number(e.target.value)),
                             })
                           }
-                          className="h-7 w-full rounded border border-white/[0.08] bg-[#0b0c0f] px-1.5 font-mono text-[11px] tabular-nums text-[#f2f4f8] outline-none focus:border-[#5e72ff]"
+                          className="h-7 w-full rounded border border-slate-900/10 bg-[#F4F5F8] px-1.5 font-mono text-[11px] tabular-nums text-slate-900 outline-none focus:border-indigo-500 focus:bg-white"
                         />
                       </div>
                       <div>
-                        <span className="mb-0.5 block font-mono text-[9px] text-[#666e7e]">
+                        <span className="mb-0.5 block font-mono text-[9px] font-semibold text-slate-400">
                           WGHT
                         </span>
                         <input
@@ -603,11 +614,11 @@ export function DesignSystemSpace() {
                               fontWeight: Number(e.target.value),
                             })
                           }
-                          className="h-7 w-full rounded border border-white/[0.08] bg-[#0b0c0f] px-1.5 font-mono text-[11px] tabular-nums text-[#f2f4f8] outline-none focus:border-[#5e72ff]"
+                          className="h-7 w-full rounded border border-slate-900/10 bg-[#F4F5F8] px-1.5 font-mono text-[11px] tabular-nums text-slate-900 outline-none focus:border-indigo-500 focus:bg-white"
                         />
                       </div>
                       <div>
-                        <span className="mb-0.5 block font-mono text-[9px] text-[#666e7e]">
+                        <span className="mb-0.5 block font-mono text-[9px] font-semibold text-slate-400">
                           LH
                         </span>
                         <input
@@ -621,7 +632,7 @@ export function DesignSystemSpace() {
                               lineHeight: Number(e.target.value),
                             })
                           }
-                          className="h-7 w-full rounded border border-white/[0.08] bg-[#0b0c0f] px-1.5 font-mono text-[11px] tabular-nums text-[#f2f4f8] outline-none focus:border-[#5e72ff]"
+                          className="h-7 w-full rounded border border-slate-900/10 bg-[#F4F5F8] px-1.5 font-mono text-[11px] tabular-nums text-slate-900 outline-none focus:border-indigo-500 focus:bg-white"
                         />
                       </div>
                     </div>
@@ -634,10 +645,10 @@ export function DesignSystemSpace() {
             <section className="space-y-3">
               <div className="flex items-center justify-between">
                 <div>
-                  <h2 className="text-[14px] font-semibold text-[#f2f4f8]">
+                  <h2 className="text-[14px] font-semibold tracking-tight text-slate-900">
                     Spacing Scale
                   </h2>
-                  <p className="text-[11px] text-[#9aa2b1]">
+                  <p className="text-[11px] text-slate-500">
                     Drives Auto Layout gaps and padding tokens across every frame.
                   </p>
                 </div>
@@ -651,14 +662,14 @@ export function DesignSystemSpace() {
                       value: `${Math.min(128, nextNum * 12)}px`,
                     });
                   }}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.1] bg-[#181b23] px-3 py-1.5 text-[11px] font-medium text-[#f2f4f8] hover:border-[#5e72ff]/60"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-900/12 bg-white px-3 py-1.5 text-[11px] font-semibold text-slate-800 shadow-xs hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700"
                 >
-                  <Plus className="h-3.5 w-3.5 text-[#8fa0ff]" />
+                  <Plus className="h-3.5 w-3.5 text-indigo-600" />
                   Add Spacing
                 </button>
               </div>
 
-              <div className="divide-y divide-white/[0.06] rounded-xl border border-white/[0.08] bg-[#12141a]">
+              <div className="divide-y divide-slate-900/8 rounded-xl border border-slate-900/10 bg-white shadow-xs">
                 {doc.tokens.spacing.map((sp) => {
                   const px = parsePx(sp.value);
                   return (
@@ -669,19 +680,19 @@ export function DesignSystemSpace() {
                       <button
                         type="button"
                         onClick={() => copyText(`var(${sp.cssVar})`, sp.id)}
-                        className="flex items-center gap-1.5 text-left font-mono text-[11px] text-[#c7cdd9] hover:text-white"
+                        className="flex items-center gap-1.5 text-left font-mono text-[11px] font-medium text-slate-700 hover:text-indigo-700"
                       >
                         {copiedId === sp.id ? (
-                          <Check className="h-3 w-3 text-emerald-400" />
+                          <Check className="h-3 w-3 text-emerald-600" />
                         ) : (
-                          <Copy className="h-3 w-3 text-[#666e7e]" />
+                          <Copy className="h-3 w-3 text-slate-400" />
                         )}
                         {sp.cssVar}
                       </button>
 
                       <div className="flex items-center">
                         <div
-                          className="h-3.5 rounded-sm bg-gradient-to-r from-[#5e72ff] to-[#818cf8] transition-all"
+                          className="h-3.5 rounded-sm bg-gradient-to-r from-indigo-600 to-indigo-400 transition-all"
                           style={{ width: `${Math.max(4, Math.min(260, px * 2.5))}px` }}
                         />
                       </div>
@@ -695,7 +706,7 @@ export function DesignSystemSpace() {
                         onChange={(e) =>
                           updateSpacingToken(sp.id, { value: `${e.target.value}px` })
                         }
-                        className="h-1 w-full cursor-pointer appearance-none rounded-full bg-white/10 accent-[#5e72ff]"
+                        className="h-1 w-full cursor-pointer appearance-none rounded-full bg-slate-200 accent-indigo-600"
                       />
 
                       <input
@@ -704,7 +715,7 @@ export function DesignSystemSpace() {
                         onChange={(e) =>
                           updateSpacingToken(sp.id, { value: e.target.value })
                         }
-                        className="h-7 rounded border border-white/[0.08] bg-[#0b0c0f] px-2 text-right font-mono text-[11px] tabular-nums text-[#f2f4f8] outline-none focus:border-[#5e72ff]"
+                        className="h-7 rounded border border-slate-900/10 bg-[#F4F5F8] px-2 text-right font-mono text-[11px] tabular-nums text-slate-900 outline-none focus:border-indigo-500 focus:bg-white"
                       />
                     </div>
                   );
@@ -717,10 +728,10 @@ export function DesignSystemSpace() {
               {/* Radii Visual Cards */}
               <section className="space-y-3">
                 <div>
-                  <h2 className="text-[14px] font-semibold text-[#f2f4f8]">
+                  <h2 className="text-[14px] font-semibold tracking-tight text-slate-900">
                     Corner Radii
                   </h2>
-                  <p className="text-[11px] text-[#9aa2b1]">
+                  <p className="text-[11px] text-slate-500">
                     Border radius tokens applied to cards, inputs, and pill controls.
                   </p>
                 </div>
@@ -728,20 +739,20 @@ export function DesignSystemSpace() {
                   {doc.tokens.radii.map((r) => (
                     <div
                       key={r.id}
-                      className="rounded-xl border border-white/[0.08] bg-[#12141a] p-4"
+                      className="rounded-xl border border-slate-900/10 bg-white p-4 shadow-xs"
                     >
-                      <div className="mb-3 flex h-16 items-center justify-center rounded-lg bg-[#0b0c0f]">
+                      <div className="mb-3 flex h-16 items-center justify-center rounded-lg border border-slate-900/8 bg-[#F5F6F9]">
                         <div
-                          className="h-10 w-20 border border-[#5e72ff]/70 bg-[#5e72ff]/18 transition-all"
+                          className="h-10 w-20 border-2 border-indigo-500 bg-indigo-50 transition-all"
                           style={{ borderRadius: r.value }}
                         />
                       </div>
                       <div className="flex items-center justify-between gap-2">
                         <div>
-                          <div className="text-[12px] font-medium text-[#f2f4f8]">
+                          <div className="text-[12px] font-semibold text-slate-900">
                             {r.name}
                           </div>
-                          <div className="font-mono text-[10px] text-[#666e7e]">
+                          <div className="font-mono text-[10px] text-slate-500">
                             {r.cssVar}
                           </div>
                         </div>
@@ -751,7 +762,7 @@ export function DesignSystemSpace() {
                           onChange={(e) =>
                             updateRadiusToken(r.id, { value: e.target.value })
                           }
-                          className="h-7 w-16 rounded border border-white/[0.08] bg-[#0b0c0f] px-1.5 text-right font-mono text-[11px] tabular-nums text-[#f2f4f8] outline-none focus:border-[#5e72ff]"
+                          className="h-7 w-16 rounded border border-slate-900/10 bg-[#F4F5F8] px-1.5 text-right font-mono text-[11px] tabular-nums text-slate-900 outline-none focus:border-indigo-500 focus:bg-white"
                         />
                       </div>
                     </div>
@@ -762,10 +773,10 @@ export function DesignSystemSpace() {
               {/* Shadows Live Preview Cards */}
               <section className="space-y-3">
                 <div>
-                  <h2 className="text-[14px] font-semibold text-[#f2f4f8]">
+                  <h2 className="text-[14px] font-semibold tracking-tight text-slate-900">
                     Elevation &amp; Glow Shadows
                   </h2>
-                  <p className="text-[11px] text-[#9aa2b1]">
+                  <p className="text-[11px] text-slate-500">
                     Live-rendered box-shadow tokens for cards, modals, and accent focus.
                   </p>
                 </div>
@@ -773,20 +784,20 @@ export function DesignSystemSpace() {
                   {doc.tokens.shadows.map((sh) => (
                     <div
                       key={sh.id}
-                      className="flex items-center gap-4 rounded-xl border border-white/[0.08] bg-[#12141a] p-4"
+                      className="flex items-center gap-4 rounded-xl border border-slate-900/10 bg-white p-4 shadow-xs"
                     >
-                      <div className="flex h-16 w-24 shrink-0 items-center justify-center rounded-lg bg-[#0b0c0f]">
+                      <div className="flex h-16 w-24 shrink-0 items-center justify-center rounded-lg border border-slate-900/8 bg-[#F5F6F9]">
                         <div
-                          className="h-9 w-14 rounded-lg border border-white/10 bg-[#1c202b]"
+                          className="h-9 w-14 rounded-lg border border-slate-900/10 bg-white"
                           style={{ boxShadow: sh.value }}
                         />
                       </div>
                       <div className="min-w-0 flex-1 space-y-1.5">
                         <div className="flex items-center justify-between">
-                          <span className="text-[12px] font-semibold text-[#f2f4f8]">
+                          <span className="text-[12px] font-semibold text-slate-900">
                             {sh.name}
                           </span>
-                          <span className="font-mono text-[10px] text-[#666e7e]">
+                          <span className="font-mono text-[10px] text-slate-500">
                             {sh.cssVar}
                           </span>
                         </div>
@@ -796,7 +807,7 @@ export function DesignSystemSpace() {
                           onChange={(e) =>
                             updateShadowToken(sh.id, { value: e.target.value })
                           }
-                          className="h-7 w-full rounded border border-white/[0.08] bg-[#0b0c0f] px-2 font-mono text-[10px] text-[#d4d9e3] outline-none focus:border-[#5e72ff]"
+                          className="h-7 w-full rounded border border-slate-900/10 bg-[#F4F5F8] px-2 font-mono text-[10px] text-slate-800 outline-none focus:border-indigo-500 focus:bg-white"
                         />
                       </div>
                     </div>
@@ -814,14 +825,14 @@ export function DesignSystemSpace() {
       {subTab === "specimen" && (
         <div className="grid flex-1 grid-cols-1 overflow-hidden lg:grid-cols-[380px_1fr]">
           {/* Left Workbench Column: Curated Pairings + Role Explorer */}
-          <div className="flex flex-col overflow-y-auto border-r border-white/[0.08] bg-[#12141a] p-4">
+          <div className="flex flex-col overflow-y-auto border-r border-slate-900/10 bg-white p-4">
             {/* Curated Studio Pairings */}
             <div className="mb-5">
               <div className="mb-2 flex items-center justify-between">
-                <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-[#9aa2b1]">
+                <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-slate-500">
                   Curated Studio Pairings
                 </span>
-                <span className="font-mono text-[9px] text-[#666e7e]">
+                <span className="font-mono text-[9px] text-slate-400">
                   Hover to audition
                 </span>
               </div>
@@ -850,25 +861,25 @@ export function DesignSystemSpace() {
                       onClick={() => handleSelectPreset(preset)}
                       className={`group flex items-center justify-between rounded-lg border px-3 py-2 text-left transition-all ${
                         isCurrent
-                          ? "border-[#5e72ff] bg-[#5e72ff]/14"
-                          : "border-white/[0.06] bg-[#181b23] hover:border-white/[0.16] hover:bg-[#1e222e]"
+                          ? "border-indigo-300 bg-indigo-50"
+                          : "border-slate-900/8 bg-[#F8F9FB] hover:border-slate-900/18 hover:bg-[#F4F5F8]"
                       }`}
                     >
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2">
-                          <span className="text-[12px] font-semibold text-[#f2f4f8]">
+                          <span className="text-[12px] font-semibold text-slate-900">
                             {preset.name}
                           </span>
-                          <span className="rounded bg-white/[0.06] px-1.5 py-0.5 text-[9px] text-[#9aa2b1]">
+                          <span className="rounded border border-slate-900/8 bg-white px-1.5 py-0.5 text-[9px] font-medium text-slate-600">
                             {preset.mood}
                           </span>
                         </div>
-                        <div className="mt-0.5 truncate text-[10px] text-[#666e7e]">
+                        <div className="mt-0.5 truncate text-[10px] text-slate-500">
                           {preset.subtitle}
                         </div>
                       </div>
                       {isCurrent && (
-                        <Check className="h-3.5 w-3.5 shrink-0 text-[#8fa0ff]" />
+                        <Check className="h-3.5 w-3.5 shrink-0 text-indigo-600" />
                       )}
                     </button>
                   );
@@ -878,10 +889,10 @@ export function DesignSystemSpace() {
 
             {/* Individual Role Selectors + Live FontExplorer */}
             <div className="space-y-2.5">
-              <div className="text-[10px] font-semibold uppercase tracking-[0.08em] text-[#9aa2b1]">
+              <div className="text-[10px] font-semibold uppercase tracking-[0.08em] text-slate-500">
                 Customize Individual Roles
               </div>
-              <div className="grid grid-cols-4 gap-1 rounded-lg border border-white/[0.08] bg-[#0b0c0f] p-1">
+              <div className="grid grid-cols-4 gap-1 rounded-lg border border-slate-900/10 bg-[#F4F5F8] p-1">
                 {(
                   [
                     { id: "display" as const, label: "Display" },
@@ -894,10 +905,10 @@ export function DesignSystemSpace() {
                     key={role.id}
                     type="button"
                     onClick={() => setActiveRole(role.id)}
-                    className={`rounded-md py-1 text-[10px] font-medium transition-colors ${
+                    className={`rounded-md py-1 text-[10px] font-semibold transition-colors ${
                       activeRole === role.id
-                        ? "bg-[#5e72ff] text-white"
-                        : "text-[#9aa2b1] hover:text-white"
+                        ? "bg-white text-indigo-700 shadow-xs ring-1 ring-slate-900/10"
+                        : "text-slate-500 hover:text-slate-900"
                     }`}
                   >
                     {role.label}
@@ -924,9 +935,9 @@ export function DesignSystemSpace() {
           </div>
 
           {/* Right Stage Column: Giant Live Editorial Specimen */}
-          <div className="flex flex-col overflow-y-auto bg-[#0b0c0f] studio-canvas-grid">
+          <div className="flex flex-col overflow-y-auto bg-[#F5F6F9]">
             {/* Sticky Action & Variable Axis Strip */}
-            <div className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] bg-[#12141a]/92 px-6 py-3 backdrop-blur-md">
+            <div className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-3 border-b border-slate-900/10 bg-white/95 px-6 py-3 backdrop-blur-md">
               <div className="flex flex-wrap items-center gap-2 text-[10px]">
                 {(
                   [
@@ -938,12 +949,12 @@ export function DesignSystemSpace() {
                 ).map((chip) => (
                   <span
                     key={chip.label}
-                    className="inline-flex items-center gap-1.5 rounded-md border border-white/[0.08] bg-[#181b23] px-2 py-1"
+                    className="inline-flex items-center gap-1.5 rounded-md border border-slate-900/10 bg-[#F4F5F8] px-2 py-1"
                   >
-                    <span className="font-mono text-[9px] uppercase text-[#666e7e]">
+                    <span className="font-mono text-[9px] font-semibold uppercase text-slate-400">
                       {chip.label}
                     </span>
-                    <span className="font-medium text-[#f2f4f8]">{chip.val}</span>
+                    <span className="font-semibold text-slate-900">{chip.val}</span>
                   </span>
                 ))}
               </div>
@@ -951,7 +962,7 @@ export function DesignSystemSpace() {
               <button
                 type="button"
                 onClick={handleApplyPairingToDesignSystem}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[#5e72ff] px-3.5 py-1.5 text-[11px] font-semibold text-white shadow-[0_0_24px_rgba(94,114,255,0.35)] transition-colors hover:bg-[#4e62f5]"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-1.5 text-[11px] font-semibold text-white shadow-sm transition-colors hover:bg-indigo-700"
               >
                 <Sparkles className="h-3.5 w-3.5" />
                 Apply Pairing to Design System
@@ -959,9 +970,9 @@ export function DesignSystemSpace() {
             </div>
 
             {/* Live Variable Axis Micro Bar */}
-            <div className="flex flex-wrap items-center gap-6 border-b border-white/[0.06] bg-[#12141a]/50 px-6 py-2.5 text-[10px]">
+            <div className="flex flex-wrap items-center gap-6 border-b border-slate-900/8 bg-[#F8F9FB] px-6 py-2.5 text-[10px]">
               <div className="flex items-center gap-2">
-                <span className="font-mono text-[#9aa2b1]">wght</span>
+                <span className="font-mono font-semibold text-slate-500">wght</span>
                 <input
                   type="range"
                   min={100}
@@ -971,14 +982,14 @@ export function DesignSystemSpace() {
                   onChange={(e) =>
                     setSpecimenAxes((a) => ({ ...a, wght: Number(e.target.value) }))
                   }
-                  className="h-1 w-24 cursor-pointer appearance-none rounded-full bg-white/15 accent-[#5e72ff]"
+                  className="h-1 w-24 cursor-pointer appearance-none rounded-full bg-slate-200 accent-indigo-600"
                 />
-                <span className="w-7 font-mono tabular-nums text-[#f2f4f8]">
+                <span className="w-7 font-mono font-medium tabular-nums text-slate-900">
                   {specimenAxes.wght ?? 400}
                 </span>
               </div>
               <div className="flex items-center gap-2">
-                <span className="font-mono text-[#9aa2b1]">opsz</span>
+                <span className="font-mono font-semibold text-slate-500">opsz</span>
                 <input
                   type="range"
                   min={8}
@@ -987,14 +998,14 @@ export function DesignSystemSpace() {
                   onChange={(e) =>
                     setSpecimenAxes((a) => ({ ...a, opsz: Number(e.target.value) }))
                   }
-                  className="h-1 w-24 cursor-pointer appearance-none rounded-full bg-white/15 accent-[#5e72ff]"
+                  className="h-1 w-24 cursor-pointer appearance-none rounded-full bg-slate-200 accent-indigo-600"
                 />
-                <span className="w-7 font-mono tabular-nums text-[#f2f4f8]">
+                <span className="w-7 font-mono font-medium tabular-nums text-slate-900">
                   {specimenAxes.opsz ?? 64}
                 </span>
               </div>
               <div className="flex items-center gap-2">
-                <span className="font-mono text-[#9aa2b1]">slnt</span>
+                <span className="font-mono font-semibold text-slate-500">slnt</span>
                 <input
                   type="range"
                   min={-12}
@@ -1003,31 +1014,31 @@ export function DesignSystemSpace() {
                   onChange={(e) =>
                     setSpecimenAxes((a) => ({ ...a, slnt: Number(e.target.value) }))
                   }
-                  className="h-1 w-20 cursor-pointer appearance-none rounded-full bg-white/15 accent-[#5e72ff]"
+                  className="h-1 w-20 cursor-pointer appearance-none rounded-full bg-slate-200 accent-indigo-600"
                 />
-                <span className="w-7 font-mono tabular-nums text-[#f2f4f8]">
+                <span className="w-7 font-mono font-medium tabular-nums text-slate-900">
                   {specimenAxes.slnt ?? 0}
                 </span>
               </div>
             </div>
 
-            {/* Editorial Specimen Canvas */}
+            {/* Editorial Specimen Canvas — Clean White Editorial Specimen Sheet */}
             <div className="flex-1 p-8">
-              <div className="studio-doc-root mx-auto max-w-[880px] overflow-hidden rounded-2xl border border-white/[0.1] bg-[var(--color-surface,#14161D)] shadow-[0_28px_80px_rgba(0,0,0,0.55)]">
+              <div className="studio-doc-root mx-auto max-w-[880px] overflow-hidden rounded-2xl border border-slate-900/10 bg-white shadow-[0_20px_56px_rgba(15,23,42,0.08)]">
                 {/* Editorial Top Masthead */}
-                <div className="flex items-center justify-between border-b border-white/[0.08] px-8 py-4">
+                <div className="flex items-center justify-between border-b border-slate-900/8 px-8 py-4">
                   <span
-                    className="uppercase tracking-[0.14em] text-[var(--color-accent,#6366F1)]"
+                    className="uppercase tracking-[0.14em] text-indigo-600"
                     style={{
                       fontFamily: `"${effectivePairing.mono}", monospace`,
                       fontSize: "11px",
-                      fontWeight: 500,
+                      fontWeight: 600,
                     }}
                   >
                     ATELIER SPECIMEN · ISSUE 04 / 2026
                   </span>
                   <span
-                    className="text-[var(--color-text-muted,#9DA5B8)]"
+                    className="text-slate-500"
                     style={{
                       fontFamily: `"${effectivePairing.mono}", monospace`,
                       fontSize: "11px",
@@ -1045,7 +1056,7 @@ export function DesignSystemSpace() {
                 {/* Hero Statement */}
                 <div className="space-y-6 px-8 py-10">
                   <h2
-                    className="text-[var(--color-text,#F5F7FA)] transition-all"
+                    className="text-slate-950 transition-all"
                     style={{
                       fontFamily: `"${effectivePairing.display}", serif`,
                       fontSize: "64px",
@@ -1060,7 +1071,7 @@ export function DesignSystemSpace() {
                   </h2>
 
                   <h3
-                    className="max-w-[680px] text-[var(--color-text,#F5F7FA)]/90 transition-all"
+                    className="max-w-[680px] text-slate-800 transition-all"
                     style={{
                       fontFamily: `"${effectivePairing.heading}", sans-serif`,
                       fontSize: "26px",
@@ -1075,7 +1086,7 @@ export function DesignSystemSpace() {
 
                   <div className="grid grid-cols-1 gap-6 pt-2 md:grid-cols-2">
                     <p
-                      className="text-[var(--color-text-muted,#9DA5B8)]"
+                      className="text-slate-600"
                       style={{
                         fontFamily: `"${effectivePairing.body}", sans-serif`,
                         fontSize: "15px",
@@ -1089,7 +1100,7 @@ export function DesignSystemSpace() {
                       Zero translation drift between the studio canvas and shipping code.
                     </p>
                     <p
-                      className="text-[var(--color-text-muted,#9DA5B8)]"
+                      className="text-slate-600"
                       style={{
                         fontFamily: `"${effectivePairing.body}", sans-serif`,
                         fontSize: "15px",
@@ -1106,10 +1117,10 @@ export function DesignSystemSpace() {
                 </div>
 
                 {/* Tabular Numbers Telemetry Table */}
-                <div className="border-t border-white/[0.08] bg-[var(--color-canvas,#0B0C10)]/60 px-8 py-6">
+                <div className="border-t border-slate-900/8 bg-[#F8F9FB] px-8 py-6">
                   <div className="mb-3 flex items-center justify-between">
                     <span
-                      className="uppercase tracking-[0.12em] text-[var(--color-text-muted,#9DA5B8)]"
+                      className="uppercase tracking-[0.12em] text-slate-500"
                       style={{
                         fontFamily: `"${effectivePairing.mono}", monospace`,
                         fontSize: "10px",
@@ -1118,7 +1129,7 @@ export function DesignSystemSpace() {
                       TABULAR NUMERALS · OPENTYPE TNUM SPECIMEN
                     </span>
                     <span
-                      className="rounded-full bg-[var(--color-accent,#6366F1)]/15 px-2.5 py-0.5 text-[var(--color-accent,#6366F1)]"
+                      className="rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 font-medium text-indigo-700"
                       style={{
                         fontFamily: `"${effectivePairing.mono}", monospace`,
                         fontSize: "10px",
@@ -1128,14 +1139,14 @@ export function DesignSystemSpace() {
                     </span>
                   </div>
 
-                  <div className="overflow-hidden rounded-xl border border-white/[0.08]">
+                  <div className="overflow-hidden rounded-xl border border-slate-900/10 bg-white">
                     <table className="w-full text-left">
                       <thead>
-                        <tr className="border-b border-white/[0.08] bg-white/[0.02]">
+                        <tr className="border-b border-slate-900/8 bg-[#F8F9FB]">
                           {["System Layer", "Role", "Latency", "Conversion"].map((h) => (
                             <th
                               key={h}
-                              className="px-4 py-2.5 text-[10px] font-medium uppercase tracking-wider text-[var(--color-text-muted,#9DA5B8)]"
+                              className="px-4 py-2.5 text-[10px] font-semibold uppercase tracking-wider text-slate-500"
                               style={{
                                 fontFamily: `"${effectivePairing.mono}", monospace`,
                               }}
@@ -1145,7 +1156,7 @@ export function DesignSystemSpace() {
                           ))}
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-white/[0.06]">
+                      <tbody className="divide-y divide-slate-900/8">
                         {[
                           {
                             name: "Hero Artboard · 1440px",
@@ -1166,9 +1177,9 @@ export function DesignSystemSpace() {
                             rate: "+31.08%",
                           },
                         ].map((row) => (
-                          <tr key={row.name} className="hover:bg-white/[0.02]">
+                          <tr key={row.name} className="hover:bg-[#F8F9FB]">
                             <td
-                              className="px-4 py-2.5 text-[13px] font-medium text-[var(--color-text,#F5F7FA)]"
+                              className="px-4 py-2.5 text-[13px] font-medium text-slate-900"
                               style={{
                                 fontFamily: `"${effectivePairing.body}", sans-serif`,
                               }}
@@ -1176,7 +1187,7 @@ export function DesignSystemSpace() {
                               {row.name}
                             </td>
                             <td
-                              className="px-4 py-2.5 text-[12px] text-[var(--color-text-muted,#9DA5B8)]"
+                              className="px-4 py-2.5 text-[12px] text-slate-500"
                               style={{
                                 fontFamily: `"${effectivePairing.mono}", monospace`,
                               }}
@@ -1184,7 +1195,7 @@ export function DesignSystemSpace() {
                               {row.role}
                             </td>
                             <td
-                              className="px-4 py-2.5 text-[12px] text-[var(--color-text,#F5F7FA)]"
+                              className="px-4 py-2.5 text-[12px] text-slate-800"
                               style={{
                                 fontFamily: `"${effectivePairing.mono}", monospace`,
                                 fontFeatureSettings: '"tnum" 1',
@@ -1193,7 +1204,7 @@ export function DesignSystemSpace() {
                               {row.ms}
                             </td>
                             <td
-                              className="px-4 py-2.5 text-[12px] font-medium text-emerald-400"
+                              className="px-4 py-2.5 text-[12px] font-semibold text-emerald-700"
                               style={{
                                 fontFamily: `"${effectivePairing.mono}", monospace`,
                                 fontFeatureSettings: '"tnum" 1',

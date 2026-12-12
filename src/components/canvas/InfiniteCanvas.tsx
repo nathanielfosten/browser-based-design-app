@@ -639,6 +639,16 @@ export const InfiniteCanvas: React.FC<InfiniteCanvasProps> = ({
       {/* Scoped Live Design Tokens & Interactive State CSS */}
       <style dangerouslySetInnerHTML={{ __html: compiledScopedCss }} />
 
+      {/* Top-Left Workspace Context Pill */}
+      {activePage && (
+        <div className="pointer-events-none absolute top-3.5 left-4 z-30 flex items-center gap-2 rounded-full border border-slate-900/12 bg-white/92 px-3 py-1.5 text-[11px] font-medium text-slate-700 shadow-[0_4px_16px_rgba(15,23,42,0.08)] backdrop-blur-md">
+          <span className="h-2 w-2 rounded-full bg-indigo-600" />
+          <span className="text-slate-500">Pages</span>
+          <span className="text-slate-300">·</span>
+          <span className="font-semibold text-slate-900">{activePage.name}</span>
+        </div>
+      )}
+
       {/* GPU-Accelerated Infinite Stage */}
       <div
         ref={stageRef}
@@ -665,7 +675,7 @@ export const InfiniteCanvas: React.FC<InfiniteCanvasProps> = ({
 
               return (
                 <div key={bp} className="flex flex-col">
-                  {/* Sleek Studio Artboard Header */}
+                  {/* Sleek Light Studio Artboard Header */}
                   <div
                     data-artboard-header={bp}
                     onClick={(e) => {
@@ -673,38 +683,37 @@ export const InfiniteCanvas: React.FC<InfiniteCanvasProps> = ({
                       setActiveBreakpoint(bp);
                       setSelectedNodeIds([activePage.rootNodeId], bp);
                     }}
-                    className={`mb-3 flex cursor-pointer items-center justify-between rounded-lg border px-3 py-1.5 transition-colors ${
+                    className={`mb-3 flex cursor-pointer items-center justify-between rounded-xl border px-3 py-1.5 transition-all ${
                       isActiveBp
-                        ? "border-[#5e72ff]/50 bg-[#181b23]/95 text-[#f2f4f8] shadow-[0_0_0_1px_rgba(94,114,255,0.2)]"
-                        : "border-white/[0.08] bg-[#12141a]/85 text-[#9aa2b1] hover:border-white/[0.16] hover:text-[#f2f4f8]"
+                        ? "border-indigo-500/40 bg-white text-slate-900 shadow-[0_4px_14px_rgba(79,70,229,0.10)]"
+                        : "border-slate-900/10 bg-white/85 text-slate-600 shadow-[0_2px_8px_rgba(15,23,42,0.04)] hover:border-slate-900/20 hover:bg-white hover:text-slate-900"
                     }`}
                   >
                     <div className="flex items-center gap-2">
                       <Icon
                         className={`h-3.5 w-3.5 ${
-                          isActiveBp ? "text-[#818cf8]" : "text-[#666e7e]"
+                          isActiveBp ? "text-indigo-600" : "text-slate-400"
                         }`}
                       />
-                      <span className="font-mono text-[11px] font-medium tracking-tight tabular-nums">
-                        {BREAKPOINT_LABELS[bp]}
-                      </span>
-                      <span className="text-[11px] text-[#666e7e]">·</span>
-                      <span className="text-[11px] text-[#9aa2b1]">
+                      <span className="text-[11.5px] font-semibold text-slate-800">
                         {activePage.name}
+                      </span>
+                      <span className="rounded-md border border-slate-900/10 bg-white/90 px-1.5 py-0.5 font-mono text-[10.5px] font-medium text-slate-600 tabular-nums">
+                        {BREAKPOINT_LABELS[bp]}
                       </span>
                     </div>
 
                     <div className="flex items-center gap-1.5">
                       {bp === "desktop" ? (
-                        <span className="rounded bg-white/[0.06] px-1.5 py-0.5 text-[10px] font-medium text-[#9aa2b1]">
+                        <span className="rounded-md border border-slate-900/8 bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-600">
                           Base
                         </span>
                       ) : overrideCount > 0 ? (
-                        <span className="rounded bg-[#5e72ff]/18 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#a5b4fc] tabular-nums">
+                        <span className="rounded-md border border-amber-300/80 bg-amber-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-amber-800 tabular-nums">
                           {overrideCount} {overrideCount === 1 ? "override" : "overrides"}
                         </span>
                       ) : (
-                        <span className="rounded bg-white/[0.04] px-1.5 py-0.5 text-[10px] text-[#666e7e]">
+                        <span className="rounded-md bg-slate-100/80 px-1.5 py-0.5 text-[10px] text-slate-500">
                           Cascades from {bp === "tablet" ? "Desktop" : "Tablet"}
                         </span>
                       )}
@@ -714,10 +723,8 @@ export const InfiniteCanvas: React.FC<InfiniteCanvasProps> = ({
                   {/* Live HTML/CSS Artboard Frame */}
                   <div
                     data-artboard-breakpoint={bp}
-                    className={`studio-doc-root relative rounded-[2px] bg-[#0b0c10] shadow-[0_28px_90px_rgba(0,0,0,0.68)] transition-shadow ${
-                      isActiveBp
-                        ? "ring-1 ring-[#5e72ff]/35"
-                        : "ring-1 ring-white/[0.08]"
+                    className={`studio-doc-root relative rounded-[4px] border border-slate-900/12 bg-white shadow-[0_16px_48px_rgba(15,23,42,0.10)] transition-shadow ${
+                      isActiveBp ? "ring-2 ring-indigo-500/40" : ""
                     }`}
                     style={{
                       width: `${artboardWidth}px`,
@@ -750,7 +757,7 @@ export const InfiniteCanvas: React.FC<InfiniteCanvasProps> = ({
             })}
           </div>
         ) : (
-          <div className="flex h-[540px] w-[820px] items-center justify-center rounded-xl border border-dashed border-white/[0.08] bg-[#12141a]/60 text-[12px] text-[#9aa2b1]">
+          <div className="flex h-[540px] w-[820px] items-center justify-center rounded-2xl border border-dashed border-slate-900/15 bg-white/80 text-[12px] text-slate-500 shadow-sm">
             No active page found. Create a page from the top bar to begin.
           </div>
         )}
@@ -773,14 +780,14 @@ export const InfiniteCanvas: React.FC<InfiniteCanvasProps> = ({
       {/* Minimal Bottom-Right Canvas Zoom HUD */}
       <div
         onPointerDown={(e) => e.stopPropagation()}
-        className="absolute right-4 bottom-4 z-40 flex items-center gap-0.5 rounded-lg border border-white/[0.08] bg-[#12141a]/90 p-1 shadow-[0_8px_28px_rgba(0,0,0,0.5)] backdrop-blur-md"
+        className="absolute right-4 bottom-4 z-40 flex items-center gap-0.5 rounded-xl border border-slate-900/12 bg-white/95 p-1 text-slate-700 shadow-lg backdrop-blur-md"
       >
         <button
           type="button"
           onClick={() =>
             setViewport({ zoom: Math.max(0.15, +(viewport.zoom - 0.1).toFixed(2)) })
           }
-          className="flex h-6 w-6 cursor-pointer items-center justify-center rounded text-[#9aa2b1] transition-colors hover:bg-white/[0.07] hover:text-[#f2f4f8]"
+          className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-lg text-slate-600 transition-colors hover:bg-slate-900/[0.06] hover:text-slate-900"
           title="Zoom Out"
         >
           <Minus className="h-3 w-3" />
@@ -789,7 +796,7 @@ export const InfiniteCanvas: React.FC<InfiniteCanvasProps> = ({
         <button
           type="button"
           onClick={zoomTo100}
-          className="min-w-[44px] cursor-pointer rounded px-1.5 py-1 text-center font-mono text-[11px] font-medium text-[#f2f4f8] tabular-nums transition-colors hover:bg-white/[0.07]"
+          className="min-w-[44px] cursor-pointer rounded-lg px-1.5 py-1 text-center font-mono text-[11px] font-semibold text-slate-800 tabular-nums transition-colors hover:bg-slate-900/[0.06]"
           title="Reset to 100%"
         >
           {Math.round(viewport.zoom * 100)}%
@@ -800,18 +807,18 @@ export const InfiniteCanvas: React.FC<InfiniteCanvasProps> = ({
           onClick={() =>
             setViewport({ zoom: Math.min(4, +(viewport.zoom + 0.1).toFixed(2)) })
           }
-          className="flex h-6 w-6 cursor-pointer items-center justify-center rounded text-[#9aa2b1] transition-colors hover:bg-white/[0.07] hover:text-[#f2f4f8]"
+          className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-lg text-slate-600 transition-colors hover:bg-slate-900/[0.06] hover:text-slate-900"
           title="Zoom In"
         >
           <Plus className="h-3 w-3" />
         </button>
 
-        <div className="mx-0.5 h-3.5 w-[1px] bg-white/[0.08]" />
+        <div className="mx-0.5 h-3.5 w-[1px] bg-slate-900/10" />
 
         <button
           type="button"
           onClick={zoomToFit}
-          className="flex h-6 cursor-pointer items-center gap-1 rounded px-2 text-[11px] font-medium text-[#9aa2b1] transition-colors hover:bg-white/[0.07] hover:text-[#f2f4f8]"
+          className="flex h-6 cursor-pointer items-center gap-1 rounded-lg px-2 text-[11px] font-medium text-slate-600 transition-colors hover:bg-slate-900/[0.06] hover:text-slate-900"
           title="Zoom to Fit All Breakpoints"
         >
           <Maximize2 className="h-3 w-3" />

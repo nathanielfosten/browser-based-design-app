@@ -34,15 +34,12 @@ export default function AtelierStudioPage() {
   const activeTool = useStudioStore((s) => s.activeTool);
   const [commentsDrawerOpen, setCommentsDrawerOpen] = useState(false);
 
-  // Register global Figma-standard keyboard shortcuts
   useStudioShortcuts();
 
-  // Hydrate default / persisted project on first mount
   useEffect(() => {
     void hydrateProject("default");
   }, [hydrateProject]);
 
-  // Ensure all fonts referenced by typography tokens are loaded cleanly
   useEffect(() => {
     const families = doc.tokens.typography
       .map((t) => t.fontFamily)
@@ -55,17 +52,17 @@ export default function AtelierStudioPage() {
   const openCommentCount = doc.comments.filter((c) => !c.resolved).length;
 
   return (
-    <div className="h-screen w-screen flex flex-col bg-[#0b0c0f] text-[#f2f4f8] overflow-hidden select-none">
+    <div className="h-screen w-screen flex flex-col bg-[#e5e7ec] text-[#111827] overflow-hidden select-none">
       {/* Top Studio Bar & Tool Rail */}
       <TopBar />
 
       {/* Main 3-Pane Studio Workspace */}
       <div className="flex-1 flex min-h-0 overflow-hidden relative">
-        {/* Left Sidebar: AI Studio Chat (3 Variations) + Layers/Pages */}
+        {/* Left Sidebar: AI Studio + Pages + Components */}
         <LeftSidebar />
 
         {/* Center Stage: Pages Canvas | Components Matrix | Design System & Type Lab */}
-        <main className="flex-1 min-w-0 relative flex flex-col overflow-hidden bg-[#0b0c0f]">
+        <main className="flex-1 min-w-0 relative flex flex-col overflow-hidden bg-[#e5e7ec]">
           {activeSpace === "pages" && (
             <InfiniteCanvas
               renderArtboardOverlay={(args) => (
@@ -93,19 +90,19 @@ export default function AtelierStudioPage() {
                 <button
                   type="button"
                   onClick={() => setCommentsDrawerOpen(true)}
-                  className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#12141a]/95 border border-white/[0.08] text-[11px] font-medium text-[#d4d8e4] hover:text-white hover:border-white/[0.16] shadow-lg backdrop-blur-md transition-colors cursor-pointer"
+                  className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white/95 border border-slate-900/12 text-[11px] font-medium text-slate-700 hover:text-slate-950 hover:border-slate-900/22 shadow-md backdrop-blur-md transition-colors cursor-pointer"
                   title="Open comment threads drawer"
                 >
-                  <MessageSquare className="w-3.5 h-3.5 text-[#5e72ff]" />
+                  <MessageSquare className="w-3.5 h-3.5 text-indigo-600" />
                   <span>Threads</span>
                   {openCommentCount > 0 && (
-                    <span className="px-1.5 py-0.2 rounded-full bg-[#5e72ff]/20 text-[#9aa8ff] text-[10px] tabular-nums">
+                    <span className="px-1.5 py-0.2 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-mono tabular-nums">
                       {openCommentCount}
                     </span>
                   )}
                 </button>
               ) : (
-                <div className="w-[300px] max-h-[calc(100vh-120px)] rounded-xl overflow-hidden border border-white/[0.10] bg-[#12141a]/98 shadow-2xl backdrop-blur-xl">
+                <div className="w-[300px] max-h-[calc(100vh-120px)] rounded-xl overflow-hidden border border-slate-900/12 bg-white shadow-2xl">
                   <CommentsPanel onClose={() => setCommentsDrawerOpen(false)} />
                 </div>
               )}
@@ -133,14 +130,14 @@ export default function AtelierStudioPage() {
       {toastMessage && (
         <div
           role="status"
-          className="fixed bottom-5 left-1/2 -translate-x-1/2 z-[120] flex items-center gap-2 px-3.5 py-2 rounded-full bg-[#181b23]/95 border border-white/[0.12] text-[12px] font-medium text-[#f2f4f8] shadow-2xl backdrop-blur-md animate-in fade-in slide-in-from-bottom-2 duration-150"
+          className="fixed bottom-5 left-1/2 -translate-x-1/2 z-[120] flex items-center gap-2 px-3.5 py-2 rounded-full bg-slate-900 text-white text-[12px] font-medium shadow-xl"
         >
-          <span className="w-1.5 h-1.5 rounded-full bg-[#5e72ff]" />
+          <span className="w-1.5 h-1.5 rounded-full bg-indigo-400" />
           <span>{toastMessage}</span>
           <button
             type="button"
             onClick={() => showToast(null)}
-            className="ml-1 text-[#9aa2b1] hover:text-white transition-colors"
+            className="ml-1 text-slate-400 hover:text-white transition-colors"
             aria-label="Dismiss notification"
           >
             <X className="w-3 h-3" />

@@ -141,10 +141,38 @@ export function TopBar() {
     setRenaming(false);
   };
 
-  const spaces: Array<{ id: StudioSpace; label: string; icon: React.ReactNode }> = [
-    { id: "pages", label: "Pages", icon: <LayoutTemplate className="w-3 h-3" /> },
-    { id: "components", label: "Components", icon: <Diamond className="w-3 h-3" /> },
-    { id: "tokens", label: "Design System", icon: <Palette className="w-3 h-3" /> },
+  const spaces: Array<{
+    id: StudioSpace;
+    label: string;
+    icon: React.ReactNode;
+    activeClass: string;
+    activeIconClass: string;
+    dotClass: string;
+  }> = [
+    {
+      id: "pages",
+      label: "Pages",
+      icon: <LayoutTemplate className="w-3 h-3" />,
+      activeClass: "bg-white text-indigo-700 ring-1 ring-indigo-500/25 shadow-xs",
+      activeIconClass: "text-indigo-600",
+      dotClass: "bg-indigo-600",
+    },
+    {
+      id: "components",
+      label: "Components",
+      icon: <Diamond className="w-3 h-3" />,
+      activeClass: "bg-white text-purple-700 ring-1 ring-purple-500/25 shadow-xs",
+      activeIconClass: "text-purple-600",
+      dotClass: "bg-purple-600",
+    },
+    {
+      id: "tokens",
+      label: "Design System",
+      icon: <Palette className="w-3 h-3" />,
+      activeClass: "bg-white text-emerald-700 ring-1 ring-emerald-500/25 shadow-xs",
+      activeIconClass: "text-emerald-600",
+      dotClass: "bg-emerald-600",
+    },
   ];
 
   const renderToolBtn = (
@@ -162,8 +190,8 @@ export function TopBar() {
         title={`${label} (${shortcut})`}
         className={`relative flex items-center justify-center w-7 h-7 rounded-md transition-colors cursor-pointer ${
           isActive
-            ? "bg-[#5e72ff] text-white shadow-sm"
-            : "text-[#9aa2b1] hover:text-white hover:bg-white/[0.06]"
+            ? "bg-indigo-600 text-white shadow-xs"
+            : "text-slate-600 hover:text-slate-900 hover:bg-white/90"
         }`}
       >
         {icon}
@@ -172,16 +200,16 @@ export function TopBar() {
   };
 
   return (
-    <header className="h-[46px] shrink-0 bg-[#12141a] border-b border-white/[0.08] px-2.5 flex items-center justify-between gap-2 select-none z-40">
+    <header className="h-[46px] shrink-0 bg-white border-b border-slate-900/10 px-2.5 flex items-center justify-between gap-2 select-none z-40">
       {/* LEFT: Atelier Monogram + Project Switcher + Space Switcher */}
       <div className="flex items-center gap-1.5 min-w-0 shrink-0">
         {/* Atelier Monogram */}
         <div
-          className="w-7 h-7 rounded-lg bg-[#181b23] border border-white/[0.1] flex items-center justify-center shrink-0"
+          className="w-7 h-7 rounded-lg bg-slate-900 border border-slate-900/15 shadow-2xs flex items-center justify-center shrink-0"
           title="Atelier — HTML/CSS-Native Design Studio"
         >
           <span className="font-mono text-[12px] font-bold tracking-tight text-white">
-            A<span className="text-[#5e72ff]">.</span>
+            A<span className="text-indigo-400">.</span>
           </span>
         </div>
 
@@ -190,19 +218,19 @@ export function TopBar() {
           <button
             type="button"
             onClick={() => setProjectMenuOpen((v) => !v)}
-            className="flex items-center gap-1 px-1.5 py-1 rounded-md hover:bg-white/[0.06] text-[11.5px] font-medium text-[#f2f4f8] max-w-[126px] xl:max-w-[180px] transition-colors cursor-pointer"
+            className="flex items-center gap-1 px-1.5 py-1 rounded-md hover:bg-[#F3F4F7] text-[11.5px] font-medium text-slate-900 max-w-[126px] xl:max-w-[180px] transition-colors cursor-pointer"
           >
             <span className="truncate">{doc.name}</span>
             {isSaving && (
-              <span className="w-1.5 h-1.5 rounded-full bg-[#5e72ff] animate-pulse shrink-0" />
+              <span className="w-1.5 h-1.5 rounded-full bg-indigo-600 animate-pulse shrink-0" />
             )}
-            <ChevronDown className="w-3.5 h-3.5 text-[#666e7e] shrink-0" />
+            <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
           </button>
 
           {projectMenuOpen && (
-            <div className="absolute left-0 top-full mt-1.5 w-64 rounded-xl bg-[#161922] border border-white/[0.10] shadow-2xl p-1.5 z-50">
+            <div className="absolute left-0 top-full mt-1.5 w-64 rounded-xl bg-white border border-slate-900/12 shadow-xl shadow-slate-900/10 p-1.5 z-50">
               {/* Inline Rename */}
-              <div className="px-2 py-1.5 border-b border-white/[0.08] mb-1">
+              <div className="px-2 py-1.5 border-b border-slate-900/10 mb-1">
                 {renaming ? (
                   <form
                     onSubmit={(e) => {
@@ -216,11 +244,11 @@ export function TopBar() {
                       value={renameDraft}
                       onChange={(e) => setRenameDraft(e.target.value)}
                       onBlur={commitRename}
-                      className="flex-1 min-w-0 px-2 py-1 rounded bg-[#0b0c0f] border border-[#5e72ff]/60 text-[11px] text-white focus:outline-none"
+                      className="flex-1 min-w-0 px-2 py-1 rounded bg-[#F3F4F7] border border-indigo-500 text-[11px] text-slate-900 focus:outline-none focus:bg-white"
                     />
                     <button
                       type="submit"
-                      className="p-1 rounded bg-[#5e72ff] text-white cursor-pointer"
+                      className="p-1 rounded bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer"
                     >
                       <Check className="w-3 h-3" />
                     </button>
@@ -228,10 +256,10 @@ export function TopBar() {
                 ) : (
                   <div className="flex items-center justify-between gap-2">
                     <div className="min-w-0">
-                      <div className="text-[10px] uppercase tracking-wider text-[#666e7e]">
+                      <div className="text-[10px] uppercase tracking-wider text-slate-500">
                         Active Project
                       </div>
-                      <div className="text-[12px] font-medium text-white truncate">
+                      <div className="text-[12px] font-semibold text-slate-900 truncate">
                         {doc.name}
                       </div>
                     </div>
@@ -239,7 +267,7 @@ export function TopBar() {
                       type="button"
                       onClick={() => setRenaming(true)}
                       title="Rename Project"
-                      className="p-1.5 rounded hover:bg-white/[0.08] text-[#9aa2b1] hover:text-white cursor-pointer"
+                      className="p-1.5 rounded-md hover:bg-[#F3F4F7] text-slate-500 hover:text-slate-900 cursor-pointer transition-colors"
                     >
                       <Pencil className="w-3 h-3" />
                     </button>
@@ -262,15 +290,23 @@ export function TopBar() {
                         }}
                         className={`w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-md text-left text-[11px] transition-colors cursor-pointer ${
                           isCurr
-                            ? "bg-[#5e72ff]/15 text-white font-medium"
-                            : "text-[#c7cdd9] hover:bg-white/[0.06]"
+                            ? "bg-indigo-50 text-indigo-700 font-medium"
+                            : "text-slate-700 hover:bg-[#F3F4F7] hover:text-slate-900"
                         }`}
                       >
                         <span className="flex items-center gap-2 min-w-0">
-                          <FolderOpen className="w-3.5 h-3.5 text-[#7c89a6] shrink-0" />
+                          <FolderOpen
+                            className={`w-3.5 h-3.5 shrink-0 ${
+                              isCurr ? "text-indigo-600" : "text-slate-400"
+                            }`}
+                          />
                           <span className="truncate">{p.name}</span>
                         </span>
-                        <span className="text-[10px] text-[#666e7e] font-mono tabular-nums shrink-0">
+                        <span
+                          className={`text-[10px] font-mono tabular-nums shrink-0 ${
+                            isCurr ? "text-indigo-600/80" : "text-slate-400"
+                          }`}
+                        >
                           {p.pageCount}p
                         </span>
                       </button>
@@ -280,16 +316,16 @@ export function TopBar() {
               )}
 
               {/* Create Actions */}
-              <div className="pt-1 border-t border-white/[0.08] space-y-0.5">
+              <div className="pt-1 border-t border-slate-900/10 space-y-0.5">
                 <button
                   type="button"
                   onClick={() => {
                     setProjectMenuOpen(false);
                     void createNewProject("blank", "Untitled Studio");
                   }}
-                  className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-[11px] text-[#c7cdd9] hover:bg-white/[0.06] hover:text-white transition-colors cursor-pointer"
+                  className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-[11px] text-slate-700 hover:bg-[#F3F4F7] hover:text-slate-900 transition-colors cursor-pointer"
                 >
-                  <FilePlus2 className="w-3.5 h-3.5 text-[#9aa2b1]" />
+                  <FilePlus2 className="w-3.5 h-3.5 text-slate-500" />
                   <span>+ New Blank Project</span>
                 </button>
                 <button
@@ -298,9 +334,9 @@ export function TopBar() {
                     setProjectMenuOpen(false);
                     void createNewProject("starter", "Kinetic Studio Copy");
                   }}
-                  className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-[11px] text-[#c7cdd9] hover:bg-white/[0.06] hover:text-white transition-colors cursor-pointer"
+                  className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-[11px] text-slate-700 hover:bg-[#F3F4F7] hover:text-slate-900 transition-colors cursor-pointer"
                 >
-                  <Sparkles className="w-3.5 h-3.5 text-[#5e72ff]" />
+                  <Sparkles className="w-3.5 h-3.5 text-indigo-600" />
                   <span>+ New Starter Copy</span>
                 </button>
               </div>
@@ -308,10 +344,10 @@ export function TopBar() {
           )}
         </div>
 
-        <div className="h-4 w-[1px] bg-white/[0.08] mx-0.5" />
+        <div className="h-4 w-[1px] bg-slate-900/10 mx-0.5" />
 
         {/* Space Switcher Segmented Pill */}
-        <div className="flex items-center p-0.5 rounded-lg bg-[#0b0c0f] border border-white/[0.07] shrink-0">
+        <div className="flex items-center p-0.5 rounded-lg bg-[#F3F4F7] border border-slate-900/10 shrink-0">
           {spaces.map((sp) => {
             const isActive = activeSpace === sp.id;
             return (
@@ -319,21 +355,16 @@ export function TopBar() {
                 key={sp.id}
                 type="button"
                 onClick={() => setActiveSpace(sp.id)}
-                className={`flex items-center gap-1.5 px-2 py-1 rounded-md text-[11px] font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                className={`flex items-center gap-1.5 px-2 py-1 rounded-md text-[11px] font-medium whitespace-nowrap shrink-0 transition-all cursor-pointer ${
                   isActive
-                    ? "bg-[#181b23] text-white ring-1 ring-white/[0.08]"
-                    : "text-[#8b93a5] hover:text-[#e4e8f0]"
+                    ? sp.activeClass
+                    : "text-slate-600 hover:text-slate-900 hover:bg-white/60"
                 }`}
               >
-                <span
-                  className={
-                    isActive
-                      ? sp.id === "components"
-                        ? "text-[#a855f7]"
-                        : "text-[#5e72ff]"
-                      : "text-[#666e7e]"
-                  }
-                >
+                {isActive && sp.id === "pages" && (
+                  <span className={`w-1.5 h-1.5 rounded-full ${sp.dotClass} shrink-0`} />
+                )}
+                <span className={isActive ? sp.activeIconClass : "text-slate-400"}>
                   {sp.icon}
                 </span>
                 <span>{sp.label}</span>
@@ -344,11 +375,11 @@ export function TopBar() {
       </div>
 
       {/* CENTER: Figma-Standard Tool Rail */}
-      <div className="flex items-center gap-0.5 px-1 py-1 rounded-lg bg-[#0b0c0f] border border-white/[0.08] shrink-0">
+      <div className="flex items-center gap-0.5 px-1 py-1 rounded-lg bg-[#F3F4F7] border border-slate-900/10 shrink-0">
         {renderToolBtn("select", "Select", "V", <MousePointer2 className="w-3.5 h-3.5" />)}
         {renderToolBtn("hand", "Hand / Pan", "H", <Hand className="w-3.5 h-3.5" />)}
 
-        <div className="h-4 w-[1px] bg-white/[0.08] mx-1" />
+        <div className="h-4 w-[1px] bg-slate-900/10 mx-1" />
 
         {renderToolBtn("stack", "Stack Container (Flexbox)", "F", <LayoutTemplate className="w-3.5 h-3.5" />)}
         {renderToolBtn("grid", "Grid Container", "G", <Grid3x3 className="w-3.5 h-3.5" />)}
@@ -362,8 +393,8 @@ export function TopBar() {
             title={`${activeShapeMeta.label}${activeShapeMeta.shortcut ? ` (${activeShapeMeta.shortcut})` : ""}`}
             className={`flex items-center justify-center w-7 h-7 rounded-l-md transition-colors cursor-pointer ${
               SHAPE_TOOL_IDS.has(activeTool)
-                ? "bg-[#5e72ff] text-white"
-                : "text-[#9aa2b1] hover:text-white hover:bg-white/[0.06]"
+                ? "bg-indigo-600 text-white shadow-xs"
+                : "text-slate-600 hover:text-slate-900 hover:bg-white/90"
             }`}
           >
             {activeShapeMeta.icon}
@@ -374,15 +405,15 @@ export function TopBar() {
             title="More Shapes (R / O / L / Arrow / Polygon / Star)"
             className={`flex items-center justify-center w-4 h-7 rounded-r-md transition-colors cursor-pointer ${
               SHAPE_TOOL_IDS.has(activeTool)
-                ? "bg-[#5e72ff] text-white/90 hover:bg-[#4f62f0]"
-                : "text-[#666e7e] hover:text-white hover:bg-white/[0.06]"
+                ? "bg-indigo-600 text-white/90 hover:bg-indigo-700"
+                : "text-slate-500 hover:text-slate-900 hover:bg-white/90"
             }`}
           >
             <ChevronDown className="w-2.5 h-2.5" />
           </button>
 
           {shapesMenuOpen && (
-            <div className="absolute left-0 top-full mt-1.5 w-44 rounded-xl bg-[#161922] border border-white/[0.10] shadow-2xl p-1 z-50">
+            <div className="absolute left-0 top-full mt-1.5 w-44 rounded-xl bg-white border border-slate-900/12 shadow-xl shadow-slate-900/10 p-1 z-50">
               {SHAPE_TOOLS.map((sh) => {
                 const selected = activeTool === sh.id;
                 return (
@@ -396,8 +427,8 @@ export function TopBar() {
                     }}
                     className={`w-full flex items-center justify-between px-2 py-1.5 rounded-md text-[11px] transition-colors cursor-pointer ${
                       selected
-                        ? "bg-[#5e72ff]/20 text-white font-medium"
-                        : "text-[#c7cdd9] hover:bg-white/[0.06] hover:text-white"
+                        ? "bg-indigo-50 text-indigo-700 font-medium"
+                        : "text-slate-700 hover:bg-[#F3F4F7] hover:text-slate-900"
                     }`}
                   >
                     <span className="flex items-center gap-2">
@@ -405,7 +436,7 @@ export function TopBar() {
                       <span>{sh.label}</span>
                     </span>
                     {sh.shortcut && (
-                      <kbd className="text-[10px] font-mono text-[#666e7e]">
+                      <kbd className="text-[10px] font-mono text-slate-400">
                         {sh.shortcut}
                       </kbd>
                     )}
@@ -419,7 +450,7 @@ export function TopBar() {
         {renderToolBtn("pen", "Pen Tool", "P", <PenTool className="w-3.5 h-3.5" />)}
         {renderToolBtn("icon", "Icon Picker", "I", <Sparkles className="w-3.5 h-3.5" />)}
 
-        <div className="h-4 w-[1px] bg-white/[0.08] mx-1" />
+        <div className="h-4 w-[1px] bg-slate-900/10 mx-1" />
 
         {renderToolBtn("comment", "Pin Comment", "C", <MessageSquare className="w-3.5 h-3.5" />)}
       </div>
@@ -433,7 +464,7 @@ export function TopBar() {
             disabled={pastCount === 0}
             onClick={undo}
             title="Undo (⌘Z)"
-            className="w-7 h-7 flex items-center justify-center rounded-md text-[#9aa2b1] hover:text-white hover:bg-white/[0.06] disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
+            className="w-7 h-7 flex items-center justify-center rounded-md text-slate-600 hover:text-slate-900 hover:bg-[#F3F4F7] disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
           >
             <Undo2 className="w-3.5 h-3.5" />
           </button>
@@ -442,7 +473,7 @@ export function TopBar() {
             disabled={futureCount === 0}
             onClick={redo}
             title="Redo (⌘⇧Z)"
-            className="w-7 h-7 flex items-center justify-center rounded-md text-[#9aa2b1] hover:text-white hover:bg-white/[0.06] disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
+            className="w-7 h-7 flex items-center justify-center rounded-md text-slate-600 hover:text-slate-900 hover:bg-[#F3F4F7] disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
           >
             <Redo2 className="w-3.5 h-3.5" />
           </button>
@@ -454,24 +485,24 @@ export function TopBar() {
             type="button"
             onClick={() => setZoomMenuOpen((v) => !v)}
             title="Zoom Controls"
-            className="flex items-center gap-1 px-2 py-1 rounded-md bg-[#181b23] border border-white/[0.08] hover:border-white/[0.16] text-[11px] font-mono tabular-nums text-[#dce1ec] transition-colors cursor-pointer"
+            className="flex items-center gap-1 px-2 py-1 rounded-md bg-[#F3F4F7] border border-slate-900/10 hover:border-slate-900/20 text-[11px] font-mono tabular-nums text-slate-800 transition-colors cursor-pointer"
           >
             <span>{zoomPct}%</span>
-            <ChevronDown className="w-3 h-3 text-[#666e7e]" />
+            <ChevronDown className="w-3 h-3 text-slate-400" />
           </button>
 
           {zoomMenuOpen && (
-            <div className="absolute right-0 top-full mt-1.5 w-44 rounded-xl bg-[#161922] border border-white/[0.10] shadow-2xl p-1 z-50">
+            <div className="absolute right-0 top-full mt-1.5 w-44 rounded-xl bg-white border border-slate-900/12 shadow-xl shadow-slate-900/10 p-1 z-50">
               <button
                 type="button"
                 onClick={() => {
                   zoomToFit();
                   setZoomMenuOpen(false);
                 }}
-                className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-md text-[11px] text-[#dce1ec] hover:bg-white/[0.06] cursor-pointer"
+                className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-md text-[11px] text-slate-700 hover:bg-[#F3F4F7] hover:text-slate-900 cursor-pointer"
               >
                 <span>Zoom to Fit</span>
-                <kbd className="text-[10px] font-mono text-[#666e7e]">⇧1</kbd>
+                <kbd className="text-[10px] font-mono text-slate-400">⇧1</kbd>
               </button>
               <button
                 type="button"
@@ -479,22 +510,22 @@ export function TopBar() {
                   zoomTo100();
                   setZoomMenuOpen(false);
                 }}
-                className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-md text-[11px] text-[#dce1ec] hover:bg-white/[0.06] cursor-pointer"
+                className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-md text-[11px] text-slate-700 hover:bg-[#F3F4F7] hover:text-slate-900 cursor-pointer"
               >
                 <span>Zoom to 100%</span>
-                <kbd className="text-[10px] font-mono text-[#666e7e]">⌘0</kbd>
+                <kbd className="text-[10px] font-mono text-slate-400">⌘0</kbd>
               </button>
-              <div className="my-1 h-[1px] bg-white/[0.08]" />
+              <div className="my-1 h-[1px] bg-slate-900/10" />
               <button
                 type="button"
                 onClick={() => {
                   setViewport({ zoom: viewport.zoom * 1.2 });
                   setZoomMenuOpen(false);
                 }}
-                className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-md text-[11px] text-[#dce1ec] hover:bg-white/[0.06] cursor-pointer"
+                className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-md text-[11px] text-slate-700 hover:bg-[#F3F4F7] hover:text-slate-900 cursor-pointer"
               >
                 <span>Zoom In</span>
-                <span className="text-[10px] font-mono text-[#666e7e]">+20%</span>
+                <span className="text-[10px] font-mono text-slate-400">+20%</span>
               </button>
               <button
                 type="button"
@@ -502,10 +533,10 @@ export function TopBar() {
                   setViewport({ zoom: viewport.zoom * 0.8 });
                   setZoomMenuOpen(false);
                 }}
-                className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-md text-[11px] text-[#dce1ec] hover:bg-white/[0.06] cursor-pointer"
+                className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-md text-[11px] text-slate-700 hover:bg-[#F3F4F7] hover:text-slate-900 cursor-pointer"
               >
                 <span>Zoom Out</span>
-                <span className="text-[10px] font-mono text-[#666e7e]">-20%</span>
+                <span className="text-[10px] font-mono text-slate-400">-20%</span>
               </button>
             </div>
           )}
@@ -518,13 +549,13 @@ export function TopBar() {
           title={showComments ? "Hide Canvas Comments" : "Show Canvas Comments"}
           className={`flex items-center gap-1.5 px-2 py-1 rounded-md border text-[11px] transition-colors cursor-pointer ${
             showComments
-              ? "bg-[#181b23] border-white/[0.12] text-[#f2f4f8]"
-              : "bg-transparent border-transparent text-[#848c9d] hover:bg-white/[0.05] hover:text-white"
+              ? "bg-[#F3F4F7] border-slate-900/12 text-slate-900"
+              : "bg-transparent border-transparent text-slate-500 hover:bg-[#F3F4F7] hover:text-slate-900"
           }`}
         >
           <MessageSquare className="w-3.5 h-3.5" />
           {openCommentCount > 0 && (
-            <span className="px-1.5 py-0 rounded-full bg-[#5e72ff]/25 text-[#9aa8ff] text-[10px] font-mono tabular-nums">
+            <span className="px-1.5 py-0 rounded-full bg-indigo-100 text-indigo-700 text-[10px] font-mono font-medium tabular-nums">
               {openCommentCount}
             </span>
           )}
@@ -535,9 +566,9 @@ export function TopBar() {
           type="button"
           onClick={() => void handleSharePrototype()}
           title="Copy & Open Shareable Client Prototype"
-          className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#181b23] hover:bg-[#202430] border border-white/[0.10] text-[11px] font-medium text-[#e4e8f0] whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+          className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-white hover:bg-[#F3F4F7] border border-slate-900/12 text-[11px] font-medium text-slate-800 shadow-2xs whitespace-nowrap shrink-0 transition-colors cursor-pointer"
         >
-          <Share2 className="w-3.5 h-3.5 text-[#9aa2b1]" />
+          <Share2 className="w-3.5 h-3.5 text-slate-500" />
           <span>
             Share<span className="hidden 2xl:inline"> Prototype</span>
           </span>
@@ -548,7 +579,7 @@ export function TopBar() {
           type="button"
           onClick={() => setModalOpen("exportDrawerOpen", true)}
           title="Export Production Code (⌘E)"
-          className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#5e72ff] hover:bg-[#4e61f0] text-[11px] font-medium text-white shadow-sm whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+          className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-indigo-600 hover:bg-indigo-700 text-[11px] font-medium text-white shadow-xs whitespace-nowrap shrink-0 transition-colors cursor-pointer"
         >
           <Code2 className="w-3.5 h-3.5" />
           <span>
@@ -561,7 +592,7 @@ export function TopBar() {
           type="button"
           onClick={() => setModalOpen("shortcutSheetOpen", true)}
           title="Keyboard Shortcuts (?)"
-          className="w-7 h-7 flex items-center justify-center rounded-md text-[#9aa2b1] hover:text-white hover:bg-white/[0.06] transition-colors cursor-pointer"
+          className="w-7 h-7 flex items-center justify-center rounded-md text-slate-500 hover:text-slate-900 hover:bg-[#F3F4F7] transition-colors cursor-pointer"
         >
           <HelpCircle className="w-3.5 h-3.5" />
         </button>

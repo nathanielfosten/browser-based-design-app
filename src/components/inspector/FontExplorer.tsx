@@ -200,19 +200,19 @@ export function FontExplorer({
     <div className="space-y-2.5">
       {/* Search Bar */}
       <div className="relative flex items-center">
-        <Search className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-[#666e7e]" />
+        <Search className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-slate-400" />
         <input
           type="text"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Search 38 curated Google Fonts..."
-          className="h-8 w-full rounded-lg border border-white/[0.08] bg-[#0b0c0f] pl-8 pr-7 text-[11px] text-[#f2f4f8] placeholder-[#666e7e] outline-none focus:border-[#5e72ff]"
+          className="h-8 w-full rounded-lg border border-slate-900/10 bg-[#F4F5F8] pl-8 pr-7 text-[11px] text-slate-900 placeholder-slate-400 outline-none focus:border-indigo-500 focus:bg-white"
         />
         {query && (
           <button
             type="button"
             onClick={() => setQuery("")}
-            className="absolute right-2 text-[#666e7e] hover:text-[#f2f4f8]"
+            className="absolute right-2 text-slate-400 hover:text-slate-700"
           >
             <X className="h-3 w-3" />
           </button>
@@ -230,8 +230,8 @@ export function FontExplorer({
               onClick={() => setFilter(pill)}
               className={`rounded-md px-2 py-0.5 text-[10px] font-medium transition-colors ${
                 active
-                  ? "bg-[#5e72ff] text-white"
-                  : "border border-white/[0.08] bg-[#181b23] text-[#9aa2b1] hover:border-white/[0.16] hover:text-[#f2f4f8]"
+                  ? "bg-indigo-600 text-white shadow-xs"
+                  : "border border-slate-900/10 bg-[#F4F5F8] text-slate-600 hover:border-slate-900/20 hover:bg-[#EBEDF3] hover:text-slate-900"
               }`}
             >
               {pill}
@@ -241,19 +241,19 @@ export function FontExplorer({
       </div>
 
       {/* Hover Preview Live Banner */}
-      <div className="flex items-center justify-between rounded-md border border-white/[0.06] bg-[#0b0c0f]/80 px-2 py-1 text-[10px]">
-        <span className="flex items-center gap-1.5 text-[#9aa2b1]">
-          <Sparkles className="h-3 w-3 text-[#5e72ff]" />
+      <div className="flex items-center justify-between rounded-md border border-slate-900/8 bg-[#F8F9FB] px-2 py-1 text-[10px]">
+        <span className="flex items-center gap-1.5 text-slate-600">
+          <Sparkles className="h-3 w-3 text-indigo-600" />
           {hoveredFamily ? (
             <span>
               Live previewing{" "}
-              <strong className="font-semibold text-[#f2f4f8]">{hoveredFamily}</strong>
+              <strong className="font-semibold text-slate-900">{hoveredFamily}</strong>
             </span>
           ) : (
             <span>Hover any font for live canvas preview</span>
           )}
         </span>
-        <span className="font-mono text-[9px] text-[#666e7e]">
+        <span className="font-mono text-[9px] text-slate-400">
           {filteredFonts.length} fonts
         </span>
       </div>
@@ -275,41 +275,41 @@ export function FontExplorer({
               onClick={() => handleCommit(font.family)}
               className={`group flex w-full items-center justify-between gap-2 rounded-lg border px-2.5 py-2 text-left transition-all ${
                 isSelected
-                  ? "border-[#5e72ff]/70 bg-[#5e72ff]/14"
+                  ? "border-indigo-300 bg-indigo-50"
                   : isHovered
-                    ? "border-white/[0.14] bg-[#1e222e]"
-                    : "border-transparent bg-transparent hover:bg-[#181b23]"
+                    ? "border-slate-900/12 bg-[#F4F5F8]"
+                    : "border-transparent bg-transparent hover:bg-[#F4F5F8]"
               }`}
             >
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-1.5">
                   <span
-                    className="truncate text-[14px] leading-tight text-[#f2f4f8]"
+                    className="truncate text-[14px] leading-tight text-slate-900"
                     style={{ fontFamily: `"${font.family}", sans-serif` }}
                   >
                     {font.family}
                   </span>
                   {font.variable && (
-                    <span className="shrink-0 rounded bg-[#a855f7]/20 px-1 py-0.5 font-mono text-[8px] font-semibold tracking-wider text-[#d8b4fe]">
+                    <span className="shrink-0 rounded border border-purple-200 bg-purple-50 px-1 py-0.5 font-mono text-[8px] font-semibold tracking-wider text-purple-700">
                       VAR
                     </span>
                   )}
                 </div>
-                <div className="mt-0.5 flex items-center gap-1.5 text-[10px] text-[#666e7e]">
+                <div className="mt-0.5 flex items-center gap-1.5 text-[10px] text-slate-500">
                   <span>{font.category}</span>
                   <span>·</span>
                   <span className="truncate">{font.tagline}</span>
                 </div>
               </div>
               <div className="flex shrink-0 items-center gap-1">
-                {isSelected && <Check className="h-3.5 w-3.5 text-[#8fa0ff]" />}
+                {isSelected && <Check className="h-3.5 w-3.5 text-indigo-600" />}
               </div>
             </button>
           );
         })}
 
         {filteredFonts.length === 0 && (
-          <div className="py-6 text-center text-[11px] text-[#666e7e]">
+          <div className="py-6 text-center text-[11px] text-slate-500">
             No fonts matching &ldquo;{query}&rdquo;
           </div>
         )}
@@ -318,14 +318,14 @@ export function FontExplorer({
       {/* Variable Axes + OpenType Drawer */}
       {(showVariableControls || showOpenTypeControls) &&
         (onChangeVariableAxes || onChangeOpenType) && (
-          <div className="border-t border-white/[0.08] pt-2">
+          <div className="border-t border-slate-900/8 pt-2">
             <button
               type="button"
               onClick={() => setShowAdvanced((s) => !s)}
-              className="flex w-full items-center justify-between rounded-md px-1 py-1 text-[10px] font-semibold uppercase tracking-wider text-[#9aa2b1] hover:text-[#f2f4f8]"
+              className="flex w-full items-center justify-between rounded-md px-1 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500 hover:text-slate-900"
             >
               <span className="flex items-center gap-1.5">
-                <SlidersHorizontal className="h-3 w-3 text-[#5e72ff]" />
+                <SlidersHorizontal className="h-3 w-3 text-indigo-600" />
                 Variable Axes &amp; OpenType
               </span>
               <ChevronDown
@@ -334,13 +334,13 @@ export function FontExplorer({
             </button>
 
             {showAdvanced && (
-              <div className="mt-2 space-y-2.5 rounded-lg border border-white/[0.06] bg-[#0b0c0f]/80 p-2.5">
+              <div className="mt-2 space-y-2.5 rounded-lg border border-slate-900/8 bg-[#F8F9FB] p-2.5">
                 {showVariableControls && onChangeVariableAxes && (
                   <div className="space-y-2">
-                    <div className="flex items-center justify-between text-[10px] text-[#666e7e]">
-                      <span>Variable Font Axes</span>
+                    <div className="flex items-center justify-between text-[10px] text-slate-500">
+                      <span className="font-medium">Variable Font Axes</span>
                       {activeMeta?.axes && (
-                        <span className="font-mono text-[9px] text-[#a855f7]">
+                        <span className="font-mono text-[9px] font-medium text-purple-700">
                           {activeMeta.axes.join(" · ")}
                         </span>
                       )}
@@ -389,12 +389,12 @@ export function FontExplorer({
                           <div className="flex items-center justify-between text-[10px]">
                             <span
                               className={
-                                isNativeAxis ? "text-[#d4d9e3]" : "text-[#666e7e]"
+                                isNativeAxis ? "font-medium text-slate-800" : "text-slate-400"
                               }
                             >
                               {axisDef.label}
                             </span>
-                            <span className="font-mono tabular-nums text-[#9aa2b1]">
+                            <span className="font-mono tabular-nums text-slate-600">
                               {val}
                             </span>
                           </div>
@@ -407,7 +407,7 @@ export function FontExplorer({
                             onChange={(e) =>
                               handleAxisChange(axisDef.key, Number(e.target.value))
                             }
-                            className="h-1 w-full cursor-pointer appearance-none rounded-full bg-white/10 accent-[#5e72ff]"
+                            className="h-1 w-full cursor-pointer appearance-none rounded-full bg-slate-200 accent-indigo-600"
                           />
                         </div>
                       );
@@ -416,8 +416,8 @@ export function FontExplorer({
                 )}
 
                 {showOpenTypeControls && onChangeOpenType && (
-                  <div className="border-t border-white/[0.06] pt-2">
-                    <div className="mb-1.5 text-[10px] text-[#666e7e]">
+                  <div className="border-t border-slate-900/8 pt-2">
+                    <div className="mb-1.5 text-[10px] font-medium text-slate-500">
                       OpenType Features
                     </div>
                     <div className="grid grid-cols-2 gap-1">
@@ -435,10 +435,10 @@ export function FontExplorer({
                             key={feat.key}
                             type="button"
                             onClick={() => handleOpenTypeToggle(feat.key)}
-                            className={`flex items-center justify-between rounded-md border px-2 py-1 text-[10px] transition-colors ${
+                            className={`flex items-center justify-between rounded-md border px-2 py-1 text-[10px] font-medium transition-colors ${
                               active
-                                ? "border-[#5e72ff]/70 bg-[#5e72ff]/18 text-[#e5e9ff]"
-                                : "border-white/[0.08] bg-[#181b23] text-[#9aa2b1] hover:border-white/[0.15] hover:text-[#f2f4f8]"
+                                ? "border-indigo-300 bg-indigo-50 text-indigo-700"
+                                : "border-slate-900/10 bg-white text-slate-600 hover:border-slate-900/20 hover:text-slate-900"
                             }`}
                           >
                             <span>{feat.label}</span>
@@ -462,15 +462,15 @@ export function FontExplorer({
     return (
       <div
         ref={rootRef}
-        className="rounded-xl border border-white/[0.08] bg-[#12141a] p-3"
+        className="rounded-xl border border-slate-900/10 bg-white p-3 shadow-xs"
       >
         {label && (
           <div className="mb-2 flex items-center justify-between">
-            <span className="text-[10px] font-semibold uppercase tracking-wider text-[#9aa2b1]">
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
               {label}
             </span>
             <span
-              className="text-[12px] text-[#f2f4f8]"
+              className="text-[12px] font-medium text-slate-900"
               style={{ fontFamily: `"${value}", sans-serif` }}
             >
               {value}
@@ -485,23 +485,23 @@ export function FontExplorer({
   return (
     <div ref={rootRef} className="relative">
       {label && (
-        <div className="mb-1 text-[10px] font-medium uppercase tracking-wider text-[#9aa2b1]">
+        <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
           {label}
         </div>
       )}
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className={`flex h-8 w-full items-center justify-between gap-2 rounded-md border bg-[#181b23] px-2.5 text-left transition-colors ${
+        className={`flex h-8 w-full items-center justify-between gap-2 rounded-md border bg-[#F4F5F8] px-2.5 text-left transition-colors ${
           open
-            ? "border-[#5e72ff]/70 ring-1 ring-[#5e72ff]/30"
-            : "border-white/[0.08] hover:border-white/[0.16]"
+            ? "border-indigo-500 bg-white ring-2 ring-indigo-500/20"
+            : "border-slate-900/10 hover:border-slate-900/20 hover:bg-[#ECEEF3]"
         }`}
       >
         <span className="flex min-w-0 items-center gap-2">
-          <Type className="h-3.5 w-3.5 shrink-0 text-[#5e72ff]" />
+          <Type className="h-3.5 w-3.5 shrink-0 text-indigo-600" />
           <span
-            className="truncate text-[12px] text-[#f2f4f8]"
+            className="truncate text-[12px] font-medium text-slate-900"
             style={{ fontFamily: `"${value}", sans-serif` }}
           >
             {value}
@@ -509,18 +509,18 @@ export function FontExplorer({
         </span>
         <span className="flex shrink-0 items-center gap-1">
           {getGoogleFontMeta(value)?.variable && (
-            <span className="rounded bg-[#a855f7]/20 px-1 py-0.5 font-mono text-[8px] font-semibold text-[#d8b4fe]">
+            <span className="rounded border border-purple-200 bg-purple-50 px-1 py-0.5 font-mono text-[8px] font-semibold text-purple-700">
               VAR
             </span>
           )}
           <ChevronDown
-            className={`h-3.5 w-3.5 text-[#666e7e] transition-transform ${open ? "rotate-180" : ""}`}
+            className={`h-3.5 w-3.5 text-slate-400 transition-transform ${open ? "rotate-180" : ""}`}
           />
         </span>
       </button>
 
       {open && (
-        <div className="absolute right-0 z-50 mt-1.5 w-[276px] rounded-xl border border-white/[0.12] bg-[#12141a] p-2.5 shadow-[0_20px_56px_rgba(0,0,0,0.72)]">
+        <div className="absolute right-0 z-50 mt-1.5 w-[276px] rounded-xl border border-slate-900/12 bg-white p-2.5 text-slate-900 shadow-2xl">
           {explorerBody}
         </div>
       )}

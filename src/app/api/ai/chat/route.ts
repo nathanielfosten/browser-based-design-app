@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { generateObject } from "ai";
+import { generateObject, generateText } from "ai";
 import { createAnthropic } from "@ai-sdk/anthropic";
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { createOpenAI } from "@ai-sdk/openai";
@@ -11,6 +11,7 @@ import type {
   StudioSpace,
 } from "@/types/document";
 import { createDefaultTokens } from "@/data/starter-project";
+import { resolveTextStyle } from "@/lib/css-compiler";
 import {
   aiBlueprintSchema,
   generateLocalThreeVariations,
@@ -19,16 +20,30 @@ import {
 } from "@/lib/ai-variations";
 import {
   callLocalQwenBlueprint,
+  callLocalQwenChatReply,
   DEFAULT_MLX_BASE_URL,
   DEFAULT_MLX_MODEL_ID,
   discoverLocalEndpoints,
+  stripThinkingTags,
 } from "@/lib/local-llm";
+
+type AIChatMode = "auto" | "ask" | "create";
+type AITargetKind = "page" | "component";
+
+interface ChatHistoryItem {
+  role: "user" | "assistant";
+  content: string;
+}
 
 interface ChatRequestBody {
   prompt?: string;
+  mode?: AIChatMode;
+  targetKind?: AITargetKind;
+  recentHistory?: ChatHistoryItem[];
   context?: {
     space?: StudioSpace;
     pageId?: string;
+    pageName?: string;
     targetParentId?: string | null;
     replaceNodeId?: string | null;
     selectedNode?: SceneNode | null;
@@ -51,6 +66,215 @@ type ResolvedProvider =
   | { kind: "openai"; apiKey: string; modelId: string; label: string }
   | { kind: "local"; label: "Local Studio" };
 
+/**
+ * Classifies a chat prompt as conversational Q&A ("reply") vs. 3-variation generation ("variations").
+ */
+function detectIntent(
+  prompt: string,
+  mode: AIChatMode = "auto"
+): "reply" | "variations" {
+  if (mode === "ask") return "reply";
+  if (mode === "create") return "variations";
+
+  const trimmed = prompt.trim();
+  const lower = trimmed.toLowerCase();
+
+  // Explicit build / generation verbs take precedence over conversational phrasing
+  const hasExplicitBuildVerb =
+    /\b(?:create|build|generate|redesign)\b/.test(lower) ||
+    /\b(?:make|add)\s+(?:a|an|me|us|some|new)\b/.test(lower) ||
+    /(?:^|(?:please|can you|could you|help me|let's|lets)\s+)design\s+(?!tokens?\b|system\b|critique\b|review\b|audit\b|language\b)/.test(
+      lower
+    );
+
+  if (hasExplicitBuildVerb) {
+    return "variations";
+  }
+
+  const endsWithQuestion = trimmed.endsWith("?");
+  const hasConversationalPattern =
+    /^(?:why|how|what|where|when|who|which|explain|describe|compare|summarize|list|show me how)\b/.test(
+      lower
+    ) ||
+    /\b(?:why |how |what |where |when |can you explain|could you explain|tell me|do you|is there|are they|are there|review |critique |audit |help me understand|what's wrong|whats wrong|explain my|explain the|explain this)\b/.test(
+      lower
+    ) ||
+    /^(?:thanks|thank you|thx|hello|hi|hey|yo|good morning|good afternoon|good evening|ok|okay|got it|cool|nice|awesome)\b/.test(
+      lower
+    );
+
+  if (endsWithQuestion || hasConversationalPattern) {
+    return "reply";
+  }
+
+  return "variations";
+}
+
+function resolveEffectiveTargetSpace(
+  prompt: string,
+  contextSpace: StudioSpace,
+  targetKind?: AITargetKind
+): StudioSpace {
+  const asksForFullPageOrSection =
+    /\b(?:page|section|landing|hero|banner|footer|navbar|navigation|header|showcase|strip|grid|bento|layout|dashboard|testimonial|pricing section)\b/i.test(
+      prompt
+    );
+  const asksForReusableComponent =
+    /\bcomponent\b|\bbutton\b|\bbadge\b|\bcard\b|\bmodal\b|\binput\b|\bchip\b|\bavatar\b/i.test(
+      prompt
+    ) && !asksForFullPageOrSection;
+
+  if (targetKind === "component") return "components";
+  if (asksForReusableComponent) return "components";
+  if (targetKind === "page") return "pages";
+  if (contextSpace === "components") return "components";
+  return "pages";
+}
+
+function describeSelectedNode(
+  node: SceneNode | null | undefined,
+  tokens: DesignTokens
+): string {
+  if (!node) return "None selected.";
+
+  const lines: string[] = [
+    `Selected layer: "${node.name}" (id: ${node.id}, type: ${node.type})`,
+    `Positioning: ${node.positioning.mode}${node.positioning.mode !== "flow" ? " (opted out of Auto Layout via PIN)" : " (strict Auto Layout flow)"}`,
+    `Sizing: width=${node.sizing.widthMode}${node.sizing.width ? `(${node.sizing.width}px)` : ""}, height=${node.sizing.heightMode}${node.sizing.height ? `(${node.sizing.height}px)` : ""}`,
+  ];
+
+  if (node.stack) {
+    lines.push(
+      `Stack layout: direction=${node.stack.direction}, gap=${node.stack.gap}, align=${node.stack.align}, justify=${node.stack.justify}, padding=${node.stack.paddingTop} ${node.stack.paddingRight} ${node.stack.paddingBottom} ${node.stack.paddingLeft}, wrap=${node.stack.wrap}`
+    );
+  }
+  if (node.grid) {
+    lines.push(
+      `Grid layout: columns=${node.grid.columns}, gap=${node.grid.gap}, align=${node.grid.align}`
+    );
+  }
+  if (node.text) {
+    const resolvedText = resolveTextStyle(node.text.style, tokens);
+    const tokenName = node.text.style.typographyTokenId
+      ? tokens.typography.find((t) => t.id === node.text?.style.typographyTokenId)?.name
+      : undefined;
+    lines.push(
+      `Text content: "${node.text.content.slice(0, 140)}"`,
+      `Typography: font="${resolvedText.fontFamily}", size=${resolvedText.fontSize}px, weight=${resolvedText.fontWeight}, lineHeight=${resolvedText.lineHeight}, letterSpacing=${resolvedText.letterSpacing}em${tokenName ? `, token="${tokenName}"` : ""}`
+    );
+  }
+  const styleEntries = Object.entries(node.styles).filter(
+    ([, val]) => val !== undefined && val !== ""
+  );
+  if (styleEntries.length > 0) {
+    lines.push(
+      `Styles: ${styleEntries.map(([k, v]) => `${k}=${String(v)}`).join(", ")}`
+    );
+  }
+  if (node.instance) {
+    lines.push(
+      `Component instance of "${node.instance.componentId}", variants=${JSON.stringify(node.instance.variantSelection)}`
+    );
+  }
+  return lines.join("\n");
+}
+
+function buildStudioContextSummary(
+  context: AIVariationContext,
+  pageName?: string
+): string {
+  const colors = context.tokens.colors
+    .map((c) => `${c.name} (${c.cssVar}: ${c.value})`)
+    .join(", ");
+  const typography = context.tokens.typography
+    .map((t) => `${t.name} [${t.role}]: ${t.fontFamily} ${t.fontSize}px / ${t.fontWeight}`)
+    .join(", ");
+  const spacing = context.tokens.spacing
+    .map((s) => `${s.name} (${s.cssVar}: ${s.value})`)
+    .join(", ");
+  const radii = context.tokens.radii
+    .map((r) => `${r.name} (${r.cssVar}: ${r.value})`)
+    .join(", ");
+  const comps = Object.values(context.components ?? {})
+    .map(
+      (c) =>
+        `${c.name} (${c.category}, ${Object.keys(c.variants).length} variants, ${c.props.length} props)`
+    )
+    .join(", ");
+
+  return [
+    `Active Space: ${context.space}`,
+    `Active Page: ${pageName ?? context.pageId} (${context.pageId})`,
+    describeSelectedNode(context.selectedNode, context.tokens),
+    `Color Tokens (${context.tokens.colors.length}): ${colors || "None"}`,
+    `Typography Tokens (${context.tokens.typography.length}): ${typography || "None"}`,
+    `Spacing Tokens: ${spacing || "None"}`,
+    `Radii Tokens: ${radii || "None"}`,
+    `Reusable Components (${Object.keys(context.components ?? {}).length}): ${comps || "None"}`,
+  ].join("\n");
+}
+
+function buildLocalStudioReply(
+  prompt: string,
+  context: AIVariationContext,
+  pageName?: string,
+  offlineHint?: string
+): string {
+  const lower = prompt.toLowerCase();
+  const sel = context.selectedNode;
+  const suffix = offlineHint ? `\n\n*(${offlineHint})*` : "";
+
+  if (/\b(?:font|typeface|typography|text style|family|weight)\b/.test(lower)) {
+    if (sel?.text) {
+      const resolved = resolveTextStyle(sel.text.style, context.tokens);
+      const tok = sel.text.style.typographyTokenId
+        ? context.tokens.typography.find((t) => t.id === sel.text?.style.typographyTokenId)
+        : undefined;
+      return `**${sel.name}** is using **${resolved.fontFamily}** at **${resolved.fontSize}px** (weight ${resolved.fontWeight}, line-height ${resolved.lineHeight})${tok ? `, bound to your **${tok.name}** typography token` : ""}.${suffix}`;
+    }
+    const typeList = context.tokens.typography
+      .map((t) => `• **${t.name}** (${t.role}): ${t.fontFamily} · ${t.fontSize}px / ${t.fontWeight}`)
+      .join("\n");
+    return `Here are the active typography tokens in your Design System:\n${typeList}\n\nSelect a specific text layer on the artboard to inspect its exact resolved font.${suffix}`;
+  }
+
+  if (/\b(?:token|color|palette|spacing|radius|radii|design system)\b/.test(lower)) {
+    const colorList = context.tokens.colors
+      .slice(0, 8)
+      .map((c) => `**${c.name}** (\`${c.cssVar}\` = \`${c.value}\`)`)
+      .join(", ");
+    const typeCount = context.tokens.typography.length;
+    return `Your Design System defines **${context.tokens.colors.length} color tokens**, **${typeCount} typography roles**, **${context.tokens.spacing.length} spacing steps**, and **${context.tokens.radii.length} radii**.\n\nKey colors: ${colorList}.\n\nAll Auto Layout layers bind directly to CSS custom properties so updating any token in the **Design System** space updates every page and component live.${suffix}`;
+  }
+
+  if (/\b(?:scroll|scrollable|overflow|clip|cut off|height)\b/.test(lower)) {
+    const overflowInfo = sel?.styles.overflow
+      ? `The selected layer **${sel.name}** currently has \`overflow: ${sel.styles.overflow}\` and height mode \`${sel.sizing.heightMode}\`.`
+      : `Preview cards and artboard frames only scroll when a container has \`overflow: auto\` or a constrained fixed/max height.`;
+    return `${overflowInfo} Switching the container's height mode to **Hug** (\`height: fit-content\`) or \`overflow: visible\` lets Auto Layout expand naturally without inner scrollbars.${suffix}`;
+  }
+
+  if (/\b(?:contrast|accessibility|wcag|legible|readable|critique|review|audit)\b/.test(lower)) {
+    const surface = context.tokens.colors.find((c) => c.cssVar === "--color-canvas" || c.group === "surface");
+    const text = context.tokens.colors.find((c) => c.cssVar === "--color-text" || c.group === "text");
+    const accent = context.tokens.colors.find((c) => c.cssVar === "--color-accent" || c.group === "accent");
+    return `Quick studio check on **${sel ? sel.name : pageName ?? "active page"}**:\n• Keep body copy at **≥ 4.5:1** contrast against ${surface ? `\`${surface.value}\`` : "your canvas surface"} (current primary text token: ${text ? `\`${text.value}\`` : "default"}).\n• Reserve your accent (${accent ? `\`${accent.value}\`` : "indigo"}) for primary CTAs and active states so visual hierarchy stays crisp.\n• Keep nested stacks in **Flow** mode and reserve amber \`PIN\` positioning only for floating badges or overlays.${suffix}`;
+  }
+
+  if (/\b(?:component|instance|master|variant|slot)\b/.test(lower)) {
+    const compNames = Object.values(context.components ?? {})
+      .map((c) => `**${c.name}** (${Object.keys(c.variants).length}v)`)
+      .join(", ");
+    return `You currently have **${Object.keys(context.components ?? {}).length} reusable components**: ${compNames || "none yet"}.\n\nSwitch to the **Components** tab (\`⌥3\`) to insert instances into Auto Layout flow or edit masters, or flip the **Target** pill above to **New Component** and switch to **Create** mode to generate 3 component directions.${suffix}`;
+  }
+
+  if (/^(?:hi|hello|hey|thanks|thank you)\b/.test(lower)) {
+    return `Hey! I'm Atelier AI — ready to answer questions about your **${pageName ?? "active"}** layout, tokens, and components, or generate **3 side-by-side Auto Layout variations** whenever you describe something to build.${suffix}`;
+  }
+
+  return `Inspecting **${sel ? `${sel.name} (${sel.type})` : `${pageName ?? "Home"} (${context.space} space)`}**: your document has **${context.tokens.colors.length} color tokens**, **${context.tokens.typography.length} typography tokens**, and **${Object.keys(context.components ?? {}).length} reusable components**.\n\nAsk anything specific about spacing, fonts, contrast, or components — or switch to **Create** mode when you want me to generate 3 side-by-side variations on the canvas.${suffix}`;
+}
+
 async function resolveProvider(
   settings?: Partial<AIProviderSettings>
 ): Promise<ResolvedProvider> {
@@ -69,7 +293,6 @@ async function resolveProvider(
   }
 
   if (pref === "local-qwen") {
-    // Probe Apple Silicon Local MLX (:8089) first, then preferred URL / Ollama (:11434) / LM Studio (:1234)
     const discovery = await discoverLocalEndpoints(
       baseUrlOverride || DEFAULT_MLX_BASE_URL,
       modelOverride || envLocalModel || DEFAULT_MLX_MODEL_ID
@@ -134,7 +357,6 @@ async function resolveProvider(
     }
   }
 
-  // Auto mode: detect BYOK key prefix -> cloud env keys -> running local Qwen -> Local Studio fallback
   if (byokKey) {
     if (byokKey.startsWith("sk-ant-")) {
       return {
@@ -185,7 +407,6 @@ async function resolveProvider(
     };
   }
 
-  // Check if Apple Silicon Local MLX (:8089), Ollama, or LM Studio Qwen is running
   const discovery = await discoverLocalEndpoints(
     baseUrlOverride || undefined,
     modelOverride || envLocalModel || undefined
@@ -211,6 +432,9 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Prompt is required" }, { status: 400 });
     }
 
+    const mode: AIChatMode = body.mode ?? "auto";
+    const intent = detectIntent(prompt, mode);
+
     const context: AIVariationContext = {
       space: body.context?.space ?? "pages",
       pageId: body.context?.pageId ?? "page-home",
@@ -221,26 +445,150 @@ export async function POST(req: Request) {
       components: body.context?.components ?? {},
     };
 
+    const pageName = body.context?.pageName;
     const resolved = await resolveProvider(body.aiSettings);
 
+    // -------------------------------------------------------------------------
+    // Branch 1: Conversational Q&A / Design Critique (NO canvas mutations!)
+    // -------------------------------------------------------------------------
+    if (intent === "reply") {
+      if (resolved.kind === "local") {
+        return NextResponse.json({
+          kind: "reply" as const,
+          assistantMessage: buildLocalStudioReply(prompt, context, pageName),
+          provider: resolved.label,
+        });
+      }
+
+      const studioSnapshot = buildStudioContextSummary(context, pageName);
+      const chatSystemPrompt = [
+        "You are Atelier's Principal Design Director & Frontend Architect embedded in an HTML/CSS-native Auto Layout design studio.",
+        "The user is asking a conversational question, critique, or explanation — NOT asking you to generate canvas nodes.",
+        "Give a crisp, direct, genuinely helpful answer grounded strictly in the live studio context below.",
+        "Guidelines:",
+        "- Be concise (2–5 sentences or tight bullet points) with clear formatting (**bold** key terms, `code` for CSS vars/props).",
+        "- Reference exact token names, font families, CSS properties, Auto Layout rules, or components from the studio snapshot when relevant.",
+        "- Do NOT output JSON blueprints or pretend you edited the canvas.",
+        "- If they want visual options later, briefly note they can switch to Create mode or ask you to build it.",
+        "",
+        "LIVE STUDIO SNAPSHOT:",
+        studioSnapshot,
+      ].join("\n");
+
+      const recentHistory = (body.recentHistory ?? [])
+        .filter(
+          (m): m is ChatHistoryItem =>
+            (m.role === "user" || m.role === "assistant") &&
+            typeof m.content === "string" &&
+            m.content.trim().length > 0
+        )
+        .slice(-8);
+
+      try {
+        if (resolved.kind === "local-qwen") {
+          const replyText = await callLocalQwenChatReply({
+            baseUrl: resolved.baseUrl,
+            modelId: resolved.modelId,
+            apiKey: resolved.apiKey,
+            systemPrompt: chatSystemPrompt,
+            userPrompt: prompt,
+            history: recentHistory,
+          });
+          return NextResponse.json({
+            kind: "reply" as const,
+            assistantMessage: replyText,
+            provider: resolved.label,
+          });
+        }
+
+        const model =
+          resolved.kind === "anthropic"
+            ? createAnthropic({ apiKey: resolved.apiKey })(resolved.modelId)
+            : resolved.kind === "google"
+              ? createGoogleGenerativeAI({ apiKey: resolved.apiKey })(resolved.modelId)
+              : createOpenAI({ apiKey: resolved.apiKey })(resolved.modelId);
+
+        const { text } = await generateText({
+          model,
+          system: chatSystemPrompt,
+          messages: [
+            ...recentHistory.map((m) => ({
+              role: m.role,
+              content: m.content,
+            })),
+            { role: "user", content: prompt },
+          ],
+        });
+
+        const cleaned = stripThinkingTags(text);
+        return NextResponse.json({
+          kind: "reply" as const,
+          assistantMessage:
+            cleaned || buildLocalStudioReply(prompt, context, pageName),
+          provider: resolved.label,
+        });
+      } catch (chatErr) {
+        console.warn(
+          `[Atelier AI Chat] Provider ${resolved.label} failed for conversational reply, using Local Studio reply:`,
+          chatErr
+        );
+        const offlineHint =
+          resolved.kind === "local-qwen"
+            ? `Local Qwen server at \`${resolved.baseUrl}\` didn't respond — answered directly from live studio state.`
+            : "Answered directly from live studio state while provider was unreachable.";
+        return NextResponse.json({
+          kind: "reply" as const,
+          assistantMessage: buildLocalStudioReply(
+            prompt,
+            context,
+            pageName,
+            offlineHint
+          ),
+          provider:
+            resolved.kind === "local-qwen"
+              ? "Local Studio (Qwen Offline)"
+              : "Local Studio (Fallback)",
+        });
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // Branch 2: Design Generation -> 3 Side-by-Side Variations
+    // -------------------------------------------------------------------------
+    const effectiveTargetSpace = resolveEffectiveTargetSpace(
+      prompt,
+      context.space,
+      body.targetKind
+    );
+    const generationContext: AIVariationContext = {
+      ...context,
+      space: effectiveTargetSpace,
+    };
+
     if (resolved.kind === "local") {
-      const localResult = generateLocalThreeVariations(prompt, context);
-      return NextResponse.json(localResult);
+      const localResult = generateLocalThreeVariations(prompt, generationContext);
+      return NextResponse.json({ kind: "variations" as const, ...localResult });
     }
 
     const tokenSummary = [
-      `Colors: ${context.tokens.colors.map((c) => `${c.name}(${c.cssVar}=${c.value})`).join(", ")}`,
-      `Typography: ${context.tokens.typography.map((t) => `${t.name}(${t.fontFamily} ${t.fontSize}px)`).join(", ")}`,
-      `Components: ${Object.values(context.components ?? {}).map((c) => c.name).join(", ") || "None"}`,
+      `Colors: ${generationContext.tokens.colors.map((c) => `${c.name}(${c.cssVar}=${c.value})`).join(", ")}`,
+      `Typography: ${generationContext.tokens.typography.map((t) => `${t.name}(${t.fontFamily} ${t.fontSize}px)`).join(", ")}`,
+      `Components: ${Object.values(generationContext.components ?? {}).map((c) => c.name).join(", ") || "None"}`,
     ].join("\n");
 
-    const selectionInfo = context.selectedNode
-      ? `Currently selected layer: "${context.selectedNode.name}" (${context.selectedNode.type}).`
-      : `Active space: ${context.space}, Page: ${context.pageId}.`;
+    const selectionInfo = generationContext.selectedNode
+      ? `Currently selected layer: "${generationContext.selectedNode.name}" (${generationContext.selectedNode.type}).`
+      : `Active space: ${generationContext.space}, Page: ${pageName ?? generationContext.pageId}.`;
+
+    const targetDirective =
+      effectiveTargetSpace === "components"
+        ? "TARGET: Reusable Component for the Components Library. Design compact, self-contained reusable component variations that can be instantiated across pages."
+        : `TARGET: Page Section for "${pageName ?? generationContext.pageId}". Design full-width, token-bound Auto Layout page section variations.`;
 
     const systemPrompt = [
       "You are Atelier's Principal Design Director & Frontend Architect.",
       "Your mandate: ALWAYS produce exactly 3 visually distinct, studio-grade UI layout variations (Option A: editorial, Option B: minimal, Option C: bold).",
+      targetDirective,
       "All copy should feel crisp, authentic, product-ready (never lorem ipsum), and tailored specifically to the user's request.",
       "Vary layoutMode across the 3 variations (e.g. grid-3, grid-2, split, centered, bento, strip) so the designer has genuinely different architectural choices to compare side by side.",
       selectionInfo,
@@ -261,10 +609,10 @@ export async function POST(req: Request) {
         const hydrated = hydrateAiBlueprintToNodes(
           blueprint,
           prompt,
-          context,
+          generationContext,
           resolved.label
         );
-        return NextResponse.json(hydrated);
+        return NextResponse.json({ kind: "variations" as const, ...hydrated });
       }
 
       const model =
@@ -284,19 +632,20 @@ export async function POST(req: Request) {
       const hydrated = hydrateAiBlueprintToNodes(
         object,
         prompt,
-        context,
+        generationContext,
         resolved.label
       );
 
-      return NextResponse.json(hydrated);
+      return NextResponse.json({ kind: "variations" as const, ...hydrated });
     } catch (llmError) {
       console.warn(
         `[Atelier AI] Provider ${resolved.label} failed, falling back to Local Studio Engine:`,
         llmError
       );
-      const fallback = generateLocalThreeVariations(prompt, context);
+      const fallback = generateLocalThreeVariations(prompt, generationContext);
       const isQwenOffline = resolved.kind === "local-qwen";
       return NextResponse.json({
+        kind: "variations" as const,
         ...fallback,
         provider: isQwenOffline
           ? "Local Studio (Qwen Offline)"
@@ -308,12 +657,14 @@ export async function POST(req: Request) {
     }
   } catch (err) {
     console.error("[Atelier AI] Unexpected error:", err);
-    const fallback = generateLocalThreeVariations("Custom section", {
-      space: "pages",
-      pageId: "page-home",
-      targetParentId: null,
-      tokens: createDefaultTokens(),
-    });
-    return NextResponse.json(fallback);
+    return NextResponse.json(
+      {
+        kind: "reply" as const,
+        assistantMessage:
+          "Something went wrong processing that request. Please try again or check your AI provider settings.",
+        provider: "System",
+      },
+      { status: 500 }
+    );
   }
 }

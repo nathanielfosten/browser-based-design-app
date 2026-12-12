@@ -80,7 +80,7 @@ function MasterNodeView({
 
   const selectionStyle: React.CSSProperties = isSelected
     ? {
-        outline: "2px solid #a855f7",
+        outline: "2px solid #9333ea",
         outlineOffset: "2px",
       }
     : {};
@@ -163,9 +163,9 @@ function MasterNodeView({
       <div
         onClick={handleClick}
         style={{ ...reactStyle, ...selectionStyle }}
-        className="rounded-lg border border-dashed border-[#a855f7]/45 bg-[#a855f7]/[0.07] px-3 py-2 text-center"
+        className="rounded-lg border border-dashed border-purple-400 bg-purple-50 px-3 py-2 text-center"
       >
-        <span className="font-mono text-[10px] font-medium text-[#d8b4fe]">
+        <span className="font-mono text-[10px] font-semibold text-purple-700">
           Slot: {node.slot?.slotName ?? "children"}
         </span>
       </div>
@@ -378,7 +378,7 @@ export function ComponentsSpace() {
       },
       stateStyles: {
         hover: {
-          borderColor: "rgba(99, 102, 241, 0.55)",
+          borderColor: "rgba(79, 70, 229, 0.45)",
           boxShadow: "var(--shadow-card)",
         },
       },
@@ -475,16 +475,16 @@ export function ComponentsSpace() {
   const axisCol = activeComponent?.variantAxes[1] ?? null;
 
   return (
-    <div className="flex h-full flex-1 overflow-hidden bg-[#0b0c0f] text-[#f2f4f8]">
+    <div className="flex h-full flex-1 overflow-hidden bg-[#ECEAF4] text-slate-900">
       <style dangerouslySetInnerHTML={{ __html: compiledCss }} />
 
-      {/* ── LEFT INNER RAIL: COMPONENT LIBRARY ─────────────────────────── */}
-      <aside className="flex h-full w-[184px] xl:w-[224px] shrink-0 flex-col border-r border-white/[0.08] bg-[#12141a]">
-        <div className="flex h-12 shrink-0 items-center justify-between border-b border-white/[0.08] px-3.5">
+      {/* ── LEFT INNER RAIL: COMPONENT LIBRARY (shown on wide screens; Left Sidebar has dedicated Components tab) ── */}
+      <aside className="hidden 2xl:flex h-full w-[220px] shrink-0 flex-col border-r border-slate-900/10 bg-white">
+        <div className="flex h-12 shrink-0 items-center justify-between border-b border-slate-900/10 px-3.5">
           <div className="flex items-center gap-2">
-            <Component className="h-3.5 w-3.5 text-[#a855f7]" />
-            <span className="text-[12px] font-semibold text-[#f2f4f8]">Components</span>
-            <span className="rounded bg-[#181b23] px-1.5 py-0.5 font-mono text-[9px] text-[#9aa2b1]">
+            <Component className="h-3.5 w-3.5 text-purple-600" />
+            <span className="text-[12px] font-semibold text-slate-900">Components</span>
+            <span className="rounded border border-purple-200 bg-purple-50 px-1.5 py-0.5 font-mono text-[9px] font-semibold text-purple-700">
               {componentList.length}
             </span>
           </div>
@@ -492,7 +492,7 @@ export function ComponentsSpace() {
             type="button"
             onClick={handleCreateNewComponent}
             title="New Component"
-            className="inline-flex h-7 items-center gap-1 rounded-md border border-[#a855f7]/35 bg-[#a855f7]/14 px-2 text-[10px] font-medium text-[#e9d5ff] transition-colors hover:bg-[#a855f7]/25"
+            className="inline-flex h-7 items-center gap-1 rounded-md border border-purple-200 bg-purple-50 px-2 text-[10px] font-semibold text-purple-700 transition-colors hover:bg-purple-100"
           >
             <Plus className="h-3 w-3" />
             New
@@ -502,7 +502,7 @@ export function ComponentsSpace() {
         <div className="flex-1 space-y-4 overflow-y-auto p-3">
           {groupedComponents.map(([category, comps]) => (
             <div key={category} className="space-y-1">
-              <div className="px-2 text-[9px] font-semibold uppercase tracking-[0.1em] text-[#666e7e]">
+              <div className="px-2 text-[9px] font-semibold uppercase tracking-[0.1em] text-slate-400">
                 {category}
               </div>
               {comps.map((comp) => {
@@ -520,26 +520,26 @@ export function ComponentsSpace() {
                     }}
                     className={`flex w-full items-center justify-between gap-2 rounded-lg border px-2.5 py-2 text-left transition-all ${
                       isSelected
-                        ? "border-[#a855f7]/60 bg-[#a855f7]/14 text-white"
-                        : "border-transparent bg-transparent text-[#c7cdd9] hover:border-white/[0.06] hover:bg-[#181b23]"
+                        ? "border-purple-300 bg-purple-50 text-purple-950 shadow-xs"
+                        : "border-transparent bg-transparent text-slate-700 hover:border-slate-900/8 hover:bg-[#F4F5F8]"
                     }`}
                   >
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5">
                         <Component
                           className={`h-3 w-3 shrink-0 ${
-                            isSelected ? "text-[#d8b4fe]" : "text-[#a855f7]/70"
+                            isSelected ? "text-purple-600" : "text-purple-500/75"
                           }`}
                         />
                         <span className="truncate text-[12px] font-medium">
                           {comp.name}
                         </span>
                       </div>
-                      <div className="mt-0.5 pl-4.5 font-mono text-[9px] text-[#666e7e]">
+                      <div className="mt-0.5 pl-4.5 font-mono text-[9px] text-slate-500">
                         {variantCount} variant{variantCount === 1 ? "" : "s"}
                       </div>
                     </div>
-                    <span className="shrink-0 rounded-full border border-white/[0.08] bg-[#0b0c0f] px-1.5 py-0.5 font-mono text-[9px] tabular-nums text-[#9aa2b1]">
+                    <span className="shrink-0 rounded-full border border-slate-900/10 bg-white px-1.5 py-0.5 font-mono text-[9px] tabular-nums text-slate-600">
                       {count}×
                     </span>
                   </button>
@@ -549,13 +549,13 @@ export function ComponentsSpace() {
           ))}
         </div>
 
-        <div className="border-t border-white/[0.08] p-3">
+        <div className="border-t border-slate-900/8 p-3">
           <button
             type="button"
             onClick={handleCreateNewComponent}
-            className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-white/[0.14] bg-[#181b23]/60 py-2 text-[11px] font-medium text-[#c7cdd9] transition-colors hover:border-[#a855f7]/60 hover:text-white"
+            className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-purple-300 bg-purple-50/40 py-2 text-[11px] font-semibold text-purple-700 transition-colors hover:border-purple-400 hover:bg-purple-50"
           >
-            <SquarePlus className="h-3.5 w-3.5 text-[#a855f7]" />
+            <SquarePlus className="h-3.5 w-3.5 text-purple-600" />
             New Component
           </button>
         </div>
@@ -565,9 +565,11 @@ export function ComponentsSpace() {
       <div className="flex flex-1 flex-col overflow-hidden">
         {!activeComponent ? (
           <div className="flex flex-1 flex-col items-center justify-center p-10 text-center">
-            <Component className="mb-3 h-8 w-8 text-[#a855f7]" />
-            <h2 className="text-[14px] font-semibold">No Components Yet</h2>
-            <p className="mt-1 max-w-sm text-[12px] text-[#9aa2b1]">
+            <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl border border-purple-200 bg-white shadow-sm">
+              <Component className="h-6 w-6 text-purple-600" />
+            </div>
+            <h2 className="text-[14px] font-semibold text-slate-900">No Components Yet</h2>
+            <p className="mt-1 max-w-sm text-[12px] text-slate-600">
               Create a reusable Master Component here or promote any frame on your canvas
               with ⌘⌥K.
             </p>
@@ -575,30 +577,34 @@ export function ComponentsSpace() {
         ) : (
           <>
             {/* Top Toolbar for Selected Component */}
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] bg-[#12141a] px-6 py-3">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-purple-500/15 bg-white px-5 py-3">
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="inline-flex items-center gap-1.5 rounded-md bg-[#a855f7]/20 px-2 py-0.5 text-[11px] font-semibold text-[#e9d5ff]">
-                    <Component className="h-3.5 w-3.5 text-[#c084fc]" />
+                  {/* Unmistakable Workspace Identity Badge */}
+                  <span className="inline-flex items-center gap-1.5 rounded-md border border-purple-200 bg-purple-50 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-[0.06em] text-purple-700">
+                    <Component className="h-3 w-3 text-purple-600" />
+                    COMPONENT LIBRARY · Master Components
+                  </span>
+                  <span className="text-[13px] font-semibold tracking-tight text-slate-900">
                     {activeComponent.name}
                   </span>
-                  <span className="rounded-full border border-white/[0.08] bg-[#181b23] px-2.5 py-0.5 font-mono text-[10px] tabular-nums text-[#9aa2b1]">
+                  <span className="rounded-full border border-slate-900/10 bg-[#F4F5F8] px-2.5 py-0.5 font-mono text-[10px] tabular-nums text-slate-600">
                     Used {activeInstanceCount}× across pages
                   </span>
-                  <span className="rounded border border-white/[0.06] bg-[#0b0c0f] px-2 py-0.5 font-mono text-[10px] text-[#666e7e]">
+                  <span className="rounded border border-slate-900/8 bg-[#F8F9FB] px-2 py-0.5 font-mono text-[10px] text-slate-500">
                     {activeComponent.variantAxes
                       .map((a) => `${a.name} (${a.options.length})`)
                       .join(" × ")}
                   </span>
                 </div>
-                <p className="mt-1 text-[11px] text-[#9aa2b1]">
+                <p className="mt-1 text-[11px] text-slate-500">
                   {activeComponent.description}
                 </p>
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
                 {/* Interactive State Preview Switcher */}
-                <div className="flex items-center gap-1 rounded-lg border border-white/[0.08] bg-[#0b0c0f] p-0.5">
+                <div className="flex items-center gap-0.5 rounded-lg border border-slate-900/10 bg-[#F4F5F8] p-0.5">
                   {PREVIEW_STATES.map((st) => {
                     const active = activeInteractiveState === st.id;
                     return (
@@ -606,10 +612,10 @@ export function ComponentsSpace() {
                         key={st.id}
                         type="button"
                         onClick={() => setActiveInteractiveState(st.id)}
-                        className={`rounded-md px-2 py-1 font-mono text-[10px] font-medium transition-colors ${
+                        className={`rounded-md px-2 py-1 font-mono text-[10px] font-semibold transition-colors ${
                           active
-                            ? "bg-[#202430] text-white"
-                            : "text-[#666e7e] hover:text-[#c7cdd9]"
+                            ? "bg-white text-purple-700 shadow-xs ring-1 ring-slate-900/10"
+                            : "text-slate-500 hover:text-slate-900"
                         }`}
                       >
                         {st.label}
@@ -622,9 +628,9 @@ export function ComponentsSpace() {
                 <button
                   type="button"
                   onClick={() => setAddingVariant((v) => !v)}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.1] bg-[#181b23] px-3 py-1.5 text-[11px] font-medium text-[#f2f4f8] transition-colors hover:border-[#a855f7]/60 hover:bg-[#a855f7]/14"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-purple-200 bg-purple-50 px-3 py-1.5 text-[11px] font-semibold text-purple-700 transition-colors hover:bg-purple-100"
                 >
-                  <Plus className="h-3.5 w-3.5 text-[#c084fc]" />
+                  <Plus className="h-3.5 w-3.5 text-purple-600" />
                   Add Variant
                 </button>
 
@@ -632,7 +638,7 @@ export function ComponentsSpace() {
                 <button
                   type="button"
                   onClick={handleInsertOnPage}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#5e72ff] px-3.5 py-1.5 text-[11px] font-semibold text-white shadow-[0_0_20px_rgba(94,114,255,0.3)] transition-colors hover:bg-[#4e62f5]"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-1.5 text-[11px] font-semibold text-white shadow-sm transition-colors hover:bg-indigo-700"
                 >
                   <Sparkles className="h-3.5 w-3.5" />
                   Insert Instance on Active Page
@@ -642,14 +648,14 @@ export function ComponentsSpace() {
 
             {/* Inline Add Variant Bar */}
             {addingVariant && (
-              <div className="flex flex-wrap items-center gap-2 border-b border-[#a855f7]/30 bg-[#a855f7]/[0.06] px-6 py-2.5">
-                <span className="text-[11px] font-medium text-[#e9d5ff]">
+              <div className="flex flex-wrap items-center gap-2 border-b border-purple-200 bg-purple-50/80 px-5 py-2.5">
+                <span className="text-[11px] font-semibold text-purple-800">
                   Add option to axis:
                 </span>
                 <select
                   value={targetAxisName}
                   onChange={(e) => setTargetAxisName(e.target.value)}
-                  className="h-7 rounded-md border border-white/[0.1] bg-[#12141a] px-2 text-[11px] text-[#f2f4f8] outline-none"
+                  className="h-7 rounded-md border border-purple-200 bg-white px-2 text-[11px] font-medium text-slate-900 outline-none focus:border-purple-500"
                 >
                   {activeComponent.variantAxes.map((ax) => (
                     <option key={ax.id} value={ax.name}>
@@ -667,48 +673,56 @@ export function ComponentsSpace() {
                     if (e.key === "Enter") handleCommitVariant();
                     if (e.key === "Escape") setAddingVariant(false);
                   }}
-                  className="h-7 min-w-[240px] rounded-md border border-white/[0.1] bg-[#0b0c0f] px-2.5 text-[11px] text-[#f2f4f8] outline-none focus:border-[#a855f7]"
+                  className="h-7 min-w-[240px] rounded-md border border-purple-200 bg-white px-2.5 text-[11px] text-slate-900 placeholder-slate-400 outline-none focus:border-purple-500"
                 />
                 <button
                   type="button"
                   onClick={handleCommitVariant}
-                  className="h-7 rounded-md bg-[#a855f7] px-3 text-[11px] font-semibold text-white hover:bg-[#9333ea]"
+                  className="h-7 rounded-md bg-purple-600 px-3 text-[11px] font-semibold text-white shadow-xs hover:bg-purple-700"
                 >
                   Create Variant
                 </button>
                 <button
                   type="button"
                   onClick={() => setAddingVariant(false)}
-                  className="h-7 rounded-md border border-white/[0.08] px-2.5 text-[11px] text-[#9aa2b1] hover:text-white"
+                  className="h-7 rounded-md border border-slate-900/10 bg-white px-2.5 text-[11px] font-medium text-slate-600 hover:bg-[#F4F5F8] hover:text-slate-900"
                 >
                   Cancel
                 </button>
               </div>
             )}
 
-            {/* Live Variant Matrix Canvas */}
-            <div className="flex-1 overflow-auto p-4 xl:p-7 studio-canvas-grid">
+            {/* Live Variant Matrix Canvas (Distinct Lavender-Gray Studio Mat) */}
+            <div
+              className="flex-1 overflow-auto p-4 xl:p-7"
+              style={{
+                backgroundColor: "#ECEAF4",
+                backgroundImage:
+                  "radial-gradient(rgba(126, 34, 206, 0.13) 1px, transparent 1px)",
+                backgroundSize: "20px 20px",
+              }}
+            >
               <div className="studio-doc-root mx-auto max-w-[1160px] space-y-4">
                 {/* Helper Hint */}
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/[0.08] bg-[#12141a]/90 px-3.5 py-2 text-[11px] text-[#9aa2b1] backdrop-blur">
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-purple-500/20 bg-white/92 px-3.5 py-2 text-[11px] text-slate-600 shadow-xs backdrop-blur">
                   <span className="flex items-center gap-2">
-                    <MousePointerClick className="h-3.5 w-3.5 shrink-0 text-[#a855f7]" />
+                    <MousePointerClick className="h-3.5 w-3.5 shrink-0 text-purple-600" />
                     <span>
                       Click any variant tile to dial its CSS properties — propagates live to{" "}
-                      <strong className="font-semibold text-[#f2f4f8]">
+                      <strong className="font-semibold text-slate-900">
                         {activeInstanceCount}
                       </strong>{" "}
                       instances.
                     </span>
                   </span>
-                  <span className="font-mono text-[10px] text-[#666e7e] whitespace-nowrap">
+                  <span className="font-mono text-[10px] text-purple-700 whitespace-nowrap">
                     Live :hover / :active / :focus
                   </span>
                 </div>
 
                 {/* 2-AXIS MATRIX (e.g. Button: Variant x Size) */}
                 {axisRow && axisCol ? (
-                  <div className="overflow-x-auto rounded-2xl border border-[#a855f7]/30 bg-[#12141a]/92 p-4 xl:p-6 shadow-[0_24px_70px_rgba(0,0,0,0.55)]">
+                  <div className="overflow-x-auto rounded-2xl border border-purple-500/25 bg-white p-4 xl:p-6 shadow-lg">
                     <div
                       className="grid gap-3"
                       style={{
@@ -716,7 +730,7 @@ export function ComponentsSpace() {
                       }}
                     >
                       {/* Top-Left Corner Axis Label */}
-                      <div className="flex items-end pb-2 font-mono text-[10px] uppercase tracking-wider text-[#666e7e]">
+                      <div className="flex items-end pb-2 font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-400">
                         {axisRow.name} \ {axisCol.name}
                       </div>
 
@@ -724,7 +738,7 @@ export function ComponentsSpace() {
                       {axisCol.options.map((colOpt) => (
                         <div
                           key={colOpt}
-                          className="flex items-center justify-center rounded-lg border border-white/[0.06] bg-[#0b0c0f]/80 py-1.5 font-mono text-[11px] font-medium text-[#c7cdd9]"
+                          className="flex items-center justify-center rounded-lg border border-slate-900/8 bg-[#F7F8FA] py-1.5 font-mono text-[11px] font-semibold text-slate-700"
                         >
                           {axisCol.name}={colOpt}
                         </div>
@@ -733,7 +747,7 @@ export function ComponentsSpace() {
                       {/* Matrix Rows */}
                       {axisRow.options.map((rowOpt) => (
                         <React.Fragment key={rowOpt}>
-                          <div className="flex items-center font-mono text-[11px] font-medium text-[#d8b4fe]">
+                          <div className="flex items-center font-mono text-[11px] font-semibold text-purple-700">
                             {rowOpt}
                           </div>
 
@@ -756,8 +770,8 @@ export function ComponentsSpace() {
                                 }}
                                 className={`group relative flex min-h-[118px] cursor-pointer flex-col items-center justify-center rounded-xl border p-5 transition-all ${
                                   isTileSelected
-                                    ? "border-[#a855f7] bg-[#a855f7]/[0.08] shadow-[0_0_0_1px_rgba(168,85,247,0.4)]"
-                                    : "border-white/[0.08] bg-[#0b0c0f]/80 hover:border-white/[0.18]"
+                                    ? "border-purple-500 bg-purple-50/60 shadow-[0_0_0_1px_rgba(147,51,234,0.3)]"
+                                    : "border-slate-900/10 bg-[#F7F8FA] hover:border-purple-300 hover:bg-purple-50/25"
                                 }`}
                               >
                                 {rootId && doc.nodes[rootId] ? (
@@ -772,11 +786,11 @@ export function ComponentsSpace() {
                                     previewTypographyTokenId={previewTypographyTokenId}
                                   />
                                 ) : (
-                                  <span className="font-mono text-[10px] text-[#666e7e]">
+                                  <span className="font-mono text-[10px] text-slate-400">
                                     Fallback variant
                                   </span>
                                 )}
-                                <span className="pointer-events-none absolute bottom-2 right-2.5 font-mono text-[9px] text-[#666e7e] opacity-0 transition-opacity group-hover:opacity-100">
+                                <span className="pointer-events-none absolute bottom-2 right-2.5 font-mono text-[9px] text-slate-400 opacity-0 transition-opacity group-hover:opacity-100">
                                   {rowOpt} / {colOpt}
                                 </span>
                               </div>
@@ -788,7 +802,7 @@ export function ComponentsSpace() {
                   </div>
                 ) : (
                   /* 1-AXIS VARIANT GRID (e.g. Badge, Feature Card, Metric Tile) */
-                  <div className="rounded-2xl border border-[#a855f7]/30 bg-[#12141a]/92 p-6 shadow-[0_24px_70px_rgba(0,0,0,0.55)]">
+                  <div className="rounded-2xl border border-purple-500/25 bg-white p-6 shadow-lg">
                     <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
                       {Object.entries(activeComponent.variants).map(
                         ([variantKey, rootId]) => {
@@ -804,15 +818,15 @@ export function ComponentsSpace() {
                               onClick={() => setSelectedNodeIds([rootId])}
                               className={`flex cursor-pointer flex-col overflow-hidden rounded-xl border transition-all ${
                                 isTileSelected
-                                  ? "border-[#a855f7] bg-[#a855f7]/[0.07] shadow-[0_0_0_1px_rgba(168,85,247,0.45)]"
-                                  : "border-white/[0.08] bg-[#0b0c0f]/80 hover:border-white/[0.18]"
+                                  ? "border-purple-500 bg-purple-50/60 shadow-[0_0_0_1px_rgba(147,51,234,0.35)]"
+                                  : "border-slate-900/10 bg-[#F7F8FA] hover:border-purple-300"
                               }`}
                             >
-                              <div className="flex items-center justify-between border-b border-white/[0.06] bg-[#12141a]/70 px-3.5 py-2">
-                                <span className="font-mono text-[10px] font-medium text-[#d8b4fe]">
+                              <div className="flex items-center justify-between border-b border-slate-900/8 bg-white px-3.5 py-2">
+                                <span className="font-mono text-[10px] font-semibold text-purple-700">
                                   {displayLabel}
                                 </span>
-                                <span className="font-mono text-[9px] text-[#666e7e]">
+                                <span className="font-mono text-[9px] text-slate-400">
                                   {variantKey}
                                 </span>
                               </div>
@@ -830,7 +844,7 @@ export function ComponentsSpace() {
                                     previewTypographyTokenId={previewTypographyTokenId}
                                   />
                                 ) : (
-                                  <span className="font-mono text-[10px] text-[#666e7e]">
+                                  <span className="font-mono text-[10px] text-slate-400">
                                     Missing root node
                                   </span>
                                 )}
@@ -845,32 +859,32 @@ export function ComponentsSpace() {
 
                 {/* Exposed Component Props Summary Card */}
                 {activeComponent.props.length > 0 && (
-                  <div className="rounded-xl border border-white/[0.08] bg-[#12141a]/90 p-4">
-                    <div className="mb-2.5 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-[#9aa2b1]">
-                      <Layers className="h-3.5 w-3.5 text-[#a855f7]" />
+                  <div className="rounded-xl border border-slate-900/10 bg-white p-4 shadow-xs">
+                    <div className="mb-2.5 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                      <Layers className="h-3.5 w-3.5 text-purple-600" />
                       Exposed Instance Props &amp; Slots ({activeComponent.props.length})
                     </div>
                     <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
                       {activeComponent.props.map((prop) => (
                         <div
                           key={prop.id}
-                          className="rounded-lg border border-white/[0.06] bg-[#181b23] px-3 py-2"
+                          className="rounded-lg border border-slate-900/8 bg-[#F8F9FB] px-3 py-2"
                         >
                           <div className="flex items-center justify-between gap-2">
-                            <span className="text-[11px] font-medium text-[#f2f4f8]">
+                            <span className="text-[11px] font-semibold text-slate-900">
                               {prop.label}
                             </span>
                             <span
-                              className={`rounded px-1.5 py-0.5 font-mono text-[9px] uppercase ${
+                              className={`rounded border px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase ${
                                 prop.type === "slot"
-                                  ? "bg-[#a855f7]/20 text-[#d8b4fe]"
-                                  : "bg-[#5e72ff]/15 text-[#a5b4fc]"
+                                  ? "border-purple-200 bg-purple-50 text-purple-700"
+                                  : "border-indigo-200 bg-indigo-50 text-indigo-700"
                               }`}
                             >
                               {prop.type}
                             </span>
                           </div>
-                          <div className="mt-1 truncate font-mono text-[10px] text-[#666e7e]">
+                          <div className="mt-1 truncate font-mono text-[10px] text-slate-500">
                             key: {prop.key}
                           </div>
                         </div>

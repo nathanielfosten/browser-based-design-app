@@ -32,7 +32,7 @@ function BooleanIcon({ op }: { op: VectorBooleanOp }) {
           <path
             d="M2.5 2.5h7v4h4v7h-7v-4h-4v-7z"
             fill="currentColor"
-            fillOpacity={0.28}
+            fillOpacity={0.22}
             stroke="currentColor"
             strokeWidth={1.3}
             strokeLinejoin="round"
@@ -45,7 +45,7 @@ function BooleanIcon({ op }: { op: VectorBooleanOp }) {
           <path
             d="M2.5 2.5h7v4h-3v3h-4v-7z"
             fill="currentColor"
-            fillOpacity={0.32}
+            fillOpacity={0.25}
             stroke="currentColor"
             strokeWidth={1.3}
             strokeLinejoin="round"
@@ -100,7 +100,7 @@ function BooleanIcon({ op }: { op: VectorBooleanOp }) {
           <path
             d="M2.5 2.5h7v4h-3v3h-4v-7zM9.5 6.5h4v7h-7v-4h3v-3z"
             fill="currentColor"
-            fillOpacity={0.28}
+            fillOpacity={0.22}
             stroke="currentColor"
             strokeWidth={1.25}
             strokeLinejoin="round"
@@ -122,14 +122,14 @@ function TokenPaintPicker({ label, value, tokens, onChange }: PaintPickerProps) 
   const activeVar = extractCssVarName(value);
   const activeToken = activeVar ? tokens.find((t) => t.cssVar === activeVar) : null;
   const resolvedHex = useMemo(() => {
-    if (isNone) return "#000000";
+    if (isNone) return "#0f172a";
     if (activeToken) {
-      return activeToken.value.startsWith("#") ? activeToken.value : "#6366f1";
+      return activeToken.value.startsWith("#") ? activeToken.value : "#4f46e5";
     }
     if (value.startsWith("#") && (value.length === 7 || value.length === 4)) {
       return value;
     }
-    return "#6366f1";
+    return "#4f46e5";
   }, [activeToken, isNone, value]);
 
   const selectableTokens = useMemo(
@@ -140,20 +140,20 @@ function TokenPaintPicker({ label, value, tokens, onChange }: PaintPickerProps) 
   return (
     <div className="space-y-2">
       <div className="flex items-center justify-between">
-        <span className="text-[11px] font-medium text-[#9aa2b1]">{label}</span>
-        <span className="font-mono text-[10px] text-[#666e7e]">
+        <span className="text-[11px] font-medium text-slate-600">{label}</span>
+        <span className="font-mono text-[10px] text-slate-400">
           {isNone ? "none" : activeToken ? activeToken.name : value}
         </span>
       </div>
 
       {/* Swatch + Hex Input Row */}
       <div className="flex items-center gap-1.5">
-        <label className="relative flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-md border border-white/[0.10] bg-[#181b23]">
+        <label className="relative flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-md border border-slate-900/12 bg-[#F4F5F8]">
           {isNone ? (
-            <span className="h-[1px] w-7 -rotate-45 bg-red-400/80" />
+            <span className="h-[1.5px] w-7 -rotate-45 bg-rose-500/80" />
           ) : (
             <span
-              className="h-4 w-4 rounded-[3px] border border-white/15"
+              className="h-4 w-4 rounded-[3px] ring-1 ring-slate-900/15"
               style={{ backgroundColor: activeToken ? activeToken.value : value }}
             />
           )}
@@ -170,7 +170,7 @@ function TokenPaintPicker({ label, value, tokens, onChange }: PaintPickerProps) 
           type="text"
           value={isNone ? "none" : value}
           onChange={(e) => onChange(e.target.value.trim() || "none")}
-          className="h-7 min-w-0 flex-1 rounded-md border border-white/[0.08] bg-[#181b23] px-2 font-mono text-[11px] text-[#f2f4f8] outline-none focus:border-[#5e72ff]/70"
+          className="h-7 min-w-0 flex-1 rounded-md border border-slate-900/10 bg-[#F4F5F8] px-2 font-mono text-[11px] text-slate-900 placeholder-slate-400 outline-none focus:border-indigo-500 focus:bg-white"
           placeholder="none or #hex"
         />
 
@@ -179,8 +179,8 @@ function TokenPaintPicker({ label, value, tokens, onChange }: PaintPickerProps) 
           onClick={() => onChange("none")}
           className={`h-7 rounded-md border px-2 text-[10px] font-medium transition-colors ${
             isNone
-              ? "border-[#5e72ff]/60 bg-[#5e72ff]/15 text-[#f2f4f8]"
-              : "border-white/[0.08] bg-[#181b23] text-[#9aa2b1] hover:text-white"
+              ? "border-indigo-300 bg-indigo-50 text-indigo-700"
+              : "border-slate-900/10 bg-[#F4F5F8] text-slate-600 hover:bg-[#EBEDF3] hover:text-slate-900"
           }`}
         >
           None
@@ -198,14 +198,14 @@ function TokenPaintPicker({ label, value, tokens, onChange }: PaintPickerProps) 
               type="button"
               onClick={() => onChange(cssRef)}
               title={`${tok.name} (${tok.cssVar}: ${tok.value})`}
-              className={`group flex h-5 items-center gap-1 rounded border px-1.5 text-[10px] transition-all ${
+              className={`group flex h-5 items-center gap-1 rounded border px-1.5 text-[10px] font-medium transition-all ${
                 selected
-                  ? "border-[#5e72ff] bg-[#5e72ff]/15 text-[#f2f4f8]"
-                  : "border-white/[0.07] bg-[#181b23] text-[#9aa2b1] hover:border-white/[0.16] hover:text-[#f2f4f8]"
+                  ? "border-indigo-300 bg-indigo-50 text-indigo-700"
+                  : "border-slate-900/10 bg-[#F4F5F8] text-slate-600 hover:border-slate-900/20 hover:bg-[#EBEDF3] hover:text-slate-900"
               }`}
             >
               <span
-                className="h-2.5 w-2.5 shrink-0 rounded-full border border-white/20"
+                className="h-2.5 w-2.5 shrink-0 rounded-full ring-1 ring-slate-900/15"
                 style={{ backgroundColor: tok.value }}
               />
               <span className="max-w-[56px] truncate">{tok.name.split(" ")[0]}</span>
@@ -381,11 +381,11 @@ export function VectorDials({ selectedNodes: propNodes }: VectorDialsProps) {
       : resolveTokenDisplayValue(vec.stroke, doc.tokens) || vec.stroke;
 
   return (
-    <div className="space-y-4 border-t border-white/[0.08] pt-3.5 text-[11px] text-[#f2f4f8]">
+    <div className="space-y-4 text-[11px] text-slate-900">
       {/* Header + Live Micro Preview */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <div className="flex h-6 w-6 items-center justify-center rounded-md border border-white/[0.08] bg-[#181b23]">
+          <div className="flex h-6 w-6 items-center justify-center rounded-md border border-slate-900/10 bg-[#F4F5F8]">
             <svg
               viewBox={`0 0 ${vec.viewBox.width} ${vec.viewBox.height}`}
               className="h-4 w-4 overflow-visible"
@@ -411,17 +411,17 @@ export function VectorDials({ selectedNodes: propNodes }: VectorDialsProps) {
             </svg>
           </div>
           <div>
-            <div className="text-[11px] font-semibold tracking-tight text-[#f2f4f8]">
+            <div className="text-[11px] font-semibold tracking-tight text-slate-900">
               Vector Geometry
             </div>
-            <div className="font-mono text-[10px] text-[#666e7e] tabular-nums">
+            <div className="font-mono text-[10px] text-slate-500 tabular-nums">
               {vectorNodes.length > 1
                 ? `${vectorNodes.length} vectors selected`
                 : `${vec.shapeKind} · ${Math.round(vec.viewBox.width)}×${Math.round(vec.viewBox.height)}`}
             </div>
           </div>
         </div>
-        <span className="rounded bg-[#5e72ff]/15 px-1.5 py-0.5 font-mono text-[9px] font-medium uppercase tracking-wider text-[#8fa0ff]">
+        <span className="rounded border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase tracking-wider text-indigo-700">
           SVG
         </span>
       </div>
@@ -429,18 +429,18 @@ export function VectorDials({ selectedNodes: propNodes }: VectorDialsProps) {
       {/* Boolean Operations Bar (Paper.js Engine) */}
       <div className="space-y-1.5">
         <div className="flex items-center justify-between">
-          <span className="text-[10px] font-medium uppercase tracking-wider text-[#666e7e]">
+          <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
             Boolean Operations
           </span>
           {canBoolean ? (
-            <span className="font-mono text-[10px] text-[#5e72ff] tabular-nums">
+            <span className="font-mono text-[10px] font-medium text-indigo-600 tabular-nums">
               {vectorNodes.length} shapes ready
             </span>
           ) : (
             <button
               type="button"
               onClick={handleCreateBooleanPartner}
-              className="text-[10px] font-medium text-[#5e72ff] hover:text-[#8494ff] transition-colors"
+              className="text-[10px] font-semibold text-indigo-600 hover:text-indigo-700 transition-colors"
               title="Add a paired shape and multi-select both to test Boolean Ops"
             >
               + Pair Shape
@@ -457,8 +457,8 @@ export function VectorDials({ selectedNodes: propNodes }: VectorDialsProps) {
               onClick={() => handleRunBoolean(op, label)}
               className={`flex flex-col items-center justify-center gap-1 rounded-md border py-1.5 transition-all ${
                 canBoolean
-                  ? "border-white/[0.08] bg-[#181b23] text-[#f2f4f8] hover:border-[#5e72ff]/60 hover:bg-[#5e72ff]/12 hover:text-white active:scale-[0.98]"
-                  : "cursor-not-allowed border-white/[0.05] bg-[#14161c] text-[#666e7e]/60"
+                  ? "border-slate-900/10 bg-[#F4F5F8] text-slate-800 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 active:scale-[0.98]"
+                  : "cursor-not-allowed border-slate-900/8 bg-[#F8F9FB] text-slate-300"
               }`}
               title={
                 canBoolean
@@ -473,7 +473,7 @@ export function VectorDials({ selectedNodes: propNodes }: VectorDialsProps) {
         </div>
 
         {!canBoolean && (
-          <div className="flex items-center justify-between rounded-md border border-white/[0.06] bg-[#151821] px-2.5 py-1.5 text-[10px] text-[#9aa2b1]">
+          <div className="flex items-center justify-between rounded-md border border-slate-900/8 bg-[#F8F9FB] px-2.5 py-1.5 text-[10px] text-slate-500">
             <span>Boolean Lab: Shift-select 2+ vectors to combine paths</span>
           </div>
         )}
@@ -483,16 +483,16 @@ export function VectorDials({ selectedNodes: propNodes }: VectorDialsProps) {
       {(vec.shapeKind === "rect" ||
         vec.shapeKind === "polygon" ||
         vec.shapeKind === "star") && (
-        <div className="space-y-2.5 rounded-lg border border-white/[0.07] bg-[#151821] p-2.5">
-          <div className="text-[10px] font-medium uppercase tracking-wider text-[#666e7e]">
+        <div className="space-y-2.5 rounded-lg border border-slate-900/8 bg-[#F8F9FB] p-2.5">
+          <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
             Parametric Shape
           </div>
 
           {vec.shapeKind === "rect" && (
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
-                <span className="text-[#9aa2b1]">Corner Radius</span>
-                <span className="font-mono text-[11px] text-[#f2f4f8] tabular-nums">
+                <span className="text-slate-600">Corner Radius</span>
+                <span className="font-mono text-[11px] text-slate-900 tabular-nums">
                   {Math.round(vec.cornerRadius ?? 0)}px
                 </span>
               </div>
@@ -505,14 +505,14 @@ export function VectorDials({ selectedNodes: propNodes }: VectorDialsProps) {
                 onChange={(e) =>
                   applyParametricPatch({ cornerRadius: Number(e.target.value) })
                 }
-                className="h-1.5 w-full cursor-pointer accent-[#5e72ff]"
+                className="h-1.5 w-full cursor-pointer accent-indigo-600"
               />
             </div>
           )}
 
           {vec.shapeKind === "polygon" && (
             <div className="flex items-center justify-between">
-              <span className="text-[#9aa2b1]">Sides</span>
+              <span className="text-slate-600">Sides</span>
               <div className="flex items-center gap-1">
                 <button
                   type="button"
@@ -521,11 +521,11 @@ export function VectorDials({ selectedNodes: propNodes }: VectorDialsProps) {
                       sides: Math.max(3, (vec.sides ?? 6) - 1),
                     })
                   }
-                  className="flex h-6 w-6 items-center justify-center rounded border border-white/[0.08] bg-[#181b23] text-[#9aa2b1] hover:text-white"
+                  className="flex h-6 w-6 items-center justify-center rounded border border-slate-900/10 bg-white text-slate-600 hover:bg-[#F4F5F8] hover:text-slate-900"
                 >
                   <Minus className="h-3 w-3" />
                 </button>
-                <span className="w-8 text-center font-mono text-[11px] tabular-nums">
+                <span className="w-8 text-center font-mono text-[11px] font-medium text-slate-900 tabular-nums">
                   {vec.sides ?? 6}
                 </span>
                 <button
@@ -535,7 +535,7 @@ export function VectorDials({ selectedNodes: propNodes }: VectorDialsProps) {
                       sides: Math.min(12, (vec.sides ?? 6) + 1),
                     })
                   }
-                  className="flex h-6 w-6 items-center justify-center rounded border border-white/[0.08] bg-[#181b23] text-[#9aa2b1] hover:text-white"
+                  className="flex h-6 w-6 items-center justify-center rounded border border-slate-900/10 bg-white text-slate-600 hover:bg-[#F4F5F8] hover:text-slate-900"
                 >
                   <Plus className="h-3 w-3" />
                 </button>
@@ -546,7 +546,7 @@ export function VectorDials({ selectedNodes: propNodes }: VectorDialsProps) {
           {vec.shapeKind === "star" && (
             <>
               <div className="flex items-center justify-between">
-                <span className="text-[#9aa2b1]">Points</span>
+                <span className="text-slate-600">Points</span>
                 <div className="flex items-center gap-1">
                   <button
                     type="button"
@@ -555,11 +555,11 @@ export function VectorDials({ selectedNodes: propNodes }: VectorDialsProps) {
                         sides: Math.max(3, (vec.sides ?? 5) - 1),
                       })
                     }
-                    className="flex h-6 w-6 items-center justify-center rounded border border-white/[0.08] bg-[#181b23] text-[#9aa2b1] hover:text-white"
+                    className="flex h-6 w-6 items-center justify-center rounded border border-slate-900/10 bg-white text-slate-600 hover:bg-[#F4F5F8] hover:text-slate-900"
                   >
                     <Minus className="h-3 w-3" />
                   </button>
-                  <span className="w-8 text-center font-mono text-[11px] tabular-nums">
+                  <span className="w-8 text-center font-mono text-[11px] font-medium text-slate-900 tabular-nums">
                     {vec.sides ?? 5}
                   </span>
                   <button
@@ -569,7 +569,7 @@ export function VectorDials({ selectedNodes: propNodes }: VectorDialsProps) {
                         sides: Math.min(12, (vec.sides ?? 5) + 1),
                       })
                     }
-                    className="flex h-6 w-6 items-center justify-center rounded border border-white/[0.08] bg-[#181b23] text-[#9aa2b1] hover:text-white"
+                    className="flex h-6 w-6 items-center justify-center rounded border border-slate-900/10 bg-white text-slate-600 hover:bg-[#F4F5F8] hover:text-slate-900"
                   >
                     <Plus className="h-3 w-3" />
                   </button>
@@ -578,8 +578,8 @@ export function VectorDials({ selectedNodes: propNodes }: VectorDialsProps) {
 
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <span className="text-[#9aa2b1]">Inner Radius</span>
-                  <span className="font-mono text-[11px] text-[#f2f4f8] tabular-nums">
+                  <span className="text-slate-600">Inner Radius</span>
+                  <span className="font-mono text-[11px] text-slate-900 tabular-nums">
                     {Math.round((vec.innerRadius ?? 0.45) * 100)}%
                   </span>
                 </div>
@@ -592,7 +592,7 @@ export function VectorDials({ selectedNodes: propNodes }: VectorDialsProps) {
                   onChange={(e) =>
                     applyParametricPatch({ innerRadius: Number(e.target.value) })
                   }
-                  className="h-1.5 w-full cursor-pointer accent-[#5e72ff]"
+                  className="h-1.5 w-full cursor-pointer accent-indigo-600"
                 />
               </div>
             </>
@@ -613,7 +613,7 @@ export function VectorDials({ selectedNodes: propNodes }: VectorDialsProps) {
       />
 
       {/* Stroke Dial */}
-      <div className="space-y-3 border-t border-white/[0.06] pt-3">
+      <div className="space-y-3 border-t border-slate-900/8 pt-3">
         <TokenPaintPicker
           label="Stroke"
           value={vec.stroke}
@@ -633,8 +633,8 @@ export function VectorDials({ selectedNodes: propNodes }: VectorDialsProps) {
         {/* Stroke Width Scrubber */}
         <div className="space-y-1.5">
           <div className="flex items-center justify-between">
-            <span className="text-[#9aa2b1]">Stroke Width</span>
-            <span className="font-mono text-[11px] text-[#f2f4f8] tabular-nums">
+            <span className="text-slate-600">Stroke Width</span>
+            <span className="font-mono text-[11px] text-slate-900 tabular-nums">
               {vec.strokeWidth}px
             </span>
           </div>
@@ -656,13 +656,13 @@ export function VectorDials({ selectedNodes: propNodes }: VectorDialsProps) {
                 });
               }
             }}
-            className="h-1.5 w-full cursor-pointer accent-[#5e72ff]"
+            className="h-1.5 w-full cursor-pointer accent-indigo-600"
           />
         </div>
 
         {/* Dash Pattern Presets */}
         <div className="space-y-1">
-          <span className="text-[10px] text-[#9aa2b1]">Dash Pattern</span>
+          <span className="text-[10px] font-medium text-slate-500">Dash Pattern</span>
           <div className="grid grid-cols-3 gap-1">
             {DASH_PRESETS.map((preset) => {
               const active = (vec.strokeDasharray ?? "") === preset.value;
@@ -679,8 +679,8 @@ export function VectorDials({ selectedNodes: propNodes }: VectorDialsProps) {
                   }}
                   className={`h-6 rounded border text-[10px] font-medium transition-colors ${
                     active
-                      ? "border-[#5e72ff]/70 bg-[#5e72ff]/15 text-white"
-                      : "border-white/[0.08] bg-[#181b23] text-[#9aa2b1] hover:text-white"
+                      ? "border-indigo-300 bg-indigo-50 text-indigo-700"
+                      : "border-slate-900/10 bg-[#F4F5F8] text-slate-600 hover:bg-[#EBEDF3] hover:text-slate-900"
                   }`}
                 >
                   {preset.label}
@@ -693,8 +693,8 @@ export function VectorDials({ selectedNodes: propNodes }: VectorDialsProps) {
         {/* Line Cap & Line Join */}
         <div className="grid grid-cols-2 gap-2">
           <div className="space-y-1">
-            <span className="text-[10px] text-[#9aa2b1]">Cap</span>
-            <div className="grid grid-cols-3 gap-0.5 rounded-md border border-white/[0.08] bg-[#151821] p-0.5">
+            <span className="text-[10px] font-medium text-slate-500">Cap</span>
+            <div className="grid grid-cols-3 gap-0.5 rounded-md border border-slate-900/10 bg-[#F4F5F8] p-0.5">
               {(["butt", "round", "square"] as const).map((cap) => {
                 const active = (vec.strokeLinecap ?? "round") === cap;
                 return (
@@ -708,8 +708,8 @@ export function VectorDials({ selectedNodes: propNodes }: VectorDialsProps) {
                     }}
                     className={`rounded py-1 text-[9.5px] capitalize transition-colors ${
                       active
-                        ? "bg-[#5e72ff] font-medium text-white"
-                        : "text-[#9aa2b1] hover:text-white"
+                        ? "bg-white font-semibold text-indigo-700 shadow-xs ring-1 ring-slate-900/10"
+                        : "text-slate-500 hover:text-slate-900"
                     }`}
                   >
                     {cap}
@@ -720,8 +720,8 @@ export function VectorDials({ selectedNodes: propNodes }: VectorDialsProps) {
           </div>
 
           <div className="space-y-1">
-            <span className="text-[10px] text-[#9aa2b1]">Join</span>
-            <div className="grid grid-cols-3 gap-0.5 rounded-md border border-white/[0.08] bg-[#151821] p-0.5">
+            <span className="text-[10px] font-medium text-slate-500">Join</span>
+            <div className="grid grid-cols-3 gap-0.5 rounded-md border border-slate-900/10 bg-[#F4F5F8] p-0.5">
               {(["miter", "round", "bevel"] as const).map((join) => {
                 const active = (vec.strokeLinejoin ?? "round") === join;
                 return (
@@ -735,8 +735,8 @@ export function VectorDials({ selectedNodes: propNodes }: VectorDialsProps) {
                     }}
                     className={`rounded py-1 text-[9.5px] capitalize transition-colors ${
                       active
-                        ? "bg-[#5e72ff] font-medium text-white"
-                        : "text-[#9aa2b1] hover:text-white"
+                        ? "bg-white font-semibold text-indigo-700 shadow-xs ring-1 ring-slate-900/10"
+                        : "text-slate-500 hover:text-slate-900"
                     }`}
                   >
                     {join}
@@ -749,7 +749,7 @@ export function VectorDials({ selectedNodes: propNodes }: VectorDialsProps) {
       </div>
 
       {/* Quick Vector Actions */}
-      <div className="space-y-1.5 border-t border-white/[0.06] pt-3">
+      <div className="space-y-1.5 border-t border-slate-900/8 pt-3">
         <button
           type="button"
           onClick={() =>
@@ -757,8 +757,8 @@ export function VectorDials({ selectedNodes: propNodes }: VectorDialsProps) {
           }
           className={`flex h-8 w-full items-center justify-center gap-1.5 rounded-md border text-[11px] font-medium transition-all ${
             isEditingPath
-              ? "border-[#5e72ff] bg-[#5e72ff] text-white shadow-[0_0_20px_rgba(94,114,255,0.3)]"
-              : "border-white/[0.10] bg-[#181b23] text-[#f2f4f8] hover:border-[#5e72ff]/60 hover:bg-[#5e72ff]/12"
+              ? "border-indigo-600 bg-indigo-600 text-white shadow-sm"
+              : "border-slate-900/10 bg-[#F4F5F8] text-slate-800 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700"
           }`}
         >
           {isEditingPath ? (
@@ -778,7 +778,7 @@ export function VectorDials({ selectedNodes: propNodes }: VectorDialsProps) {
           <button
             type="button"
             onClick={() => setModalOpen("svgImportOpen", true)}
-            className="flex h-7 items-center justify-center gap-1.5 rounded-md border border-white/[0.08] bg-[#181b23] text-[10.5px] font-medium text-[#9aa2b1] hover:border-white/[0.16] hover:text-[#f2f4f8] transition-colors"
+            className="flex h-7 items-center justify-center gap-1.5 rounded-md border border-slate-900/10 bg-[#F4F5F8] text-[10.5px] font-medium text-slate-600 hover:border-slate-900/20 hover:bg-[#EBEDF3] hover:text-slate-900 transition-colors"
           >
             <Code2 className="h-3 w-3" />
             Paste / Import SVG
@@ -786,7 +786,7 @@ export function VectorDials({ selectedNodes: propNodes }: VectorDialsProps) {
           <button
             type="button"
             onClick={() => setModalOpen("iconPickerOpen", true)}
-            className="flex h-7 items-center justify-center gap-1.5 rounded-md border border-white/[0.08] bg-[#181b23] text-[10.5px] font-medium text-[#9aa2b1] hover:border-white/[0.16] hover:text-[#f2f4f8] transition-colors"
+            className="flex h-7 items-center justify-center gap-1.5 rounded-md border border-slate-900/10 bg-[#F4F5F8] text-[10.5px] font-medium text-slate-600 hover:border-slate-900/20 hover:bg-[#EBEDF3] hover:text-slate-900 transition-colors"
           >
             <Sparkles className="h-3 w-3" />
             Browse Icons

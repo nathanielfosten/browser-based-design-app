@@ -75,7 +75,7 @@ export interface StudioState {
   previewTypographyTokenId: string | null;
 
   // Panels & Modals
-  leftTab: "ai" | "layers";
+  leftTab: "ai" | "pages" | "components";
   rightTab: "design" | "prototype" | "tokens";
   showComments: boolean;
   showGridOverlay: boolean;
@@ -126,7 +126,7 @@ export interface StudioState {
   setActiveCommentId: (id: string | null) => void;
   setAltPressed: (pressed: boolean) => void;
   setFontPreview: (fontFamily: string | null, typographyTokenId?: string | null) => void;
-  setLeftTab: (tab: "ai" | "layers") => void;
+  setLeftTab: (tab: "ai" | "pages" | "components") => void;
   setRightTab: (tab: "design" | "prototype" | "tokens") => void;
   setShowComments: (show: boolean) => void;
   setModalOpen: (
@@ -1593,6 +1593,52 @@ export const useStudioStore = create<StudioState>()(
                 delete s.doc.components[opt.componentId];
               }
             }
+          }
+
+          // If exploration targeted the Components Library, promote winner into a real reusable Component!
+          if (exp.targetSpace === "components") {
+            const winnerNode = s.doc.nodes[winner.rootNodeId];
+            if (winnerNode) {
+              winnerNode.parentId = null;
+              const compId = winner.componentId || makeId("cmp");
+              const compName = winner.label.replace(/^Option [A-C]:\s*/i, "").trim() || "AI Component";
+
+              // Expose first 2 text nodes as editable props
+              const props: ComponentDefinition["props"] = [];
+              const walk = (nid: string) => {
+                const n = s.doc.nodes[nid];
+                if (!n) return;
+                if (n.type === "text" && n.text && props.length < 3) {
+                  const key = props.length === 0 ? "title" : `text${props.length + 1}`;
+                  n.boundPropKey = key;
+                  props.push({
+                    id: makeId("prop"),
+                    key,
+                    label: n.name || `Text ${props.length + 1}`,
+                    type: "text",
+                    defaultValue: n.text.content,
+                  });
+                }
+                for (const c of n.children) walk(c);
+              };
+              walk(winner.rootNodeId);
+
+              s.doc.components[compId] = {
+                id: compId,
+                name: compName,
+                category: "AI Generated",
+                description: winner.rationale || `Generated from "${exp.prompt}".`,
+                variantAxes: [{ id: makeId("ax"), name: "Variant", options: ["Default"] }],
+                variants: { "Variant=Default": winner.rootNodeId },
+                defaultVariant: { Variant: "Default" },
+                props,
+              };
+              s.activeComponentId = compId;
+              s.activeSpace = "components";
+              s.selectedNodeIds = [winner.rootNodeId];
+            }
+            s.doc.explorations = s.doc.explorations.filter((e) => e.id !== explorationId);
+            return;
           }
 
           // Attach winner into the target page / parent container

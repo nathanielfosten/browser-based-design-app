@@ -86,12 +86,12 @@ function getInitials(name: string): string {
 }
 
 const AVATAR_TONES = [
-  "bg-[#5e72ff]/25 text-[#a5b4fc] border-[#5e72ff]/40",
-  "bg-[#a855f7]/25 text-[#d8b4fe] border-[#a855f7]/40",
-  "bg-[#10b981]/25 text-[#6ee7b7] border-[#10b981]/40",
-  "bg-[#f59e0b]/25 text-[#fcd34d] border-[#f59e0b]/40",
-  "bg-[#ec4899]/25 text-[#f9a8d4] border-[#ec4899]/40",
-  "bg-[#06b6d4]/25 text-[#67e8f9] border-[#06b6d4]/40",
+  "bg-indigo-50 text-indigo-700 border-indigo-200",
+  "bg-purple-50 text-purple-700 border-purple-200",
+  "bg-emerald-50 text-emerald-700 border-emerald-200",
+  "bg-amber-50 text-amber-800 border-amber-200",
+  "bg-rose-50 text-rose-700 border-rose-200",
+  "bg-cyan-50 text-cyan-700 border-cyan-200",
 ];
 
 function getAvatarTone(name: string): string {
@@ -600,7 +600,7 @@ export function ClientPrototypeViewer({ initialDoc }: ClientPrototypeViewerProps
     artboardWidthPx ?? artboardRef.current?.offsetWidth ?? windowWidth;
 
   return (
-    <div className="relative flex h-screen w-screen overflow-hidden bg-[#0b0c0f] text-[#f2f4f8]">
+    <div className="relative flex h-screen w-screen overflow-hidden bg-[#E5E7EC] text-slate-900">
       {/* Live compiled tokens + interactive :hover/:active/:focus CSS */}
       <style dangerouslySetInnerHTML={{ __html: compiledCss }} />
 
@@ -612,8 +612,8 @@ export function ClientPrototypeViewer({ initialDoc }: ClientPrototypeViewerProps
         {/* Top Banner when Guest Comment Mode is Active */}
         {commentMode && (
           <div className="sticky top-4 z-40 flex justify-center pointer-events-none px-4">
-            <div className="pointer-events-auto flex items-center gap-2 rounded-full border border-[#5e72ff]/45 bg-[#12141a]/95 px-3.5 py-1.5 text-[11.5px] font-medium text-[#dbe2ff] shadow-[0_12px_36px_rgba(0,0,0,0.6)] backdrop-blur-xl">
-              <MessageSquarePlus className="h-3.5 w-3.5 text-[#5e72ff]" />
+            <div className="pointer-events-auto flex items-center gap-2 rounded-full border border-indigo-200 bg-white/95 px-3.5 py-1.5 text-[11.5px] font-medium text-indigo-900 shadow-xl backdrop-blur-xl">
+              <MessageSquarePlus className="h-3.5 w-3.5 text-indigo-600" />
               <span>Comment Mode — click anywhere on the prototype to pin feedback</span>
               <button
                 type="button"
@@ -621,7 +621,7 @@ export function ClientPrototypeViewer({ initialDoc }: ClientPrototypeViewerProps
                   setCommentMode(false);
                   setDraftPin(null);
                 }}
-                className="ml-1 rounded-full bg-white/[0.08] px-2 py-0.5 text-[10px] text-[#cbd2df] hover:bg-white/[0.14] hover:text-white transition-colors"
+                className="ml-1 rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-semibold text-indigo-700 hover:bg-indigo-100 transition-colors"
               >
                 Done (Esc)
               </button>
@@ -638,12 +638,12 @@ export function ClientPrototypeViewer({ initialDoc }: ClientPrototypeViewerProps
           <div
             ref={artboardRef}
             onClick={handleArtboardClick}
-            className={`prototype-doc-root relative transition-[width] duration-200 ${
+            className={`prototype-doc-root relative bg-white transition-[width] duration-200 ${
               commentMode ? "cursor-crosshair" : ""
             } ${
               viewportMode === "fit"
                 ? "w-full min-h-screen"
-                : "shrink-0 rounded-xl ring-1 ring-white/[0.10] shadow-[0_24px_80px_rgba(0,0,0,0.7)]"
+                : "shrink-0 rounded-xl border border-slate-900/10 shadow-[0_20px_60px_rgba(15,23,42,0.12)]"
             }`}
             style={{
               width: artboardWidthPx ? `${artboardWidthPx}px` : "100%",
@@ -710,11 +710,11 @@ export function ClientPrototypeViewer({ initialDoc }: ClientPrototypeViewerProps
                       className={`group relative flex h-7 w-7 -translate-y-full items-center justify-center rounded-full rounded-bl-[3px] border text-[11px] font-semibold tabular-nums transition-all duration-150 ${
                         thread.resolved
                           ? isActive
-                            ? "border-emerald-400 bg-emerald-500/30 text-emerald-200 shadow-[0_6px_20px_rgba(16,185,129,0.35)] scale-110"
-                            : "border-emerald-500/50 bg-[#12141a]/95 text-emerald-400 opacity-75 hover:opacity-100 hover:scale-105 shadow-[0_4px_14px_rgba(0,0,0,0.45)]"
+                            ? "border-emerald-500 bg-emerald-600 text-white shadow-lg scale-110"
+                            : "border-emerald-300 bg-white text-emerald-700 opacity-85 hover:opacity-100 hover:scale-105 shadow-md"
                           : isActive
-                            ? "border-white/75 bg-[#5e72ff] text-white shadow-[0_0_0_4px_rgba(94,114,255,0.28),0_8px_24px_rgba(0,0,0,0.55)] scale-110"
-                            : "border-white/25 bg-[#5e72ff] text-white shadow-[0_6px_18px_rgba(94,114,255,0.45)] hover:scale-110 hover:bg-[#6e80ff]"
+                            ? "border-white bg-indigo-600 text-white shadow-[0_0_0_4px_rgba(79,70,229,0.25),0_8px_20px_rgba(15,23,42,0.2)] scale-110"
+                            : "border-white bg-indigo-600 text-white shadow-lg hover:scale-110 hover:bg-indigo-700"
                       }`}
                     >
                       {thread.resolved ? (
@@ -723,7 +723,7 @@ export function ClientPrototypeViewer({ initialDoc }: ClientPrototypeViewerProps
                         <span>{pinNum}</span>
                       )}
                       {thread.messages.length > 1 && !thread.resolved && (
-                        <span className="absolute -top-1.5 -right-1.5 flex h-4 min-w-[16px] items-center justify-center rounded-full border border-[#0b0c0f] bg-[#181b23] px-1 text-[9px] font-semibold tabular-nums text-[#f2f4f8]">
+                        <span className="absolute -top-1.5 -right-1.5 flex h-4 min-w-[16px] items-center justify-center rounded-full border border-slate-900/12 bg-white px-1 text-[9px] font-semibold tabular-nums text-slate-800 shadow-xs">
                           {thread.messages.length}
                         </span>
                       )}
@@ -732,17 +732,17 @@ export function ClientPrototypeViewer({ initialDoc }: ClientPrototypeViewerProps
                     {/* Floating Thread Reply Popover */}
                     {isActive && (
                       <div
-                        className={`absolute -top-8 w-[316px] overflow-hidden rounded-xl border border-white/[0.10] bg-[#12141a]/98 text-[#f2f4f8] shadow-[0_24px_60px_rgba(0,0,0,0.75)] backdrop-blur-xl ${
+                        className={`absolute -top-8 w-[316px] overflow-hidden rounded-xl border border-slate-900/12 bg-white/98 text-slate-900 shadow-2xl backdrop-blur-xl ${
                           flipLeft ? "right-4" : "left-9"
                         }`}
                       >
-                        <div className="flex items-center justify-between gap-2 border-b border-white/[0.08] bg-[#181b23]/80 px-3 py-2">
+                        <div className="flex items-center justify-between gap-2 border-b border-slate-900/8 bg-[#F8F9FB] px-3 py-2">
                           <div className="flex min-w-0 items-center gap-2">
                             <span
                               className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold tabular-nums ${
                                 thread.resolved
-                                  ? "bg-emerald-500/20 text-emerald-300"
-                                  : "bg-[#5e72ff]/25 text-[#a5b4fc]"
+                                  ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                                  : "bg-indigo-50 text-indigo-700 border border-indigo-200"
                               }`}
                             >
                               {thread.resolved ? (
@@ -751,11 +751,11 @@ export function ClientPrototypeViewer({ initialDoc }: ClientPrototypeViewerProps
                                 `#${pinNum}`
                               )}
                             </span>
-                            <span className="text-[11px] font-medium text-[#f2f4f8]">
+                            <span className="text-[11px] font-semibold text-slate-900">
                               {thread.resolved ? "Resolved" : "Open"}
                             </span>
                             {anchoredNode && (
-                              <span className="truncate max-w-[120px] rounded bg-white/[0.06] px-1.5 py-0.5 text-[10px] text-[#9aa2b1]">
+                              <span className="truncate max-w-[120px] rounded border border-slate-900/8 bg-white px-1.5 py-0.5 text-[10px] text-slate-600">
                                 {anchoredNode.name}
                               </span>
                             )}
@@ -768,8 +768,8 @@ export function ClientPrototypeViewer({ initialDoc }: ClientPrototypeViewerProps
                               title={thread.resolved ? "Reopen thread" : "Resolve thread"}
                               className={`flex h-6 w-6 items-center justify-center rounded-md transition-colors ${
                                 thread.resolved
-                                  ? "text-emerald-400 hover:bg-emerald-500/15"
-                                  : "text-[#9aa2b1] hover:bg-white/[0.08] hover:text-emerald-400"
+                                  ? "text-emerald-600 hover:bg-emerald-50"
+                                  : "text-slate-500 hover:bg-emerald-50 hover:text-emerald-600"
                               }`}
                             >
                               {thread.resolved ? (
@@ -781,7 +781,7 @@ export function ClientPrototypeViewer({ initialDoc }: ClientPrototypeViewerProps
                             <button
                               type="button"
                               onClick={() => setActiveThreadId(null)}
-                              className="flex h-6 w-6 items-center justify-center rounded-md text-[#9aa2b1] hover:bg-white/[0.08] hover:text-white transition-colors"
+                              className="flex h-6 w-6 items-center justify-center rounded-md text-slate-500 hover:bg-slate-900/6 hover:text-slate-900 transition-colors"
                             >
                               <X className="h-3.5 w-3.5" />
                             </button>
@@ -801,14 +801,14 @@ export function ClientPrototypeViewer({ initialDoc }: ClientPrototypeViewerProps
                               </div>
                               <div className="min-w-0 flex-1">
                                 <div className="flex items-baseline justify-between gap-2">
-                                  <span className="truncate text-[11px] font-medium text-[#f2f4f8]">
+                                  <span className="truncate text-[11px] font-semibold text-slate-900">
                                     {msg.author}
                                   </span>
-                                  <span className="shrink-0 text-[10px] tabular-nums text-[#666e7e]">
+                                  <span className="shrink-0 text-[10px] tabular-nums text-slate-400">
                                     {formatRelativeTime(msg.createdAt)}
                                   </span>
                                 </div>
-                                <p className="mt-1 whitespace-pre-wrap break-words text-[12px] leading-[1.45] text-[#c7cdd9]">
+                                <p className="mt-1 whitespace-pre-wrap break-words text-[12px] leading-[1.45] text-slate-600">
                                   {msg.text}
                                 </p>
                               </div>
@@ -817,9 +817,9 @@ export function ClientPrototypeViewer({ initialDoc }: ClientPrototypeViewerProps
                         </div>
 
                         {/* Guest Reply Box */}
-                        <div className="border-t border-white/[0.08] bg-[#161922] p-2.5 space-y-2">
+                        <div className="space-y-2 border-t border-slate-900/8 bg-[#F8F9FB] p-2.5">
                           <div className="flex items-center gap-1.5">
-                            <span className="text-[10px] uppercase tracking-wider text-[#666e7e]">
+                            <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
                               Name
                             </span>
                             <input
@@ -828,7 +828,7 @@ export function ClientPrototypeViewer({ initialDoc }: ClientPrototypeViewerProps
                               onChange={(e) => setGuestName(e.target.value)}
                               onBlur={() => persistGuestName(guestName)}
                               placeholder="Your Name (e.g. Alex)"
-                              className="flex-1 rounded bg-[#12141a] border border-white/[0.06] px-2 py-0.5 text-[11px] text-[#f2f4f8] placeholder-[#666e7e] outline-none focus:border-[#5e72ff]/70"
+                              className="flex-1 rounded border border-slate-900/10 bg-white px-2 py-0.5 text-[11px] text-slate-900 placeholder-slate-400 outline-none focus:border-indigo-500"
                             />
                           </div>
                           <div className="flex items-end gap-1.5">
@@ -846,13 +846,13 @@ export function ClientPrototypeViewer({ initialDoc }: ClientPrototypeViewerProps
                                 }
                               }}
                               placeholder="Add a reply..."
-                              className="min-h-[34px] flex-1 resize-none rounded-lg border border-white/[0.08] bg-[#0f1117] px-2.5 py-1.5 text-[12px] text-[#f2f4f8] placeholder-[#666e7e] outline-none focus:border-[#5e72ff]/70"
+                              className="min-h-[34px] flex-1 resize-none rounded-lg border border-slate-900/10 bg-white px-2.5 py-1.5 text-[12px] text-slate-900 placeholder-slate-400 outline-none focus:border-indigo-500"
                             />
                             <button
                               type="button"
                               disabled={!replyText.trim() || isSubmitting}
                               onClick={() => void handleGuestReply(thread.id)}
-                              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#5e72ff] text-white hover:bg-[#6e80ff] disabled:cursor-not-allowed disabled:opacity-40 transition-colors"
+                              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-40 transition-colors"
                               title="Send reply"
                             >
                               <Send className="h-3.5 w-3.5" />
@@ -876,23 +876,23 @@ export function ClientPrototypeViewer({ initialDoc }: ClientPrototypeViewerProps
                   }}
                   onClick={(e) => e.stopPropagation()}
                 >
-                  <div className="flex h-7 w-7 -translate-y-full items-center justify-center rounded-full rounded-bl-[3px] border border-white/60 bg-[#5e72ff] text-white shadow-[0_0_0_4px_rgba(94,114,255,0.28),0_8px_22px_rgba(0,0,0,0.55)]">
+                  <div className="flex h-7 w-7 -translate-y-full items-center justify-center rounded-full rounded-bl-[3px] border border-white bg-indigo-600 text-white shadow-[0_0_0_4px_rgba(79,70,229,0.25),0_8px_20px_rgba(15,23,42,0.2)]">
                     <MessageSquarePlus className="h-3.5 w-3.5" />
                   </div>
 
                   <div
-                    className={`absolute -top-8 w-[310px] overflow-hidden rounded-xl border border-[#5e72ff]/45 bg-[#12141a]/98 text-[#f2f4f8] shadow-[0_24px_60px_rgba(0,0,0,0.78)] backdrop-blur-xl ${
+                    className={`absolute -top-8 w-[310px] overflow-hidden rounded-xl border border-indigo-200 bg-white/98 text-slate-900 shadow-2xl backdrop-blur-xl ${
                       draftPin.x > currentArtboardWidth * 0.58 ? "right-4" : "left-9"
                     }`}
                   >
-                    <div className="flex items-center justify-between border-b border-white/[0.08] bg-[#181b23]/80 px-3 py-2">
+                    <div className="flex items-center justify-between border-b border-slate-900/8 bg-[#F8F9FB] px-3 py-2">
                       <div className="flex items-center gap-1.5 min-w-0">
-                        <span className="h-2 w-2 shrink-0 rounded-full bg-[#5e72ff]" />
-                        <span className="text-[11px] font-semibold">
+                        <span className="h-2 w-2 shrink-0 rounded-full bg-indigo-600" />
+                        <span className="text-[11px] font-semibold text-slate-900">
                           Pin Feedback
                         </span>
                         {draftPin.anchorNodeId && doc.nodes[draftPin.anchorNodeId] && (
-                          <span className="truncate rounded bg-white/[0.06] px-1.5 py-0.5 text-[10px] text-[#9aa2b1]">
+                          <span className="truncate rounded border border-slate-900/8 bg-white px-1.5 py-0.5 text-[10px] text-slate-600">
                             {doc.nodes[draftPin.anchorNodeId].name}
                           </span>
                         )}
@@ -900,7 +900,7 @@ export function ClientPrototypeViewer({ initialDoc }: ClientPrototypeViewerProps
                       <button
                         type="button"
                         onClick={() => setDraftPin(null)}
-                        className="flex h-5 w-5 items-center justify-center rounded text-[#9aa2b1] hover:bg-white/[0.08] hover:text-white"
+                        className="flex h-5 w-5 items-center justify-center rounded text-slate-500 hover:bg-slate-900/6 hover:text-slate-900"
                       >
                         <X className="h-3.5 w-3.5" />
                       </button>
@@ -908,7 +908,7 @@ export function ClientPrototypeViewer({ initialDoc }: ClientPrototypeViewerProps
 
                     <div className="space-y-2.5 p-3">
                       <div>
-                        <label className="mb-1 block text-[10px] font-medium uppercase tracking-wider text-[#666e7e]">
+                        <label className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-slate-500">
                           Your Name
                         </label>
                         <input
@@ -918,12 +918,12 @@ export function ClientPrototypeViewer({ initialDoc }: ClientPrototypeViewerProps
                           onChange={(e) => setGuestName(e.target.value)}
                           onBlur={() => persistGuestName(guestName)}
                           placeholder="e.g. Sora (Client)"
-                          className="w-full rounded-lg border border-white/[0.08] bg-[#181b23] px-2.5 py-1.5 text-[12px] text-[#f2f4f8] placeholder-[#666e7e] outline-none focus:border-[#5e72ff]/70"
+                          className="w-full rounded-lg border border-slate-900/10 bg-[#F4F5F8] px-2.5 py-1.5 text-[12px] text-slate-900 placeholder-slate-400 outline-none focus:border-indigo-500 focus:bg-white"
                         />
                       </div>
 
                       <div>
-                        <label className="mb-1 block text-[10px] font-medium uppercase tracking-wider text-[#666e7e]">
+                        <label className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-slate-500">
                           Comment
                         </label>
                         <textarea
@@ -938,12 +938,12 @@ export function ClientPrototypeViewer({ initialDoc }: ClientPrototypeViewerProps
                             }
                           }}
                           placeholder="Share feedback on this layout, copy, or interaction..."
-                          className="w-full resize-none rounded-lg border border-white/[0.08] bg-[#0f1117] px-2.5 py-2 text-[12px] leading-[1.45] text-[#f2f4f8] placeholder-[#666e7e] outline-none focus:border-[#5e72ff]/70"
+                          className="w-full resize-none rounded-lg border border-slate-900/10 bg-[#F4F5F8] px-2.5 py-2 text-[12px] leading-[1.45] text-slate-900 placeholder-slate-400 outline-none focus:border-indigo-500 focus:bg-white"
                         />
                       </div>
 
                       <div className="flex items-center justify-between pt-0.5">
-                        <span className="flex items-center gap-1 text-[10px] text-[#666e7e]">
+                        <span className="flex items-center gap-1 text-[10px] text-slate-400">
                           <CornerDownLeft className="h-3 w-3" />
                           <span>⌘Enter</span>
                         </span>
@@ -951,7 +951,7 @@ export function ClientPrototypeViewer({ initialDoc }: ClientPrototypeViewerProps
                           <button
                             type="button"
                             onClick={() => setDraftPin(null)}
-                            className="rounded-lg px-2.5 py-1 text-[11px] font-medium text-[#9aa2b1] hover:bg-white/[0.06] hover:text-white"
+                            className="rounded-lg px-2.5 py-1 text-[11px] font-medium text-slate-500 hover:bg-slate-900/6 hover:text-slate-900"
                           >
                             Cancel
                           </button>
@@ -959,7 +959,7 @@ export function ClientPrototypeViewer({ initialDoc }: ClientPrototypeViewerProps
                             type="button"
                             disabled={!draftText.trim() || isSubmitting}
                             onClick={() => void handleCreateGuestComment()}
-                            className="rounded-lg bg-[#5e72ff] px-3 py-1 text-[11px] font-medium text-white shadow-sm hover:bg-[#6e80ff] disabled:cursor-not-allowed disabled:opacity-40 transition-colors"
+                            className="rounded-lg bg-indigo-600 px-3 py-1 text-[11px] font-semibold text-white shadow-xs hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-40 transition-colors"
                           >
                             {isSubmitting ? "Posting..." : "Post"}
                           </button>
@@ -976,14 +976,14 @@ export function ClientPrototypeViewer({ initialDoc }: ClientPrototypeViewerProps
 
       {/* Collapsible Right Review Comments Drawer */}
       {drawerOpen && (
-        <aside className="z-40 flex h-full w-[332px] shrink-0 flex-col border-l border-white/[0.08] bg-[#12141a] shadow-[-16px_0_48px_rgba(0,0,0,0.45)]">
-          <div className="flex items-center justify-between border-b border-white/[0.08] px-4 py-3">
+        <aside className="z-40 flex h-full w-[332px] shrink-0 flex-col border-l border-slate-900/10 bg-white text-slate-900 shadow-[-16px_0_48px_rgba(15,23,42,0.10)]">
+          <div className="flex items-center justify-between border-b border-slate-900/8 px-4 py-3">
             <div className="flex items-center gap-2">
-              <MessageSquare className="h-4 w-4 text-[#5e72ff]" />
-              <span className="text-[12.5px] font-semibold tracking-tight">
+              <MessageSquare className="h-4 w-4 text-indigo-600" />
+              <span className="text-[12.5px] font-semibold tracking-tight text-slate-900">
                 Review Comments
               </span>
-              <span className="rounded-full bg-white/[0.07] px-1.5 py-0.5 text-[10px] font-medium tabular-nums text-[#9aa2b1]">
+              <span className="rounded-full border border-slate-900/8 bg-[#F4F5F8] px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-slate-600">
                 {commentCounts.open} open
               </span>
             </div>
@@ -992,7 +992,7 @@ export function ClientPrototypeViewer({ initialDoc }: ClientPrototypeViewerProps
                 type="button"
                 onClick={() => void refreshComments()}
                 title="Refresh comments"
-                className="flex h-7 w-7 items-center justify-center rounded-lg text-[#9aa2b1] hover:bg-white/[0.08] hover:text-white transition-colors"
+                className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-900/6 hover:text-slate-900 transition-colors"
               >
                 <RefreshCw
                   className={`h-3.5 w-3.5 ${isRefreshing ? "animate-spin" : ""}`}
@@ -1002,7 +1002,7 @@ export function ClientPrototypeViewer({ initialDoc }: ClientPrototypeViewerProps
                 type="button"
                 onClick={() => setDrawerOpen(false)}
                 title="Close drawer"
-                className="flex h-7 w-7 items-center justify-center rounded-lg text-[#9aa2b1] hover:bg-white/[0.08] hover:text-white transition-colors"
+                className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-900/6 hover:text-slate-900 transition-colors"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -1010,8 +1010,8 @@ export function ClientPrototypeViewer({ initialDoc }: ClientPrototypeViewerProps
           </div>
 
           {/* Filter Tabs */}
-          <div className="border-b border-white/[0.08] px-3 py-2.5">
-            <div className="grid grid-cols-3 gap-1 rounded-lg border border-white/[0.06] bg-[#0d0f14] p-0.5">
+          <div className="border-b border-slate-900/8 px-3 py-2.5">
+            <div className="grid grid-cols-3 gap-1 rounded-lg border border-slate-900/10 bg-[#F4F5F8] p-0.5">
               {(
                 [
                   { id: "open", label: "Open", count: commentCounts.open },
@@ -1023,14 +1023,14 @@ export function ClientPrototypeViewer({ initialDoc }: ClientPrototypeViewerProps
                   key={tab.id}
                   type="button"
                   onClick={() => setCommentFilter(tab.id)}
-                  className={`flex items-center justify-center gap-1 rounded-md py-1 text-[11px] font-medium transition-colors ${
+                  className={`flex items-center justify-center gap-1 rounded-md py-1 text-[11px] font-semibold transition-colors ${
                     commentFilter === tab.id
-                      ? "bg-[#181b23] text-[#f2f4f8] shadow-sm"
-                      : "text-[#9aa2b1] hover:text-[#f2f4f8]"
+                      ? "bg-white text-indigo-700 shadow-xs ring-1 ring-slate-900/10"
+                      : "text-slate-500 hover:text-slate-900"
                   }`}
                 >
                   <span>{tab.label}</span>
-                  <span className="text-[10px] tabular-nums text-[#666e7e]">
+                  <span className="text-[10px] tabular-nums opacity-70">
                     {tab.count}
                   </span>
                 </button>
@@ -1039,17 +1039,17 @@ export function ClientPrototypeViewer({ initialDoc }: ClientPrototypeViewerProps
           </div>
 
           {/* Comments List */}
-          <div className="flex-1 overflow-y-auto divide-y divide-white/[0.06]">
+          <div className="flex-1 overflow-y-auto divide-y divide-slate-900/8">
             {filteredDrawerThreads.length === 0 ? (
               <div className="flex flex-col items-center justify-center px-6 py-14 text-center">
-                <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-full border border-white/[0.08] bg-[#181b23] text-[#666e7e]">
+                <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-full border border-slate-900/10 bg-[#F4F5F8] text-slate-400">
                   <MessageSquare className="h-4 w-4" />
                 </div>
-                <p className="text-[12px] font-medium text-[#cbd2df]">
+                <p className="text-[12px] font-semibold text-slate-800">
                   No {commentFilter === "all" ? "" : `${commentFilter} `}comments
                 </p>
-                <p className="mt-1 text-[11px] leading-relaxed text-[#666e7e]">
-                  Press <kbd className="rounded bg-white/[0.08] px-1 py-0.5 font-mono text-[10px] text-[#cbd2df]">C</kbd> or click Comment Mode in the floating pill to pin feedback anywhere.
+                <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
+                  Press <kbd className="rounded border border-slate-900/10 bg-[#F4F5F8] px-1 py-0.5 font-mono text-[10px] text-slate-700">C</kbd> or click Comment Mode in the floating pill to pin feedback anywhere.
                 </p>
               </div>
             ) : (
@@ -1072,14 +1072,14 @@ export function ClientPrototypeViewer({ initialDoc }: ClientPrototypeViewerProps
                       }
                     }}
                     className={`group cursor-pointer px-4 py-3 transition-colors ${
-                      isSelected ? "bg-[#5e72ff]/12" : "hover:bg-white/[0.03]"
+                      isSelected ? "bg-indigo-50/75" : "hover:bg-[#F8F9FB]"
                     }`}
                   >
                     <div className="flex items-start gap-2.5">
                       <div
                         className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-[10px] font-semibold ${
                           thread.resolved
-                            ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
+                            ? "border-emerald-200 bg-emerald-50 text-emerald-700"
                             : getAvatarTone(first?.author ?? "Guest")
                         }`}
                       >
@@ -1092,28 +1092,28 @@ export function ClientPrototypeViewer({ initialDoc }: ClientPrototypeViewerProps
 
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="truncate text-[11.5px] font-medium text-[#f2f4f8]">
+                          <span className="truncate text-[11.5px] font-semibold text-slate-900">
                             {first?.author ?? "Guest Reviewer"}
                           </span>
-                          <span className="shrink-0 text-[10px] tabular-nums text-[#666e7e]">
+                          <span className="shrink-0 text-[10px] tabular-nums text-slate-400">
                             {formatRelativeTime(thread.createdAt)}
                           </span>
                         </div>
 
-                        <p className="mt-1 line-clamp-2 text-[11.5px] leading-[1.45] text-[#aeb6c6]">
+                        <p className="mt-1 line-clamp-2 text-[11.5px] leading-[1.45] text-slate-600">
                           {first?.text}
                         </p>
 
                         <div className="mt-2 flex items-center justify-between gap-2">
                           <div className="flex items-center gap-1.5 min-w-0">
-                            <span className="truncate rounded border border-white/[0.06] bg-[#181b23] px-1.5 py-0.5 text-[10px] text-[#9aa2b1]">
+                            <span className="truncate rounded border border-slate-900/8 bg-[#F4F5F8] px-1.5 py-0.5 text-[10px] font-medium text-slate-600">
                               {page?.name ?? "Page"}
                             </span>
-                            <span className="rounded border border-white/[0.06] bg-[#181b23] px-1.5 py-0.5 text-[10px] capitalize text-[#666e7e]">
+                            <span className="rounded border border-slate-900/8 bg-[#F4F5F8] px-1.5 py-0.5 text-[10px] capitalize text-slate-500">
                               {thread.breakpoint}
                             </span>
                             {replies > 0 && (
-                              <span className="text-[10px] tabular-nums text-[#8390a8]">
+                              <span className="text-[10px] tabular-nums text-slate-500">
                                 {replies} {replies === 1 ? "reply" : "replies"}
                               </span>
                             )}
@@ -1126,7 +1126,7 @@ export function ClientPrototypeViewer({ initialDoc }: ClientPrototypeViewerProps
                               void handleToggleResolve(thread);
                             }}
                             title={thread.resolved ? "Reopen" : "Resolve"}
-                            className="opacity-0 group-hover:opacity-100 flex h-5 w-5 items-center justify-center rounded text-[#9aa2b1] hover:bg-white/[0.08] hover:text-emerald-400 transition-all"
+                            className="opacity-0 group-hover:opacity-100 flex h-5 w-5 items-center justify-center rounded text-slate-400 hover:bg-emerald-50 hover:text-emerald-600 transition-all"
                           >
                             {thread.resolved ? (
                               <RotateCcw className="h-3 w-3" />
@@ -1144,14 +1144,14 @@ export function ClientPrototypeViewer({ initialDoc }: ClientPrototypeViewerProps
           </div>
 
           {/* Drawer Footer CTA */}
-          <div className="border-t border-white/[0.08] p-3">
+          <div className="border-t border-slate-900/8 bg-[#F8F9FB] p-3">
             <button
               type="button"
               onClick={() => {
                 setCommentMode(true);
                 showToast("Click anywhere on the prototype to pin feedback");
               }}
-              className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-[#5e72ff] py-2 text-[11.5px] font-medium text-white shadow-sm hover:bg-[#6e80ff] transition-colors"
+              className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-indigo-600 py-2 text-[11.5px] font-semibold text-white shadow-sm hover:bg-indigo-700 transition-colors"
             >
               <MessageSquarePlus className="h-3.5 w-3.5" />
               <span>Pin New Comment</span>
@@ -1160,7 +1160,7 @@ export function ClientPrototypeViewer({ initialDoc }: ClientPrototypeViewerProps
         </aside>
       )}
 
-      {/* Minimal Floating Bottom Review Pill (Linear / Paper Aesthetic) */}
+      {/* Minimal Floating Bottom Review Pill (Crisp Frosted White Studio Pill) */}
       <div
         className="pointer-events-none fixed bottom-5 z-50 flex justify-center px-4 transition-all duration-200"
         style={{
@@ -1168,28 +1168,28 @@ export function ClientPrototypeViewer({ initialDoc }: ClientPrototypeViewerProps
           right: drawerOpen ? "332px" : 0,
         }}
       >
-        <div className="pointer-events-auto relative flex items-center gap-1.5 rounded-full border border-white/[0.10] bg-[#12141a]/90 px-2.5 py-1.5 shadow-[0_18px_48px_rgba(0,0,0,0.72)] backdrop-blur-xl">
+        <div className="pointer-events-auto relative flex items-center gap-1.5 rounded-full border border-slate-900/12 bg-white/95 px-2.5 py-1.5 text-slate-800 shadow-2xl backdrop-blur-xl">
           {/* Project Name + Page Switcher Dropdown */}
           <div className="relative">
             <button
               type="button"
               onClick={() => setPageMenuOpen((v) => !v)}
-              className="flex items-center gap-2 rounded-full px-2.5 py-1 text-[11.5px] font-medium text-[#f2f4f8] hover:bg-white/[0.07] transition-colors"
+              className="flex items-center gap-2 rounded-full px-2.5 py-1 text-[11.5px] font-medium text-slate-900 hover:bg-slate-900/6 transition-colors"
             >
-              <span className="h-2 w-2 shrink-0 rounded-full bg-[#5e72ff] shadow-[0_0_8px_rgba(94,114,255,0.8)]" />
-              <span className="hidden sm:inline max-w-[150px] truncate text-[#9aa2b1]">
+              <span className="h-2 w-2 shrink-0 rounded-full bg-indigo-600 shadow-[0_0_8px_rgba(79,70,229,0.55)]" />
+              <span className="hidden sm:inline max-w-[150px] truncate text-slate-500">
                 {doc.name}
               </span>
-              <span className="hidden sm:inline text-white/20">/</span>
-              <span className="max-w-[130px] truncate text-[#f2f4f8]">
+              <span className="hidden sm:inline text-slate-300">/</span>
+              <span className="max-w-[130px] truncate font-semibold text-slate-900">
                 {activePage?.name ?? "Home"}
               </span>
-              <ChevronDown className="h-3.5 w-3.5 text-[#9aa2b1]" />
+              <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
             </button>
 
             {pageMenuOpen && (
-              <div className="absolute bottom-full left-0 mb-2.5 w-56 overflow-hidden rounded-xl border border-white/[0.10] bg-[#12141a]/98 p-1 shadow-[0_20px_54px_rgba(0,0,0,0.78)] backdrop-blur-xl">
-                <div className="px-2.5 py-1.5 text-[10px] font-medium uppercase tracking-wider text-[#666e7e]">
+              <div className="absolute bottom-full left-0 mb-2.5 w-56 overflow-hidden rounded-xl border border-slate-900/12 bg-white/98 p-1 text-slate-900 shadow-2xl backdrop-blur-xl">
+                <div className="px-2.5 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
                   Prototype Pages ({doc.pages.length})
                 </div>
                 {doc.pages.map((p) => {
@@ -1201,17 +1201,17 @@ export function ClientPrototypeViewer({ initialDoc }: ClientPrototypeViewerProps
                       onClick={() => navigateToPage(p.id, "fade")}
                       className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11.5px] transition-colors ${
                         isCurrent
-                          ? "bg-[#5e72ff]/18 text-[#dbe2ff]"
-                          : "text-[#cbd2df] hover:bg-white/[0.06]"
+                          ? "bg-indigo-50 text-indigo-800"
+                          : "text-slate-700 hover:bg-[#F4F5F8]"
                       }`}
                     >
                       <div className="min-w-0">
-                        <div className="truncate font-medium">{p.name}</div>
-                        <div className="truncate font-mono text-[10px] text-[#666e7e]">
+                        <div className="truncate font-semibold">{p.name}</div>
+                        <div className="truncate font-mono text-[10px] text-slate-400">
                           {p.slug}
                         </div>
                       </div>
-                      {isCurrent && <Check className="h-3.5 w-3.5 shrink-0 text-[#5e72ff]" />}
+                      {isCurrent && <Check className="h-3.5 w-3.5 shrink-0 text-indigo-600" />}
                     </button>
                   );
                 })}
@@ -1219,10 +1219,10 @@ export function ClientPrototypeViewer({ initialDoc }: ClientPrototypeViewerProps
             )}
           </div>
 
-          <div className="h-4 w-px bg-white/[0.09]" />
+          <div className="h-4 w-px bg-slate-900/10" />
 
           {/* Viewport Switcher (Desktop / Tablet / Mobile / Fit) */}
-          <div className="flex items-center gap-0.5 rounded-full bg-[#181b23]/90 p-0.5 border border-white/[0.06]">
+          <div className="flex items-center gap-0.5 rounded-full border border-slate-900/8 bg-[#F4F5F8] p-0.5">
             {(
               [
                 { id: "desktop", label: "Desktop 1440", icon: Monitor },
@@ -1238,10 +1238,10 @@ export function ClientPrototypeViewer({ initialDoc }: ClientPrototypeViewerProps
                   type="button"
                   onClick={() => setViewportMode(id)}
                   title={label}
-                  className={`flex h-7 items-center gap-1 rounded-full px-2 text-[11px] font-medium transition-all ${
+                  className={`flex h-7 items-center gap-1 rounded-full px-2 text-[11px] font-semibold transition-all ${
                     active
-                      ? "bg-[#262b38] text-white shadow-sm"
-                      : "text-[#8e97a8] hover:text-[#f2f4f8]"
+                      ? "bg-white text-indigo-700 shadow-xs ring-1 ring-slate-900/10"
+                      : "text-slate-500 hover:text-slate-900"
                   }`}
                 >
                   <Icon className="h-3.5 w-3.5" />
@@ -1259,7 +1259,7 @@ export function ClientPrototypeViewer({ initialDoc }: ClientPrototypeViewerProps
             })}
           </div>
 
-          <div className="h-4 w-px bg-white/[0.09]" />
+          <div className="h-4 w-px bg-slate-900/10" />
 
           {/* Comment Mode Toggle (C) */}
           <button
@@ -1272,10 +1272,10 @@ export function ClientPrototypeViewer({ initialDoc }: ClientPrototypeViewerProps
               });
             }}
             title="Toggle Comment Mode (C)"
-            className={`flex h-7 items-center gap-1.5 rounded-full px-2.5 text-[11.5px] font-medium transition-all ${
+            className={`flex h-7 items-center gap-1.5 rounded-full px-2.5 text-[11.5px] font-semibold transition-all ${
               commentMode
-                ? "bg-[#5e72ff] text-white shadow-[0_0_18px_rgba(94,114,255,0.45)]"
-                : "text-[#cbd2df] hover:bg-white/[0.07] hover:text-white"
+                ? "bg-indigo-600 text-white shadow-sm"
+                : "text-slate-700 hover:bg-slate-900/6 hover:text-slate-900"
             }`}
           >
             <MessageSquarePlus className="h-3.5 w-3.5" />
@@ -1284,7 +1284,7 @@ export function ClientPrototypeViewer({ initialDoc }: ClientPrototypeViewerProps
               className={`rounded px-1 py-0.2 font-mono text-[9.5px] ${
                 commentMode
                   ? "bg-white/20 text-white"
-                  : "bg-white/[0.07] text-[#8e97a8]"
+                  : "bg-slate-900/8 text-slate-500"
               }`}
             >
               C
@@ -1296,22 +1296,22 @@ export function ClientPrototypeViewer({ initialDoc }: ClientPrototypeViewerProps
             type="button"
             onClick={() => setDrawerOpen((v) => !v)}
             title="Toggle Comments Drawer"
-            className={`flex h-7 items-center gap-1.5 rounded-full px-2.5 text-[11.5px] font-medium transition-colors ${
+            className={`flex h-7 items-center gap-1.5 rounded-full px-2.5 text-[11.5px] font-semibold transition-colors ${
               drawerOpen
-                ? "bg-white/[0.12] text-white"
-                : "text-[#cbd2df] hover:bg-white/[0.07] hover:text-white"
+                ? "bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200"
+                : "text-slate-700 hover:bg-slate-900/6 hover:text-slate-900"
             }`}
           >
             <MessageSquare className="h-3.5 w-3.5" />
             <span className="tabular-nums">{commentCounts.open}</span>
           </button>
 
-          <div className="hidden sm:block h-4 w-px bg-white/[0.09]" />
+          <div className="hidden sm:block h-4 w-px bg-slate-900/10" />
 
           {/* Subtle Open in Studio Link */}
           <Link
             href="/"
-            className="hidden sm:flex h-7 items-center gap-1 rounded-full px-2.5 text-[11px] font-medium text-[#8e97a8] hover:bg-white/[0.07] hover:text-[#f2f4f8] transition-colors"
+            className="hidden sm:flex h-7 items-center gap-1 rounded-full px-2.5 text-[11px] font-semibold text-slate-500 hover:bg-slate-900/6 hover:text-slate-900 transition-colors"
           >
             <span>Open in Studio</span>
             <ArrowUpRight className="h-3 w-3" />
@@ -1322,7 +1322,7 @@ export function ClientPrototypeViewer({ initialDoc }: ClientPrototypeViewerProps
       {/* Subtle Floating Toast */}
       {toast && (
         <div className="pointer-events-none fixed bottom-20 left-1/2 z-50 -translate-x-1/2">
-          <div className="rounded-full border border-white/[0.10] bg-[#181b23]/95 px-3.5 py-1.5 text-[11.5px] font-medium text-[#f2f4f8] shadow-[0_12px_32px_rgba(0,0,0,0.6)] backdrop-blur-md">
+          <div className="rounded-full border border-slate-900/12 bg-white/95 px-3.5 py-1.5 text-[11.5px] font-semibold text-slate-900 shadow-xl backdrop-blur-md">
             {toast}
           </div>
         </div>

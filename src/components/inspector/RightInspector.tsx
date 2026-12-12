@@ -42,7 +42,6 @@ import {
 import {
   extractCssVarName,
   resolveTextStyle,
-  resolveTokenDisplayValue,
 } from "@/lib/css-compiler";
 import { getComponentVariantRootId } from "@/lib/component-resolver";
 import { ensureGoogleFontLoaded } from "@/lib/google-fonts";
@@ -57,12 +56,33 @@ export interface RightInspectorProps {
 const INTERACTIVE_STATES: Array<{
   id: InteractiveState;
   label: string;
-  color: string;
+  dotColor: string;
+  activePillClass: string;
 }> = [
-  { id: "default", label: "Default", color: "#5e72ff" },
-  { id: "hover", label: ":hover", color: "#38bdf8" },
-  { id: "active", label: ":active", color: "#a855f7" },
-  { id: "focus", label: ":focus", color: "#22c55e" },
+  {
+    id: "default",
+    label: "Default",
+    dotColor: "#4f46e5",
+    activePillClass: "bg-white text-indigo-700 shadow-xs ring-1 ring-slate-900/10",
+  },
+  {
+    id: "hover",
+    label: ":hover",
+    dotColor: "#e11d48",
+    activePillClass: "bg-rose-50 text-rose-700 shadow-xs ring-1 ring-rose-300",
+  },
+  {
+    id: "active",
+    label: ":active",
+    dotColor: "#4f46e5",
+    activePillClass: "bg-indigo-50 text-indigo-700 shadow-xs ring-1 ring-indigo-300",
+  },
+  {
+    id: "focus",
+    label: ":focus",
+    dotColor: "#059669",
+    activePillClass: "bg-emerald-50 text-emerald-700 shadow-xs ring-1 ring-emerald-300",
+  },
 ];
 
 const ALIGN_MATRIX_ROWS: Array<"start" | "center" | "end"> = ["start", "center", "end"];
@@ -80,7 +100,7 @@ function SectionHeader({
   return (
     <div className="mb-2 flex items-center justify-between gap-2">
       <div className="flex items-center gap-1.5">
-        <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-[#9aa2b1]">
+        <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-slate-500">
           {title}
         </span>
         {badge}
@@ -301,7 +321,7 @@ export function RightInspector({
         },
         styles: {
           background: "var(--color-accent)",
-          color: "var(--color-text)",
+          color: "#FFFFFF",
           borderRadius: "var(--radius-pill)",
           cursor: "pointer",
         },
@@ -321,9 +341,9 @@ export function RightInspector({
   }, [baseNode, doc.components]);
 
   return (
-    <aside className="flex h-full w-[300px] shrink-0 flex-col border-l border-white/[0.08] bg-[#12141a] text-[#f2f4f8] select-none">
+    <aside className="flex h-full w-[300px] shrink-0 flex-col border-l border-slate-900/10 bg-white text-slate-900 select-none">
       {/* Top 3-Tab Bar */}
-      <div className="flex h-10 shrink-0 items-center border-b border-white/[0.08] px-2">
+      <div className="flex h-10 shrink-0 items-center border-b border-slate-900/10 bg-white px-2">
         {(
           [
             { id: "design" as const, label: "Design" },
@@ -337,13 +357,13 @@ export function RightInspector({
               key={tab.id}
               type="button"
               onClick={() => setRightTab(tab.id)}
-              className={`relative flex h-full flex-1 items-center justify-center text-[11px] font-medium transition-colors ${
-                active ? "text-[#f2f4f8]" : "text-[#666e7e] hover:text-[#9aa2b1]"
+              className={`relative flex h-full flex-1 items-center justify-center text-[11px] font-semibold transition-colors ${
+                active ? "text-slate-900" : "text-slate-500 hover:text-slate-800"
               }`}
             >
               {tab.label}
               {active && (
-                <span className="absolute bottom-0 left-3 right-3 h-[2px] rounded-full bg-[#5e72ff]" />
+                <span className="absolute bottom-0 left-3 right-3 h-[2px] rounded-full bg-indigo-600" />
               )}
             </button>
           );
@@ -360,16 +380,16 @@ export function RightInspector({
             {/* Multi-Selection State */}
             {selectedNodes.length > 1 && (
               <div className="space-y-4 p-3">
-                <div className="rounded-lg border border-white/[0.08] bg-[#181b23] p-3">
+                <div className="rounded-lg border border-slate-900/10 bg-[#F8F9FB] p-3">
                   <div className="flex items-center justify-between">
-                    <span className="text-[12px] font-semibold text-[#f2f4f8]">
+                    <span className="text-[12px] font-semibold text-slate-900">
                       {selectedNodes.length} Layers Selected
                     </span>
-                    <span className="rounded bg-[#5e72ff]/18 px-1.5 py-0.5 font-mono text-[9px] text-[#a5b4fc]">
+                    <span className="rounded border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 font-mono text-[9px] font-semibold text-indigo-700">
                       MULTI
                     </span>
                   </div>
-                  <p className="mt-1 text-[11px] text-[#9aa2b1]">
+                  <p className="mt-1 text-[11px] text-slate-500">
                     Group layers into a CSS Flexbox Auto Layout container or run vector
                     booleans.
                   </p>
@@ -377,31 +397,31 @@ export function RightInspector({
                     <button
                       type="button"
                       onClick={() => wrapSelectionInStack("row")}
-                      className="flex items-center justify-center gap-1.5 rounded-md border border-white/[0.08] bg-[#12141a] py-1.5 text-[11px] font-medium text-[#e5e9f2] hover:border-[#5e72ff]/60 hover:bg-[#5e72ff]/12"
+                      className="flex items-center justify-center gap-1.5 rounded-md border border-slate-900/10 bg-white py-1.5 text-[11px] font-medium text-slate-800 shadow-xs hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700"
                     >
-                      <ArrowRight className="h-3 w-3 text-[#5e72ff]" />
+                      <ArrowRight className="h-3 w-3 text-indigo-600" />
                       Wrap Row
                     </button>
                     <button
                       type="button"
                       onClick={() => wrapSelectionInStack("col")}
-                      className="flex items-center justify-center gap-1.5 rounded-md border border-white/[0.08] bg-[#12141a] py-1.5 text-[11px] font-medium text-[#e5e9f2] hover:border-[#5e72ff]/60 hover:bg-[#5e72ff]/12"
+                      className="flex items-center justify-center gap-1.5 rounded-md border border-slate-900/10 bg-white py-1.5 text-[11px] font-medium text-slate-800 shadow-xs hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700"
                     >
-                      <ArrowDown className="h-3 w-3 text-[#5e72ff]" />
+                      <ArrowDown className="h-3 w-3 text-indigo-600" />
                       Wrap Col
                     </button>
                   </div>
                   <button
                     type="button"
                     onClick={deleteSelected}
-                    className="mt-2 w-full rounded-md border border-red-500/20 bg-red-500/10 py-1.5 text-[11px] font-medium text-red-300 hover:bg-red-500/20"
+                    className="mt-2 w-full rounded-md border border-rose-200 bg-rose-50 py-1.5 text-[11px] font-medium text-rose-700 hover:bg-rose-100"
                   >
                     Delete Selected
                   </button>
                 </div>
 
                 {allSelectedAreVectors && vectorDialsSlot && (
-                  <div className="border-t border-white/[0.08] pt-3">{vectorDialsSlot}</div>
+                  <div className="border-t border-slate-900/8 pt-3">{vectorDialsSlot}</div>
                 )}
               </div>
             )}
@@ -409,24 +429,24 @@ export function RightInspector({
             {/* Empty Selection State */}
             {selectedNodes.length === 0 && (
               <div className="flex flex-col items-center justify-center px-5 py-14 text-center">
-                <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-xl border border-white/[0.08] bg-[#181b23]">
-                  <MousePointerClick className="h-4 w-4 text-[#5e72ff]" />
+                <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-xl border border-slate-900/10 bg-[#F4F5F8]">
+                  <MousePointerClick className="h-4 w-4 text-indigo-600" />
                 </div>
-                <p className="text-[12px] font-medium text-[#e5e9f2]">
+                <p className="text-[12px] font-semibold text-slate-900">
                   No layer selected
                 </p>
-                <p className="mt-1 text-[11px] leading-relaxed text-[#666e7e]">
+                <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
                   Click any frame, text, vector, or component on the canvas to dial
                   Auto Layout, typography, tokens, and responsive overrides.
                 </p>
-                <div className="mt-4 flex flex-wrap justify-center gap-1.5 text-[10px] text-[#9aa2b1]">
-                  <span className="rounded border border-white/[0.08] bg-[#181b23] px-2 py-0.5 font-mono">
+                <div className="mt-4 flex flex-wrap justify-center gap-1.5 text-[10px] text-slate-600">
+                  <span className="rounded border border-slate-900/10 bg-[#F4F5F8] px-2 py-0.5 font-mono">
                     F Frame
                   </span>
-                  <span className="rounded border border-white/[0.08] bg-[#181b23] px-2 py-0.5 font-mono">
+                  <span className="rounded border border-slate-900/10 bg-[#F4F5F8] px-2 py-0.5 font-mono">
                     T Text
                   </span>
-                  <span className="rounded border border-white/[0.08] bg-[#181b23] px-2 py-0.5 font-mono">
+                  <span className="rounded border border-slate-900/10 bg-[#F4F5F8] px-2 py-0.5 font-mono">
                     P Pen
                   </span>
                 </div>
@@ -435,7 +455,7 @@ export function RightInspector({
 
             {/* Single Selected Node Inspector */}
             {baseNode && resolvedNode && (
-              <div className="divide-y divide-white/[0.08]">
+              <div className="divide-y divide-slate-900/8">
                 {/* ── 1. NODE HEADER ───────────────────────────────────────── */}
                 <div className="space-y-2.5 p-3">
                   <div className="flex items-center gap-1.5">
@@ -443,15 +463,15 @@ export function RightInspector({
                       type="text"
                       value={baseNode.name}
                       onChange={(e) => updateNode(baseNode.id, { name: e.target.value }, false)}
-                      className="h-7 min-w-0 flex-1 rounded-md border border-transparent bg-transparent px-1.5 text-[12px] font-semibold text-[#f2f4f8] outline-none hover:border-white/[0.08] hover:bg-[#181b23] focus:border-[#5e72ff] focus:bg-[#0b0c0f]"
+                      className="h-7 min-w-0 flex-1 rounded-md border border-transparent bg-transparent px-1.5 text-[12px] font-semibold text-slate-900 outline-none hover:border-slate-900/10 hover:bg-[#F4F5F8] focus:border-indigo-500 focus:bg-white"
                     />
                     <span
-                      className={`shrink-0 rounded px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase tracking-wider ${
+                      className={`shrink-0 rounded border px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase tracking-wider ${
                         baseNode.type === "instance"
-                          ? "bg-[#a855f7]/20 text-[#d8b4fe]"
+                          ? "border-purple-200 bg-purple-50 text-purple-700"
                           : baseNode.type === "vector"
-                            ? "bg-emerald-500/15 text-emerald-300"
-                            : "bg-[#181b23] text-[#9aa2b1]"
+                            ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                            : "border-slate-900/10 bg-[#F4F5F8] text-slate-600"
                       }`}
                     >
                       {baseNode.type}
@@ -460,10 +480,10 @@ export function RightInspector({
                       type="button"
                       title={baseNode.locked ? "Unlock layer" : "Lock layer"}
                       onClick={() => updateNode(baseNode.id, { locked: !baseNode.locked })}
-                      className="flex h-6 w-6 shrink-0 items-center justify-center rounded border border-white/[0.06] bg-[#181b23] text-[#666e7e] hover:text-[#f2f4f8]"
+                      className="flex h-6 w-6 shrink-0 items-center justify-center rounded border border-slate-900/10 bg-[#F4F5F8] text-slate-500 hover:bg-[#EBEDF3] hover:text-slate-900"
                     >
                       {baseNode.locked ? (
-                        <Lock className="h-3 w-3 text-[#f59e0b]" />
+                        <Lock className="h-3 w-3 text-amber-600" />
                       ) : (
                         <Unlock className="h-3 w-3" />
                       )}
@@ -477,15 +497,15 @@ export function RightInspector({
                         <span
                           className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10px] font-medium capitalize ${
                             activeBreakpoint === "desktop"
-                              ? "border-white/[0.08] bg-[#181b23] text-[#9aa2b1]"
-                              : "border-[#5e72ff]/40 bg-[#5e72ff]/12 text-[#a5b4fc]"
+                              ? "border-slate-900/10 bg-[#F4F5F8] text-slate-600"
+                              : "border-indigo-200 bg-indigo-50 text-indigo-700"
                           }`}
                         >
                           <span
                             className={`h-1.5 w-1.5 rounded-full ${
                               activeBreakpoint === "desktop"
-                                ? "bg-[#666e7e]"
-                                : "bg-[#5e72ff]"
+                                ? "bg-slate-400"
+                                : "bg-indigo-600"
                             }`}
                           />
                           {activeBreakpoint}
@@ -496,7 +516,7 @@ export function RightInspector({
                             onClick={() =>
                               resetBreakpointOverride(baseNode.id, activeBreakpoint)
                             }
-                            className="inline-flex items-center gap-1 rounded-md border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-medium text-amber-300 hover:bg-amber-500/20"
+                            className="inline-flex items-center gap-1 rounded-md border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800 hover:bg-amber-100"
                           >
                             <RotateCcw className="h-2.5 w-2.5" />
                             Reset Override
@@ -504,7 +524,7 @@ export function RightInspector({
                         )}
                       </div>
                     ) : (
-                      <span className="inline-flex items-center gap-1 rounded-md border border-[#a855f7]/35 bg-[#a855f7]/12 px-2 py-0.5 text-[10px] font-medium text-[#d8b4fe]">
+                      <span className="inline-flex items-center gap-1 rounded-md border border-purple-200 bg-purple-50 px-2 py-0.5 text-[10px] font-semibold text-purple-700">
                         <Component className="h-2.5 w-2.5" />
                         Master Component
                       </span>
@@ -515,7 +535,7 @@ export function RightInspector({
                         type="button"
                         onClick={() => createComponentFromNode(baseNode.id)}
                         title="Promote to Reusable Component (⌘⌥K)"
-                        className="inline-flex items-center gap-1 rounded-md border border-[#a855f7]/30 bg-[#a855f7]/12 px-2 py-0.5 text-[10px] font-medium text-[#d8b4fe] transition-colors hover:border-[#a855f7]/60 hover:bg-[#a855f7]/22"
+                        className="inline-flex items-center gap-1 rounded-md border border-purple-200 bg-purple-50 px-2 py-0.5 text-[10px] font-semibold text-purple-700 transition-colors hover:border-purple-300 hover:bg-purple-100"
                       >
                         <Component className="h-3 w-3" />
                         Create Component
@@ -527,11 +547,11 @@ export function RightInspector({
 
                 {/* ── 2. COMPONENT INSTANCE CONTROLS ───────────────────────── */}
                 {baseNode.type === "instance" && baseNode.instance && instanceComponent && (
-                  <div className="space-y-3 bg-[#a855f7]/[0.04] p-3">
+                  <div className="space-y-3 bg-purple-50/45 p-3">
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-1.5">
-                        <span className="inline-flex items-center gap-1 rounded-md bg-[#a855f7]/20 px-2 py-0.5 text-[11px] font-semibold text-[#d8b4fe]">
-                          <Component className="h-3 w-3" />
+                        <span className="inline-flex items-center gap-1 rounded-md border border-purple-200 bg-purple-100/80 px-2 py-0.5 text-[11px] font-semibold text-purple-800">
+                          <Component className="h-3 w-3 text-purple-600" />
                           {instanceComponent.name}
                         </span>
                       </div>
@@ -546,7 +566,7 @@ export function RightInspector({
                           setActiveSpace("components");
                           if (masterRoot) setSelectedNodeIds([masterRoot]);
                         }}
-                        className="inline-flex items-center gap-1 rounded-md border border-[#a855f7]/35 bg-[#181b23] px-2 py-1 text-[10px] font-medium text-[#d8b4fe] hover:bg-[#a855f7]/20"
+                        className="inline-flex items-center gap-1 rounded-md border border-purple-200 bg-white px-2 py-1 text-[10px] font-semibold text-purple-700 shadow-xs hover:bg-purple-50"
                       >
                         Go to Master
                         <ExternalLink className="h-2.5 w-2.5" />
@@ -556,7 +576,7 @@ export function RightInspector({
                     {/* Variant Axes */}
                     {instanceComponent.variantAxes.length > 0 && (
                       <div className="space-y-1.5">
-                        <div className="text-[10px] font-semibold uppercase tracking-wider text-[#9aa2b1]">
+                        <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
                           Variants
                         </div>
                         {instanceComponent.variantAxes.map((axis) => {
@@ -569,7 +589,7 @@ export function RightInspector({
                               key={axis.id}
                               className="grid grid-cols-[84px_1fr] items-center gap-2"
                             >
-                              <span className="truncate text-[11px] text-[#9aa2b1]">
+                              <span className="truncate text-[11px] font-medium text-slate-600">
                                 {axis.name}
                               </span>
                               <select
@@ -581,10 +601,10 @@ export function RightInspector({
                                     e.target.value
                                   )
                                 }
-                                className="h-7 rounded-md border border-white/[0.08] bg-[#181b23] px-2 text-[11px] text-[#f2f4f8] outline-none focus:border-[#a855f7]"
+                                className="h-7 rounded-md border border-purple-200 bg-white px-2 text-[11px] font-medium text-slate-900 outline-none focus:border-purple-500"
                               >
                                 {axis.options.map((opt) => (
-                                  <option key={opt} value={opt} className="bg-[#12141a]">
+                                  <option key={opt} value={opt} className="bg-white text-slate-900">
                                     {opt}
                                   </option>
                                 ))}
@@ -597,8 +617,8 @@ export function RightInspector({
 
                     {/* Exposed Props */}
                     {instanceComponent.props.length > 0 && (
-                      <div className="space-y-2 border-t border-white/[0.06] pt-2.5">
-                        <div className="text-[10px] font-semibold uppercase tracking-wider text-[#9aa2b1]">
+                      <div className="space-y-2 border-t border-purple-200/70 pt-2.5">
+                        <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
                           Component Props &amp; Slots
                         </div>
                         {instanceComponent.props.map((prop) => {
@@ -613,13 +633,13 @@ export function RightInspector({
                             return (
                               <div
                                 key={prop.id}
-                                className="rounded-lg border border-dashed border-[#a855f7]/35 bg-[#12141a] p-2"
+                                className="rounded-lg border border-dashed border-purple-300 bg-white p-2"
                               >
                                 <div className="flex items-center justify-between text-[10px]">
-                                  <span className="font-medium text-[#d8b4fe]">
+                                  <span className="font-semibold text-purple-700">
                                     Slot: {prop.label}
                                   </span>
-                                  <span className="font-mono text-[#666e7e]">
+                                  <span className="font-mono text-slate-500">
                                     {slotCount} child{slotCount === 1 ? "" : "ren"}
                                   </span>
                                 </div>
@@ -629,7 +649,7 @@ export function RightInspector({
                                     onClick={() =>
                                       handleAddSlotChild(baseNode.id, prop.key, "text")
                                     }
-                                    className="flex items-center justify-center gap-1 rounded border border-white/[0.08] bg-[#181b23] py-1 text-[10px] text-[#d4d9e3] hover:border-[#a855f7]/60 hover:text-white"
+                                    className="flex items-center justify-center gap-1 rounded border border-slate-900/10 bg-[#F4F5F8] py-1 text-[10px] font-medium text-slate-700 hover:border-purple-300 hover:bg-purple-50 hover:text-purple-700"
                                   >
                                     <Plus className="h-2.5 w-2.5" />
                                     Add Text
@@ -639,7 +659,7 @@ export function RightInspector({
                                     onClick={() =>
                                       handleAddSlotChild(baseNode.id, prop.key, "button")
                                     }
-                                    className="flex items-center justify-center gap-1 rounded border border-white/[0.08] bg-[#181b23] py-1 text-[10px] text-[#d4d9e3] hover:border-[#a855f7]/60 hover:text-white"
+                                    className="flex items-center justify-center gap-1 rounded border border-slate-900/10 bg-[#F4F5F8] py-1 text-[10px] font-medium text-slate-700 hover:border-purple-300 hover:bg-purple-50 hover:text-purple-700"
                                   >
                                     <Plus className="h-2.5 w-2.5" />
                                     Add Button
@@ -656,7 +676,7 @@ export function RightInspector({
                                 key={prop.id}
                                 className="flex cursor-pointer items-center justify-between text-[11px]"
                               >
-                                <span className="text-[#9aa2b1]">{prop.label}</span>
+                                <span className="font-medium text-slate-700">{prop.label}</span>
                                 <input
                                   type="checkbox"
                                   checked={checked}
@@ -667,7 +687,7 @@ export function RightInspector({
                                       e.target.checked
                                     )
                                   }
-                                  className="h-3.5 w-3.5 rounded accent-[#a855f7]"
+                                  className="h-3.5 w-3.5 rounded accent-purple-600"
                                 />
                               </label>
                             );
@@ -675,7 +695,7 @@ export function RightInspector({
 
                           return (
                             <div key={prop.id} className="space-y-1">
-                              <span className="text-[10px] text-[#9aa2b1]">
+                              <span className="text-[10px] font-medium text-slate-600">
                                 {prop.label}
                               </span>
                               <input
@@ -688,7 +708,7 @@ export function RightInspector({
                                     e.target.value
                                   )
                                 }
-                                className="h-7 w-full rounded-md border border-white/[0.08] bg-[#0b0c0f] px-2 text-[11px] text-[#f2f4f8] outline-none focus:border-[#a855f7]"
+                                className="h-7 w-full rounded-md border border-purple-200 bg-white px-2 text-[11px] text-slate-900 outline-none focus:border-purple-500"
                               />
                             </div>
                           );
@@ -697,11 +717,11 @@ export function RightInspector({
                     )}
 
                     {/* Reset & Detach */}
-                    <div className="grid grid-cols-2 gap-1.5 border-t border-white/[0.06] pt-2">
+                    <div className="grid grid-cols-2 gap-1.5 border-t border-purple-200/70 pt-2">
                       <button
                         type="button"
                         onClick={() => resetInstanceOverrides(baseNode.id)}
-                        className="flex items-center justify-center gap-1 rounded-md border border-white/[0.08] bg-[#181b23] py-1.5 text-[10px] font-medium text-[#c7cdd9] hover:border-white/[0.16] hover:text-white"
+                        className="flex items-center justify-center gap-1 rounded-md border border-slate-900/10 bg-white py-1.5 text-[10px] font-medium text-slate-700 shadow-xs hover:bg-[#F4F5F8] hover:text-slate-900"
                       >
                         <RotateCcw className="h-3 w-3" />
                         Reset Overrides
@@ -709,7 +729,7 @@ export function RightInspector({
                       <button
                         type="button"
                         onClick={() => detachInstance(baseNode.id)}
-                        className="flex items-center justify-center gap-1 rounded-md border border-white/[0.08] bg-[#181b23] py-1.5 text-[10px] font-medium text-[#c7cdd9] hover:border-amber-500/40 hover:text-amber-200"
+                        className="flex items-center justify-center gap-1 rounded-md border border-slate-900/10 bg-white py-1.5 text-[10px] font-medium text-slate-700 shadow-xs hover:border-amber-300 hover:bg-amber-50 hover:text-amber-800"
                       >
                         <Unlink className="h-3 w-3" />
                         Detach Instance
@@ -727,14 +747,14 @@ export function RightInspector({
                         <button
                           type="button"
                           onClick={handleClearInteractiveState}
-                          className="text-[10px] text-amber-300 hover:underline"
+                          className="text-[10px] font-semibold text-amber-700 hover:underline"
                         >
                           Clear :{activeInteractiveState}
                         </button>
                       ) : null
                     }
                   />
-                  <div className="grid grid-cols-4 gap-1 rounded-lg border border-white/[0.08] bg-[#0b0c0f] p-0.5">
+                  <div className="grid grid-cols-4 gap-1 rounded-lg border border-slate-900/10 bg-[#F4F5F8] p-0.5">
                     {INTERACTIVE_STATES.map((st) => {
                       const active = activeInteractiveState === st.id;
                       const hasData =
@@ -748,17 +768,17 @@ export function RightInspector({
                           key={st.id}
                           type="button"
                           onClick={() => setActiveInteractiveState(st.id)}
-                          className={`relative flex h-6 items-center justify-center rounded-md font-mono text-[10px] font-medium transition-all ${
+                          className={`relative flex h-6 items-center justify-center rounded-md font-mono text-[10px] font-semibold transition-all ${
                             active
-                              ? "bg-[#202430] text-white shadow-sm"
-                              : "text-[#666e7e] hover:text-[#c7cdd9]"
+                              ? st.activePillClass
+                              : "text-slate-500 hover:text-slate-900"
                           }`}
                         >
                           {st.label}
                           {hasData && (
                             <span
                               className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full"
-                              style={{ backgroundColor: st.color }}
+                              style={{ backgroundColor: st.dotColor }}
                             />
                           )}
                         </button>
@@ -768,30 +788,22 @@ export function RightInspector({
 
                   {activeInteractiveState !== "default" && (
                     <div
-                      className="flex items-center justify-between rounded-md border px-2 py-1.5 text-[10px]"
-                      style={{
-                        borderColor:
-                          activeInteractiveState === "hover"
-                            ? "rgba(56,189,248,0.35)"
-                            : activeInteractiveState === "active"
-                              ? "rgba(168,85,247,0.35)"
-                              : "rgba(34,197,94,0.35)",
-                        backgroundColor:
-                          activeInteractiveState === "hover"
-                            ? "rgba(56,189,248,0.10)"
-                            : activeInteractiveState === "active"
-                              ? "rgba(168,85,247,0.10)"
-                              : "rgba(34,197,94,0.10)",
-                      }}
+                      className={`flex items-center justify-between rounded-md border px-2 py-1.5 text-[10px] ${
+                        activeInteractiveState === "hover"
+                          ? "border-rose-200 bg-rose-50 text-rose-800"
+                          : activeInteractiveState === "active"
+                            ? "border-indigo-200 bg-indigo-50 text-indigo-800"
+                            : "border-emerald-200 bg-emerald-50 text-emerald-800"
+                      }`}
                     >
-                      <span className="font-medium text-[#e5e9f2]">
-                        Dialing <code className="font-mono">:{activeInteractiveState}</code>{" "}
+                      <span className="font-medium">
+                        Dialing <code className="font-mono font-semibold">:{activeInteractiveState}</code>{" "}
                         CSS state
                       </span>
                       <button
                         type="button"
                         onClick={() => setActiveInteractiveState("default")}
-                        className="font-mono text-[9px] uppercase tracking-wider text-white/80 hover:text-white"
+                        className="font-mono text-[9px] font-semibold uppercase tracking-wider opacity-80 hover:opacity-100 hover:underline"
                       >
                         Done
                       </button>
@@ -805,19 +817,19 @@ export function RightInspector({
                     <SectionHeader
                       title="Auto Layout"
                       badge={
-                        <span className="rounded bg-[#5e72ff]/15 px-1.5 py-0.5 font-mono text-[9px] text-[#8fa0ff]">
+                        <span className="rounded border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 font-mono text-[9px] font-semibold text-indigo-700">
                           {resolvedNode.type === "stack" ? "FLEX" : "GRID"}
                         </span>
                       }
                       action={
-                        <div className="flex rounded-md border border-white/[0.08] bg-[#0b0c0f] p-0.5 text-[10px]">
+                        <div className="flex rounded-md border border-slate-900/10 bg-[#F4F5F8] p-0.5 text-[10px]">
                           <button
                             type="button"
                             onClick={() => handleConvertContainer("stack")}
-                            className={`flex items-center gap-1 rounded px-1.5 py-0.5 ${
+                            className={`flex items-center gap-1 rounded px-1.5 py-0.5 font-medium ${
                               resolvedNode.type === "stack"
-                                ? "bg-[#202430] text-white"
-                                : "text-[#666e7e] hover:text-[#9aa2b1]"
+                                ? "bg-white text-indigo-700 shadow-xs ring-1 ring-slate-900/10"
+                                : "text-slate-500 hover:text-slate-800"
                             }`}
                           >
                             <LayoutList className="h-2.5 w-2.5" />
@@ -826,10 +838,10 @@ export function RightInspector({
                           <button
                             type="button"
                             onClick={() => handleConvertContainer("grid")}
-                            className={`flex items-center gap-1 rounded px-1.5 py-0.5 ${
+                            className={`flex items-center gap-1 rounded px-1.5 py-0.5 font-medium ${
                               resolvedNode.type === "grid"
-                                ? "bg-[#202430] text-white"
-                                : "text-[#666e7e] hover:text-[#9aa2b1]"
+                                ? "bg-white text-indigo-700 shadow-xs ring-1 ring-slate-900/10"
+                                : "text-slate-500 hover:text-slate-800"
                             }`}
                           >
                             <Grid2x2 className="h-2.5 w-2.5" />
@@ -844,7 +856,7 @@ export function RightInspector({
                       <>
                         {/* Direction + Wrap */}
                         <div className="flex items-center gap-1.5">
-                          <div className="grid flex-1 grid-cols-2 gap-1 rounded-md border border-white/[0.08] bg-[#0b0c0f] p-0.5">
+                          <div className="grid flex-1 grid-cols-2 gap-1 rounded-md border border-slate-900/10 bg-[#F4F5F8] p-0.5">
                             <button
                               type="button"
                               onClick={() =>
@@ -852,10 +864,10 @@ export function RightInspector({
                                   stack: { direction: "row" },
                                 })
                               }
-                              className={`flex h-6 items-center justify-center gap-1 rounded text-[10px] font-medium ${
+                              className={`flex h-6 items-center justify-center gap-1 rounded text-[10px] font-semibold ${
                                 resolvedNode.stack.direction === "row"
-                                  ? "bg-[#202430] text-white"
-                                  : "text-[#666e7e] hover:text-[#c7cdd9]"
+                                  ? "bg-white text-indigo-700 shadow-xs ring-1 ring-slate-900/10"
+                                  : "text-slate-500 hover:text-slate-900"
                               }`}
                             >
                               <ArrowRight className="h-3 w-3" />
@@ -868,10 +880,10 @@ export function RightInspector({
                                   stack: { direction: "col" },
                                 })
                               }
-                              className={`flex h-6 items-center justify-center gap-1 rounded text-[10px] font-medium ${
+                              className={`flex h-6 items-center justify-center gap-1 rounded text-[10px] font-semibold ${
                                 resolvedNode.stack.direction === "col"
-                                  ? "bg-[#202430] text-white"
-                                  : "text-[#666e7e] hover:text-[#c7cdd9]"
+                                  ? "bg-white text-indigo-700 shadow-xs ring-1 ring-slate-900/10"
+                                  : "text-slate-500 hover:text-slate-900"
                               }`}
                             >
                               <ArrowDown className="h-3 w-3" />
@@ -887,10 +899,10 @@ export function RightInspector({
                                 stack: { wrap: !resolvedNode.stack?.wrap },
                               })
                             }
-                            className={`flex h-7 items-center gap-1 rounded-md border px-2 text-[10px] font-medium transition-colors ${
+                            className={`flex h-7 items-center gap-1 rounded-md border px-2 text-[10px] font-semibold transition-colors ${
                               resolvedNode.stack.wrap
-                                ? "border-[#5e72ff]/60 bg-[#5e72ff]/18 text-[#a5b4fc]"
-                                : "border-white/[0.08] bg-[#181b23] text-[#9aa2b1] hover:text-white"
+                                ? "border-indigo-200 bg-indigo-50 text-indigo-700"
+                                : "border-slate-900/10 bg-[#F4F5F8] text-slate-600 hover:bg-[#EBEDF3] hover:text-slate-900"
                             }`}
                           >
                             <WrapText className="h-3 w-3" />
@@ -900,7 +912,7 @@ export function RightInspector({
 
                         {/* 3x3 Alignment Matrix + Justify Selector */}
                         <div className="grid grid-cols-[84px_1fr] gap-2.5">
-                          <div className="grid grid-cols-3 gap-1 rounded-lg border border-white/[0.08] bg-[#0b0c0f] p-1.5">
+                          <div className="grid grid-cols-3 gap-1 rounded-lg border border-slate-900/10 bg-[#F4F5F8] p-1.5">
                             {ALIGN_MATRIX_ROWS.map((rowVal) =>
                               ALIGN_MATRIX_COLS.map((colVal) => {
                                 const isRow = resolvedNode.stack?.direction === "row";
@@ -924,13 +936,13 @@ export function RightInspector({
                                     }
                                     className={`flex h-4 w-4 items-center justify-center rounded-[3px] transition-colors ${
                                       isActive
-                                        ? "bg-[#5e72ff]"
-                                        : "bg-white/[0.06] hover:bg-white/[0.16]"
+                                        ? "bg-indigo-600 shadow-xs"
+                                        : "bg-slate-900/6 hover:bg-slate-900/15"
                                     }`}
                                   >
                                     <span
                                       className={`h-1.5 w-1.5 rounded-full ${
-                                        isActive ? "bg-white" : "bg-[#666e7e]"
+                                        isActive ? "bg-white" : "bg-slate-400"
                                       }`}
                                     />
                                   </button>
@@ -941,7 +953,7 @@ export function RightInspector({
 
                           <div className="space-y-1.5">
                             <div>
-                              <span className="mb-1 block text-[9px] uppercase tracking-wider text-[#666e7e]">
+                              <span className="mb-1 block text-[9px] font-semibold uppercase tracking-wider text-slate-500">
                                 Justify
                               </span>
                               <select
@@ -958,21 +970,21 @@ export function RightInspector({
                                     },
                                   })
                                 }
-                                className="h-7 w-full rounded-md border border-white/[0.08] bg-[#181b23] px-2 text-[11px] text-[#f2f4f8] outline-none focus:border-[#5e72ff]"
+                                className="h-7 w-full rounded-md border border-slate-900/10 bg-[#F4F5F8] px-2 text-[11px] text-slate-900 outline-none focus:border-indigo-500 focus:bg-white"
                               >
-                                <option value="start" className="bg-[#12141a]">Start</option>
-                                <option value="center" className="bg-[#12141a]">Center</option>
-                                <option value="end" className="bg-[#12141a]">End</option>
-                                <option value="between" className="bg-[#12141a]">
+                                <option value="start" className="bg-white text-slate-900">Start</option>
+                                <option value="center" className="bg-white text-slate-900">Center</option>
+                                <option value="end" className="bg-white text-slate-900">End</option>
+                                <option value="between" className="bg-white text-slate-900">
                                   Space Between
                                 </option>
-                                <option value="around" className="bg-[#12141a]">
+                                <option value="around" className="bg-white text-slate-900">
                                   Space Around
                                 </option>
                               </select>
                             </div>
                             <div>
-                              <span className="mb-1 block text-[9px] uppercase tracking-wider text-[#666e7e]">
+                              <span className="mb-1 block text-[9px] font-semibold uppercase tracking-wider text-slate-500">
                                 Align Items
                               </span>
                               <select
@@ -989,13 +1001,13 @@ export function RightInspector({
                                     },
                                   })
                                 }
-                                className="h-7 w-full rounded-md border border-white/[0.08] bg-[#181b23] px-2 text-[11px] text-[#f2f4f8] outline-none focus:border-[#5e72ff]"
+                                className="h-7 w-full rounded-md border border-slate-900/10 bg-[#F4F5F8] px-2 text-[11px] text-slate-900 outline-none focus:border-indigo-500 focus:bg-white"
                               >
-                                <option value="start" className="bg-[#12141a]">Start</option>
-                                <option value="center" className="bg-[#12141a]">Center</option>
-                                <option value="end" className="bg-[#12141a]">End</option>
-                                <option value="stretch" className="bg-[#12141a]">Stretch</option>
-                                <option value="baseline" className="bg-[#12141a]">
+                                <option value="start" className="bg-white text-slate-900">Start</option>
+                                <option value="center" className="bg-white text-slate-900">Center</option>
+                                <option value="end" className="bg-white text-slate-900">End</option>
+                                <option value="stretch" className="bg-white text-slate-900">Stretch</option>
+                                <option value="baseline" className="bg-white text-slate-900">
                                   Baseline
                                 </option>
                               </select>
@@ -1009,10 +1021,10 @@ export function RightInspector({
                     {resolvedNode.type === "grid" && resolvedNode.grid && (
                       <div className="grid grid-cols-2 gap-2">
                         <div>
-                          <span className="mb-1 block text-[10px] text-[#9aa2b1]">
+                          <span className="mb-1 block text-[10px] font-medium text-slate-600">
                             Columns
                           </span>
-                          <div className="flex h-7 items-center rounded-md border border-white/[0.08] bg-[#181b23]">
+                          <div className="flex h-7 items-center rounded-md border border-slate-900/10 bg-[#F4F5F8]">
                             <button
                               type="button"
                               onClick={() =>
@@ -1022,11 +1034,11 @@ export function RightInspector({
                                   },
                                 })
                               }
-                              className="flex h-full w-7 items-center justify-center text-[#9aa2b1] hover:text-white"
+                              className="flex h-full w-7 items-center justify-center text-slate-600 hover:text-slate-900"
                             >
                               −
                             </button>
-                            <span className="flex-1 text-center font-mono text-[11px] tabular-nums text-[#f2f4f8]">
+                            <span className="flex-1 text-center font-mono text-[11px] font-semibold tabular-nums text-slate-900">
                               {resolvedNode.grid.columns}
                             </span>
                             <button
@@ -1038,14 +1050,14 @@ export function RightInspector({
                                   },
                                 })
                               }
-                              className="flex h-full w-7 items-center justify-center text-[#9aa2b1] hover:text-white"
+                              className="flex h-full w-7 items-center justify-center text-slate-600 hover:text-slate-900"
                             >
                               +
                             </button>
                           </div>
                         </div>
                         <div>
-                          <span className="mb-1 block text-[10px] text-[#9aa2b1]">
+                          <span className="mb-1 block text-[10px] font-medium text-slate-600">
                             Align
                           </span>
                           <select
@@ -1061,12 +1073,12 @@ export function RightInspector({
                                 },
                               })
                             }
-                            className="h-7 w-full rounded-md border border-white/[0.08] bg-[#181b23] px-2 text-[11px] text-[#f2f4f8] outline-none focus:border-[#5e72ff]"
+                            className="h-7 w-full rounded-md border border-slate-900/10 bg-[#F4F5F8] px-2 text-[11px] text-slate-900 outline-none focus:border-indigo-500 focus:bg-white"
                           >
-                            <option value="stretch" className="bg-[#12141a]">Stretch</option>
-                            <option value="start" className="bg-[#12141a]">Start</option>
-                            <option value="center" className="bg-[#12141a]">Center</option>
-                            <option value="end" className="bg-[#12141a]">End</option>
+                            <option value="stretch" className="bg-white text-slate-900">Stretch</option>
+                            <option value="start" className="bg-white text-slate-900">Start</option>
+                            <option value="center" className="bg-white text-slate-900">Center</option>
+                            <option value="end" className="bg-white text-slate-900">End</option>
                           </select>
                         </div>
                       </div>
@@ -1082,10 +1094,10 @@ export function RightInspector({
                       return (
                         <div className="space-y-1.5">
                           <div className="flex items-center justify-between">
-                            <span className="text-[10px] text-[#9aa2b1]">Gap</span>
+                            <span className="text-[10px] font-medium text-slate-600">Gap</span>
                             <div className="flex items-center gap-1">
                               {gapVar && (
-                                <span className="rounded bg-[#5e72ff]/15 px-1.5 py-0.5 font-mono text-[9px] text-[#a5b4fc]">
+                                <span className="rounded border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 font-mono text-[9px] font-medium text-indigo-700">
                                   {gapVar}
                                 </span>
                               )}
@@ -1104,7 +1116,7 @@ export function RightInspector({
                                     });
                                   }
                                 }}
-                                className="h-6 w-20 rounded border border-white/[0.08] bg-[#0b0c0f] px-1.5 text-right font-mono text-[10px] tabular-nums text-[#f2f4f8] outline-none focus:border-[#5e72ff]"
+                                className="h-6 w-20 rounded border border-slate-900/10 bg-[#F4F5F8] px-1.5 text-right font-mono text-[10px] tabular-nums text-slate-900 outline-none focus:border-indigo-500 focus:bg-white"
                               />
                             </div>
                           </div>
@@ -1128,10 +1140,10 @@ export function RightInspector({
                                       });
                                     }
                                   }}
-                                  className={`rounded px-1.5 py-0.5 font-mono text-[9px] tabular-nums transition-colors ${
+                                  className={`rounded px-1.5 py-0.5 font-mono text-[9px] font-medium tabular-nums transition-colors ${
                                     active
-                                      ? "bg-[#5e72ff] text-white"
-                                      : "border border-white/[0.06] bg-[#181b23] text-[#9aa2b1] hover:border-white/[0.16] hover:text-white"
+                                      ? "bg-indigo-600 text-white shadow-xs"
+                                      : "border border-slate-900/10 bg-[#F4F5F8] text-slate-600 hover:border-slate-900/20 hover:bg-[#EBEDF3] hover:text-slate-900"
                                   }`}
                                 >
                                   {sp.value}
@@ -1165,11 +1177,11 @@ export function RightInspector({
                       return (
                         <div className="space-y-1.5">
                           <div className="flex items-center justify-between">
-                            <span className="text-[10px] text-[#9aa2b1]">Padding</span>
+                            <span className="text-[10px] font-medium text-slate-600">Padding</span>
                             <button
                               type="button"
                               onClick={() => setSplitPadding((s) => !s)}
-                              className="text-[9px] font-medium text-[#8fa0ff] hover:underline"
+                              className="text-[9px] font-semibold text-indigo-600 hover:underline"
                             >
                               {splitPadding ? "Uniform" : "4-sided"}
                             </button>
@@ -1180,7 +1192,7 @@ export function RightInspector({
                               type="text"
                               value={padTop}
                               onChange={(e) => handleUniformPadding(e.target.value)}
-                              className="h-7 w-full rounded-md border border-white/[0.08] bg-[#0b0c0f] px-2 font-mono text-[11px] tabular-nums text-[#f2f4f8] outline-none focus:border-[#5e72ff]"
+                              className="h-7 w-full rounded-md border border-slate-900/10 bg-[#F4F5F8] px-2 font-mono text-[11px] tabular-nums text-slate-900 outline-none focus:border-indigo-500 focus:bg-white"
                             />
                           ) : (
                             <div className="grid grid-cols-2 gap-1.5">
@@ -1194,9 +1206,9 @@ export function RightInspector({
                               ).map((side) => (
                                 <div
                                   key={side.key}
-                                  className="flex h-7 items-center rounded-md border border-white/[0.08] bg-[#0b0c0f] px-1.5"
+                                  className="flex h-7 items-center rounded-md border border-slate-900/10 bg-[#F4F5F8] px-1.5 focus-within:border-indigo-500 focus-within:bg-white"
                                 >
-                                  <span className="mr-1.5 font-mono text-[9px] text-[#666e7e]">
+                                  <span className="mr-1.5 font-mono text-[9px] font-semibold text-slate-400">
                                     {side.label}
                                   </span>
                                   <input
@@ -1214,7 +1226,7 @@ export function RightInspector({
                                         });
                                       }
                                     }}
-                                    className="min-w-0 flex-1 bg-transparent font-mono text-[10px] tabular-nums text-[#f2f4f8] outline-none"
+                                    className="min-w-0 flex-1 bg-transparent font-mono text-[10px] tabular-nums text-slate-900 outline-none"
                                   />
                                 </div>
                               ))}
@@ -1225,10 +1237,10 @@ export function RightInspector({
                             <button
                               type="button"
                               onClick={() => handleUniformPadding("0px")}
-                              className={`rounded px-1.5 py-0.5 font-mono text-[9px] ${
+                              className={`rounded px-1.5 py-0.5 font-mono text-[9px] font-medium ${
                                 padTop === "0px"
-                                  ? "bg-[#5e72ff] text-white"
-                                  : "border border-white/[0.06] bg-[#181b23] text-[#9aa2b1] hover:text-white"
+                                  ? "bg-indigo-600 text-white shadow-xs"
+                                  : "border border-slate-900/10 bg-[#F4F5F8] text-slate-600 hover:bg-[#EBEDF3] hover:text-slate-900"
                               }`}
                             >
                               0
@@ -1243,10 +1255,10 @@ export function RightInspector({
                                   onClick={() =>
                                     handleUniformPadding(`var(${sp.cssVar})`)
                                   }
-                                  className={`rounded px-1.5 py-0.5 font-mono text-[9px] tabular-nums transition-colors ${
+                                  className={`rounded px-1.5 py-0.5 font-mono text-[9px] font-medium tabular-nums transition-colors ${
                                     active
-                                      ? "bg-[#5e72ff] text-white"
-                                      : "border border-white/[0.06] bg-[#181b23] text-[#9aa2b1] hover:border-white/[0.16] hover:text-white"
+                                      ? "bg-indigo-600 text-white shadow-xs"
+                                      : "border border-slate-900/10 bg-[#F4F5F8] text-slate-600 hover:border-slate-900/20 hover:bg-[#EBEDF3] hover:text-slate-900"
                                   }`}
                                 >
                                   {sp.value}
@@ -1266,9 +1278,9 @@ export function RightInspector({
 
                   {/* Width */}
                   <div className="space-y-1">
-                    <div className="flex items-center justify-between text-[10px] text-[#9aa2b1]">
+                    <div className="flex items-center justify-between text-[10px] font-medium text-slate-600">
                       <span>Width</span>
-                      <div className="flex rounded border border-white/[0.08] bg-[#0b0c0f] p-0.5">
+                      <div className="flex rounded border border-slate-900/10 bg-[#F4F5F8] p-0.5">
                         {(["hug", "fill", "fixed"] as SizingMode[]).map((m) => (
                           <button
                             key={m}
@@ -1284,10 +1296,10 @@ export function RightInspector({
                                 },
                               })
                             }
-                            className={`rounded px-2 py-0.5 text-[9px] font-medium capitalize ${
+                            className={`rounded px-2 py-0.5 text-[9px] font-semibold capitalize transition-colors ${
                               resolvedNode.sizing.widthMode === m
-                                ? "bg-[#202430] text-white"
-                                : "text-[#666e7e] hover:text-[#c7cdd9]"
+                                ? "bg-white text-indigo-700 shadow-xs ring-1 ring-slate-900/10"
+                                : "text-slate-500 hover:text-slate-900"
                             }`}
                           >
                             {m}
@@ -1305,18 +1317,18 @@ export function RightInspector({
                               sizing: { width: Math.max(1, Number(e.target.value)) },
                             })
                           }
-                          className="h-7 flex-1 rounded-md border border-white/[0.08] bg-[#0b0c0f] px-2 font-mono text-[11px] tabular-nums text-[#f2f4f8] outline-none focus:border-[#5e72ff]"
+                          className="h-7 flex-1 rounded-md border border-slate-900/10 bg-[#F4F5F8] px-2 font-mono text-[11px] tabular-nums text-slate-900 outline-none focus:border-indigo-500 focus:bg-white"
                         />
-                        <span className="font-mono text-[10px] text-[#666e7e]">px</span>
+                        <span className="font-mono text-[10px] text-slate-500">px</span>
                       </div>
                     )}
                   </div>
 
                   {/* Height */}
                   <div className="space-y-1">
-                    <div className="flex items-center justify-between text-[10px] text-[#9aa2b1]">
+                    <div className="flex items-center justify-between text-[10px] font-medium text-slate-600">
                       <span>Height</span>
-                      <div className="flex rounded border border-white/[0.08] bg-[#0b0c0f] p-0.5">
+                      <div className="flex rounded border border-slate-900/10 bg-[#F4F5F8] p-0.5">
                         {(["hug", "fill", "fixed"] as SizingMode[]).map((m) => (
                           <button
                             key={m}
@@ -1332,10 +1344,10 @@ export function RightInspector({
                                 },
                               })
                             }
-                            className={`rounded px-2 py-0.5 text-[9px] font-medium capitalize ${
+                            className={`rounded px-2 py-0.5 text-[9px] font-semibold capitalize transition-colors ${
                               resolvedNode.sizing.heightMode === m
-                                ? "bg-[#202430] text-white"
-                                : "text-[#666e7e] hover:text-[#c7cdd9]"
+                                ? "bg-white text-indigo-700 shadow-xs ring-1 ring-slate-900/10"
+                                : "text-slate-500 hover:text-slate-900"
                             }`}
                           >
                             {m}
@@ -1353,9 +1365,9 @@ export function RightInspector({
                               sizing: { height: Math.max(1, Number(e.target.value)) },
                             })
                           }
-                          className="h-7 flex-1 rounded-md border border-white/[0.08] bg-[#0b0c0f] px-2 font-mono text-[11px] tabular-nums text-[#f2f4f8] outline-none focus:border-[#5e72ff]"
+                          className="h-7 flex-1 rounded-md border border-slate-900/10 bg-[#F4F5F8] px-2 font-mono text-[11px] tabular-nums text-slate-900 outline-none focus:border-indigo-500 focus:bg-white"
                         />
-                        <span className="font-mono text-[10px] text-[#666e7e]">px</span>
+                        <span className="font-mono text-[10px] text-slate-500">px</span>
                       </div>
                     )}
                   </div>
@@ -1363,7 +1375,7 @@ export function RightInspector({
                   {/* Optional Max Width */}
                   <div className="grid grid-cols-2 gap-2 pt-0.5">
                     <div>
-                      <span className="mb-1 block text-[9px] uppercase tracking-wider text-[#666e7e]">
+                      <span className="mb-1 block text-[9px] font-semibold uppercase tracking-wider text-slate-500">
                         Max Width
                       </span>
                       <input
@@ -1378,11 +1390,11 @@ export function RightInspector({
                             },
                           });
                         }}
-                        className="h-7 w-full rounded-md border border-white/[0.08] bg-[#0b0c0f] px-2 font-mono text-[11px] tabular-nums text-[#f2f4f8] placeholder-[#666e7e] outline-none focus:border-[#5e72ff]"
+                        className="h-7 w-full rounded-md border border-slate-900/10 bg-[#F4F5F8] px-2 font-mono text-[11px] tabular-nums text-slate-900 placeholder-slate-400 outline-none focus:border-indigo-500 focus:bg-white"
                       />
                     </div>
                     <div>
-                      <span className="mb-1 block text-[9px] uppercase tracking-wider text-[#666e7e]">
+                      <span className="mb-1 block text-[9px] font-semibold uppercase tracking-wider text-slate-500">
                         Min Height
                       </span>
                       <input
@@ -1397,7 +1409,7 @@ export function RightInspector({
                             },
                           });
                         }}
-                        className="h-7 w-full rounded-md border border-white/[0.08] bg-[#0b0c0f] px-2 font-mono text-[11px] tabular-nums text-[#f2f4f8] placeholder-[#666e7e] outline-none focus:border-[#5e72ff]"
+                        className="h-7 w-full rounded-md border border-slate-900/10 bg-[#F4F5F8] px-2 font-mono text-[11px] tabular-nums text-slate-900 placeholder-slate-400 outline-none focus:border-indigo-500 focus:bg-white"
                       />
                     </div>
                   </div>
@@ -1409,7 +1421,7 @@ export function RightInspector({
                     title="Positioning"
                     badge={
                       resolvedNode.positioning.mode !== "flow" ? (
-                        <span className="rounded bg-[#f59e0b]/20 px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase text-[#fbbf24]">
+                        <span className="rounded border border-amber-300 bg-amber-50 px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase text-amber-800">
                           {resolvedNode.positioning.mode}
                         </span>
                       ) : null
@@ -1418,14 +1430,14 @@ export function RightInspector({
 
                   {resolvedNode.positioning.mode === "flow" ? (
                     <div className="space-y-2">
-                      <div className="flex items-center justify-between rounded-lg border border-emerald-500/25 bg-emerald-500/[0.08] px-2.5 py-2">
+                      <div className="flex items-center justify-between rounded-lg border border-indigo-200 bg-indigo-50/75 px-2.5 py-2">
                         <div className="flex items-center gap-2">
-                          <span className="h-2 w-2 rounded-full bg-emerald-400" />
+                          <span className="h-2 w-2 rounded-full bg-indigo-600" />
                           <div>
-                            <div className="text-[11px] font-medium text-emerald-200">
+                            <div className="text-[11px] font-semibold text-indigo-800">
                               In Auto Layout Flow
                             </div>
-                            <div className="text-[9px] text-emerald-300/70">
+                            <div className="text-[9px] text-indigo-600/85">
                               Strict HTML/CSS document flow
                             </div>
                           </div>
@@ -1436,20 +1448,20 @@ export function RightInspector({
                         <button
                           type="button"
                           onClick={() => toggleAbsolutePosition(baseNode.id)}
-                          className="flex w-full items-center justify-between rounded-md border border-white/[0.08] bg-[#181b23] px-2.5 py-1.5 text-[10px] font-medium text-[#c7cdd9] transition-colors hover:border-[#f59e0b]/50 hover:bg-[#f59e0b]/10 hover:text-[#fcd34d]"
+                          className="flex w-full items-center justify-between rounded-md border border-slate-900/10 bg-[#F4F5F8] px-2.5 py-1.5 text-[10px] font-medium text-slate-700 transition-colors hover:border-amber-300 hover:bg-amber-50 hover:text-amber-800"
                         >
                           <span className="flex items-center gap-1.5">
-                            <Pin className="h-3 w-3 text-[#f59e0b]" />
+                            <Pin className="h-3 w-3 text-amber-600" />
                             Detach to Absolute / Sticky
                           </span>
-                          <span className="font-mono text-[9px] text-[#666e7e]">⇧⌥P</span>
+                          <span className="font-mono text-[9px] text-slate-400">⇧⌥P</span>
                         </button>
                       )}
                     </div>
                   ) : (
-                    <div className="space-y-2.5 rounded-lg border border-[#f59e0b]/40 bg-[#f59e0b]/[0.07] p-2.5">
+                    <div className="space-y-2.5 rounded-lg border border-amber-300 bg-amber-50/80 p-2.5">
                       <div className="flex items-center justify-between">
-                        <div className="flex rounded border border-[#f59e0b]/30 bg-[#0b0c0f] p-0.5 text-[10px]">
+                        <div className="flex rounded border border-amber-300/80 bg-white p-0.5 text-[10px]">
                           {(["absolute", "sticky"] as const).map((pm) => (
                             <button
                               key={pm}
@@ -1459,10 +1471,10 @@ export function RightInspector({
                                   positioning: { mode: pm },
                                 })
                               }
-                              className={`rounded px-2 py-0.5 capitalize ${
+                              className={`rounded px-2 py-0.5 capitalize transition-colors ${
                                 resolvedNode.positioning.mode === pm
-                                  ? "bg-[#f59e0b] font-semibold text-[#0b0c0f]"
-                                  : "text-[#fcd34d]/70 hover:text-[#fcd34d]"
+                                  ? "bg-amber-500 font-semibold text-white shadow-xs"
+                                  : "text-amber-800 hover:bg-amber-50"
                               }`}
                             >
                               {pm}
@@ -1472,7 +1484,7 @@ export function RightInspector({
                         <button
                           type="button"
                           onClick={() => toggleAbsolutePosition(baseNode.id)}
-                          className="rounded border border-emerald-500/35 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-medium text-emerald-300 hover:bg-emerald-500/25"
+                          className="rounded border border-indigo-200 bg-white px-2 py-0.5 text-[10px] font-semibold text-indigo-700 hover:bg-indigo-50"
                         >
                           Return to Flow
                         </button>
@@ -1489,9 +1501,9 @@ export function RightInspector({
                         ).map((pin) => (
                           <div
                             key={pin.key}
-                            className="flex h-7 items-center rounded-md border border-[#f59e0b]/25 bg-[#0b0c0f] px-2"
+                            className="flex h-7 items-center rounded-md border border-amber-300/70 bg-white px-2 focus-within:border-amber-500"
                           >
-                            <span className="mr-1.5 w-8 text-[9px] text-[#fcd34d]/80">
+                            <span className="mr-1.5 w-8 text-[9px] font-semibold text-amber-800">
                               {pin.label}
                             </span>
                             <input
@@ -1506,14 +1518,14 @@ export function RightInspector({
                                   },
                                 });
                               }}
-                              className="min-w-0 flex-1 bg-transparent text-right font-mono text-[10px] tabular-nums text-[#f2f4f8] placeholder-[#666e7e] outline-none"
+                              className="min-w-0 flex-1 bg-transparent text-right font-mono text-[10px] tabular-nums text-slate-900 placeholder-slate-400 outline-none"
                             />
                           </div>
                         ))}
                       </div>
 
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-[10px] text-[#fcd34d]/80">Z-Index</span>
+                        <span className="text-[10px] font-semibold text-amber-800">Z-Index</span>
                         <input
                           type="number"
                           value={resolvedNode.positioning.zIndex ?? 10}
@@ -1522,7 +1534,7 @@ export function RightInspector({
                               positioning: { zIndex: Number(e.target.value) },
                             })
                           }
-                          className="h-7 w-20 rounded-md border border-[#f59e0b]/25 bg-[#0b0c0f] px-2 text-right font-mono text-[10px] tabular-nums text-[#f2f4f8] outline-none"
+                          className="h-7 w-20 rounded-md border border-amber-300/70 bg-white px-2 text-right font-mono text-[10px] tabular-nums text-slate-900 outline-none focus:border-amber-500"
                         />
                       </div>
                     </div>
@@ -1536,7 +1548,7 @@ export function RightInspector({
                       title="Typography"
                       badge={
                         resolvedNode.text.style.typographyTokenId ? (
-                          <span className="rounded bg-[#5e72ff]/15 px-1.5 py-0.5 font-mono text-[9px] text-[#a5b4fc]">
+                          <span className="rounded border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 font-mono text-[9px] font-semibold text-indigo-700">
                             STYLE
                           </span>
                         ) : null
@@ -1545,7 +1557,7 @@ export function RightInspector({
 
                     {/* Typography Token Selector */}
                     <div className="space-y-1">
-                      <span className="text-[10px] text-[#9aa2b1]">Type Style Token</span>
+                      <span className="text-[10px] font-medium text-slate-600">Type Style Token</span>
                       <select
                         value={resolvedNode.text.style.typographyTokenId ?? ""}
                         onChange={(e) => {
@@ -1561,13 +1573,13 @@ export function RightInspector({
                             letterSpacing: undefined,
                           });
                         }}
-                        className="h-8 w-full rounded-md border border-white/[0.08] bg-[#181b23] px-2 text-[11px] text-[#f2f4f8] outline-none focus:border-[#5e72ff]"
+                        className="h-8 w-full rounded-md border border-slate-900/10 bg-[#F4F5F8] px-2 text-[11px] text-slate-900 outline-none focus:border-indigo-500 focus:bg-white"
                       >
-                        <option value="" className="bg-[#12141a]">
+                        <option value="" className="bg-white text-slate-900">
                           Custom / Detached
                         </option>
                         {doc.tokens.typography.map((t) => (
-                          <option key={t.id} value={t.id} className="bg-[#12141a]">
+                          <option key={t.id} value={t.id} className="bg-white text-slate-900">
                             {t.name} · {t.fontFamily} {t.fontSize}px
                           </option>
                         ))}
@@ -1593,7 +1605,7 @@ export function RightInspector({
                     {/* Size & Weight */}
                     <div className="grid grid-cols-2 gap-2">
                       <div>
-                        <span className="mb-1 block text-[10px] text-[#9aa2b1]">
+                        <span className="mb-1 block text-[10px] font-medium text-slate-600">
                           Size (px)
                         </span>
                         <input
@@ -1606,11 +1618,11 @@ export function RightInspector({
                               fontSize: Math.max(8, Number(e.target.value)),
                             })
                           }
-                          className="h-7 w-full rounded-md border border-white/[0.08] bg-[#0b0c0f] px-2 font-mono text-[11px] tabular-nums text-[#f2f4f8] outline-none focus:border-[#5e72ff]"
+                          className="h-7 w-full rounded-md border border-slate-900/10 bg-[#F4F5F8] px-2 font-mono text-[11px] tabular-nums text-slate-900 outline-none focus:border-indigo-500 focus:bg-white"
                         />
                       </div>
                       <div>
-                        <span className="mb-1 block text-[10px] text-[#9aa2b1]">
+                        <span className="mb-1 block text-[10px] font-medium text-slate-600">
                           Weight
                         </span>
                         <select
@@ -1618,10 +1630,10 @@ export function RightInspector({
                           onChange={(e) =>
                             handleTextStylePatch({ fontWeight: Number(e.target.value) })
                           }
-                          className="h-7 w-full rounded-md border border-white/[0.08] bg-[#181b23] px-2 font-mono text-[11px] text-[#f2f4f8] outline-none focus:border-[#5e72ff]"
+                          className="h-7 w-full rounded-md border border-slate-900/10 bg-[#F4F5F8] px-2 font-mono text-[11px] text-slate-900 outline-none focus:border-indigo-500 focus:bg-white"
                         >
                           {[100, 200, 300, 400, 500, 600, 700, 800, 900].map((w) => (
-                            <option key={w} value={w} className="bg-[#12141a]">
+                            <option key={w} value={w} className="bg-white text-slate-900">
                               {w}
                             </option>
                           ))}
@@ -1632,7 +1644,7 @@ export function RightInspector({
                     {/* Line Height & Letter Spacing */}
                     <div className="grid grid-cols-2 gap-2">
                       <div>
-                        <span className="mb-1 block text-[10px] text-[#9aa2b1]">
+                        <span className="mb-1 block text-[10px] font-medium text-slate-600">
                           Line Height
                         </span>
                         <input
@@ -1644,11 +1656,11 @@ export function RightInspector({
                           onChange={(e) =>
                             handleTextStylePatch({ lineHeight: Number(e.target.value) })
                           }
-                          className="h-7 w-full rounded-md border border-white/[0.08] bg-[#0b0c0f] px-2 font-mono text-[11px] tabular-nums text-[#f2f4f8] outline-none focus:border-[#5e72ff]"
+                          className="h-7 w-full rounded-md border border-slate-900/10 bg-[#F4F5F8] px-2 font-mono text-[11px] tabular-nums text-slate-900 outline-none focus:border-indigo-500 focus:bg-white"
                         />
                       </div>
                       <div>
-                        <span className="mb-1 block text-[10px] text-[#9aa2b1]">
+                        <span className="mb-1 block text-[10px] font-medium text-slate-600">
                           Tracking (em)
                         </span>
                         <input
@@ -1662,14 +1674,14 @@ export function RightInspector({
                               letterSpacing: Number(e.target.value),
                             })
                           }
-                          className="h-7 w-full rounded-md border border-white/[0.08] bg-[#0b0c0f] px-2 font-mono text-[11px] tabular-nums text-[#f2f4f8] outline-none focus:border-[#5e72ff]"
+                          className="h-7 w-full rounded-md border border-slate-900/10 bg-[#F4F5F8] px-2 font-mono text-[11px] tabular-nums text-slate-900 outline-none focus:border-indigo-500 focus:bg-white"
                         />
                       </div>
                     </div>
 
                     {/* Alignment, Case & Italic */}
                     <div className="flex items-center gap-1.5">
-                      <div className="flex flex-1 rounded-md border border-white/[0.08] bg-[#0b0c0f] p-0.5">
+                      <div className="flex flex-1 rounded-md border border-slate-900/10 bg-[#F4F5F8] p-0.5">
                         {(
                           [
                             { id: "left" as const, icon: AlignLeft },
@@ -1686,8 +1698,8 @@ export function RightInspector({
                               onClick={() => handleTextStylePatch({ textAlign: al.id })}
                               className={`flex h-6 flex-1 items-center justify-center rounded ${
                                 active
-                                  ? "bg-[#202430] text-white"
-                                  : "text-[#666e7e] hover:text-[#c7cdd9]"
+                                  ? "bg-white text-indigo-700 shadow-xs ring-1 ring-slate-900/10"
+                                  : "text-slate-500 hover:text-slate-900"
                               }`}
                             >
                               <Icon className="h-3 w-3" />
@@ -1696,7 +1708,7 @@ export function RightInspector({
                         })}
                       </div>
 
-                      <div className="flex rounded-md border border-white/[0.08] bg-[#0b0c0f] p-0.5 text-[10px]">
+                      <div className="flex rounded-md border border-slate-900/10 bg-[#F4F5F8] p-0.5 text-[10px]">
                         {(
                           [
                             { id: "none" as const, label: "Aa" },
@@ -1712,10 +1724,10 @@ export function RightInspector({
                               onClick={() =>
                                 handleTextStylePatch({ textTransform: c.id })
                               }
-                              className={`h-6 rounded px-1.5 font-mono ${
+                              className={`h-6 rounded px-1.5 font-mono font-medium ${
                                 active
-                                  ? "bg-[#202430] text-white"
-                                  : "text-[#666e7e] hover:text-[#c7cdd9]"
+                                  ? "bg-white text-indigo-700 shadow-xs ring-1 ring-slate-900/10"
+                                  : "text-slate-500 hover:text-slate-900"
                               }`}
                             >
                               {c.label}
@@ -1732,8 +1744,8 @@ export function RightInspector({
                         }
                         className={`flex h-7 w-7 items-center justify-center rounded-md border ${
                           resolvedText.italic
-                            ? "border-[#5e72ff]/60 bg-[#5e72ff]/20 text-white"
-                            : "border-white/[0.08] bg-[#181b23] text-[#9aa2b1] hover:text-white"
+                            ? "border-indigo-200 bg-indigo-50 text-indigo-700"
+                            : "border-slate-900/10 bg-[#F4F5F8] text-slate-600 hover:bg-[#EBEDF3] hover:text-slate-900"
                         }`}
                       >
                         <Italic className="h-3 w-3" />
@@ -1763,10 +1775,10 @@ export function RightInspector({
                                 },
                               })
                             }
-                            className={`rounded border px-1.5 py-0.5 font-mono text-[9px] transition-colors ${
+                            className={`rounded border px-1.5 py-0.5 font-mono text-[9px] font-medium transition-colors ${
                               active
-                                ? "border-[#5e72ff]/70 bg-[#5e72ff]/20 text-[#c7d2fe]"
-                                : "border-white/[0.08] bg-[#181b23] text-[#666e7e] hover:text-[#c7cdd9]"
+                                ? "border-indigo-200 bg-indigo-50 text-indigo-700"
+                                : "border-slate-900/10 bg-[#F4F5F8] text-slate-500 hover:text-slate-900"
                             }`}
                           >
                             {ot.label}
@@ -1788,7 +1800,15 @@ export function RightInspector({
                     title="Appearance"
                     badge={
                       activeInteractiveState !== "default" ? (
-                        <span className="rounded bg-sky-500/20 px-1.5 py-0.5 font-mono text-[9px] text-sky-300">
+                        <span
+                          className={`rounded border px-1.5 py-0.5 font-mono text-[9px] font-semibold ${
+                            activeInteractiveState === "hover"
+                              ? "border-rose-200 bg-rose-50 text-rose-700"
+                              : activeInteractiveState === "active"
+                                ? "border-indigo-200 bg-indigo-50 text-indigo-700"
+                                : "border-emerald-200 bg-emerald-50 text-emerald-700"
+                          }`}
+                        >
                           :{activeInteractiveState}
                         </span>
                       ) : null
@@ -1819,11 +1839,11 @@ export function RightInspector({
 
                   {/* Border */}
                   <div className="space-y-1.5">
-                    <span className="text-[10px] font-medium uppercase tracking-wider text-[#9aa2b1]">
+                    <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
                       Border
                     </span>
                     <div className="grid grid-cols-[64px_1fr] gap-1.5">
-                      <div className="flex h-7 items-center rounded-md border border-white/[0.08] bg-[#0b0c0f] px-2">
+                      <div className="flex h-7 items-center rounded-md border border-slate-900/10 bg-[#F4F5F8] px-2 focus-within:border-indigo-500 focus-within:bg-white">
                         <input
                           type="number"
                           min={0}
@@ -1834,9 +1854,9 @@ export function RightInspector({
                               borderWidth: Math.max(0, Number(e.target.value)),
                             })
                           }
-                          className="w-full bg-transparent font-mono text-[11px] tabular-nums text-[#f2f4f8] outline-none"
+                          className="w-full bg-transparent font-mono text-[11px] tabular-nums text-slate-900 outline-none"
                         />
-                        <span className="font-mono text-[9px] text-[#666e7e]">px</span>
+                        <span className="font-mono text-[9px] text-slate-400">px</span>
                       </div>
                       <TokenColorPicker
                         compact
@@ -1850,7 +1870,7 @@ export function RightInspector({
                   {/* Radius + Radius Token Chips */}
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between">
-                      <span className="text-[10px] font-medium uppercase tracking-wider text-[#9aa2b1]">
+                      <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
                         Corner Radius
                       </span>
                       <input
@@ -1862,18 +1882,18 @@ export function RightInspector({
                             borderRadius: e.target.value || undefined,
                           })
                         }
-                        className="h-6 w-24 rounded border border-white/[0.08] bg-[#0b0c0f] px-1.5 text-right font-mono text-[10px] tabular-nums text-[#f2f4f8] outline-none focus:border-[#5e72ff]"
+                        className="h-6 w-24 rounded border border-slate-900/10 bg-[#F4F5F8] px-1.5 text-right font-mono text-[10px] tabular-nums text-slate-900 placeholder-slate-400 outline-none focus:border-indigo-500 focus:bg-white"
                       />
                     </div>
                     <div className="flex flex-wrap gap-1">
                       <button
                         type="button"
                         onClick={() => handleStylePatch({ borderRadius: "0px" })}
-                        className={`rounded px-1.5 py-0.5 font-mono text-[9px] ${
+                        className={`rounded px-1.5 py-0.5 font-mono text-[9px] font-medium ${
                           !effectiveStyles.borderRadius ||
                           effectiveStyles.borderRadius === "0px"
-                            ? "bg-[#5e72ff] text-white"
-                            : "border border-white/[0.06] bg-[#181b23] text-[#9aa2b1] hover:text-white"
+                            ? "bg-indigo-600 text-white shadow-xs"
+                            : "border border-slate-900/10 bg-[#F4F5F8] text-slate-600 hover:bg-[#EBEDF3] hover:text-slate-900"
                         }`}
                       >
                         0
@@ -1888,10 +1908,10 @@ export function RightInspector({
                             onClick={() =>
                               handleStylePatch({ borderRadius: `var(${r.cssVar})` })
                             }
-                            className={`rounded px-1.5 py-0.5 font-mono text-[9px] transition-colors ${
+                            className={`rounded px-1.5 py-0.5 font-mono text-[9px] font-medium transition-colors ${
                               active
-                                ? "bg-[#5e72ff] text-white"
-                                : "border border-white/[0.06] bg-[#181b23] text-[#9aa2b1] hover:border-white/[0.16] hover:text-white"
+                                ? "bg-indigo-600 text-white shadow-xs"
+                                : "border border-slate-900/10 bg-[#F4F5F8] text-slate-600 hover:border-slate-900/20 hover:bg-[#EBEDF3] hover:text-slate-900"
                             }`}
                           >
                             {r.name.replace(/^Radius\s+/i, "")}
@@ -1903,17 +1923,17 @@ export function RightInspector({
 
                   {/* Shadow + Shadow Token Chips */}
                   <div className="space-y-1.5">
-                    <span className="text-[10px] font-medium uppercase tracking-wider text-[#9aa2b1]">
+                    <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
                       Elevation / Shadow
                     </span>
                     <div className="flex flex-wrap gap-1">
                       <button
                         type="button"
                         onClick={() => handleStylePatch({ boxShadow: undefined })}
-                        className={`rounded px-2 py-1 text-[10px] ${
+                        className={`rounded px-2 py-1 text-[10px] font-medium ${
                           !effectiveStyles.boxShadow
-                            ? "bg-[#5e72ff] text-white"
-                            : "border border-white/[0.06] bg-[#181b23] text-[#9aa2b1] hover:text-white"
+                            ? "bg-indigo-600 text-white shadow-xs"
+                            : "border border-slate-900/10 bg-[#F4F5F8] text-slate-600 hover:bg-[#EBEDF3] hover:text-slate-900"
                         }`}
                       >
                         None
@@ -1928,10 +1948,10 @@ export function RightInspector({
                             onClick={() =>
                               handleStylePatch({ boxShadow: `var(${sh.cssVar})` })
                             }
-                            className={`rounded px-2 py-1 text-[10px] transition-colors ${
+                            className={`rounded px-2 py-1 text-[10px] font-medium transition-colors ${
                               active
-                                ? "bg-[#5e72ff] text-white"
-                                : "border border-white/[0.06] bg-[#181b23] text-[#9aa2b1] hover:border-white/[0.16] hover:text-white"
+                                ? "bg-indigo-600 text-white shadow-xs"
+                                : "border border-slate-900/10 bg-[#F4F5F8] text-slate-600 hover:border-slate-900/20 hover:bg-[#EBEDF3] hover:text-slate-900"
                             }`}
                           >
                             {sh.name.replace(/^Shadow\s+/i, "")}
@@ -1945,8 +1965,8 @@ export function RightInspector({
                   <div className="grid grid-cols-2 gap-3 pt-1">
                     <div className="space-y-1">
                       <div className="flex items-center justify-between text-[10px]">
-                        <span className="text-[#9aa2b1]">Opacity</span>
-                        <span className="font-mono tabular-nums text-[#e5e9f2]">
+                        <span className="font-medium text-slate-600">Opacity</span>
+                        <span className="font-mono tabular-nums text-slate-900">
                           {Math.round((effectiveStyles.opacity ?? 1) * 100)}%
                         </span>
                       </div>
@@ -1958,14 +1978,14 @@ export function RightInspector({
                         onChange={(e) =>
                           handleStylePatch({ opacity: Number(e.target.value) / 100 })
                         }
-                        className="h-1 w-full cursor-pointer appearance-none rounded-full bg-white/10 accent-[#5e72ff]"
+                        className="h-1 w-full cursor-pointer appearance-none rounded-full bg-slate-200 accent-indigo-600"
                       />
                     </div>
 
                     <div className="space-y-1">
                       <div className="flex items-center justify-between text-[10px]">
-                        <span className="text-[#9aa2b1]">Glass Blur</span>
-                        <span className="font-mono tabular-nums text-[#e5e9f2]">
+                        <span className="font-medium text-slate-600">Glass Blur</span>
+                        <span className="font-mono tabular-nums text-slate-900">
                           {effectiveStyles.backdropBlur ?? 0}px
                         </span>
                       </div>
@@ -1977,24 +1997,24 @@ export function RightInspector({
                         onChange={(e) =>
                           handleStylePatch({ backdropBlur: Number(e.target.value) })
                         }
-                        className="h-1 w-full cursor-pointer appearance-none rounded-full bg-white/10 accent-[#5e72ff]"
+                        className="h-1 w-full cursor-pointer appearance-none rounded-full bg-slate-200 accent-indigo-600"
                       />
                     </div>
                   </div>
 
                   {/* Overflow */}
                   <div className="flex items-center justify-between pt-1">
-                    <span className="text-[10px] text-[#9aa2b1]">Overflow</span>
-                    <div className="flex rounded border border-white/[0.08] bg-[#0b0c0f] p-0.5 text-[10px]">
+                    <span className="text-[10px] font-medium text-slate-600">Overflow</span>
+                    <div className="flex rounded border border-slate-900/10 bg-[#F4F5F8] p-0.5 text-[10px]">
                       {(["visible", "hidden", "auto"] as const).map((ov) => (
                         <button
                           key={ov}
                           type="button"
                           onClick={() => handleStylePatch({ overflow: ov })}
-                          className={`rounded px-2 py-0.5 capitalize ${
+                          className={`rounded px-2 py-0.5 font-medium capitalize ${
                             (effectiveStyles.overflow ?? "visible") === ov
-                              ? "bg-[#202430] text-white"
-                              : "text-[#666e7e] hover:text-[#c7cdd9]"
+                              ? "bg-white text-indigo-700 shadow-xs ring-1 ring-slate-900/10"
+                              : "text-slate-500 hover:text-slate-900"
                           }`}
                         >
                           {ov}
@@ -2016,12 +2036,12 @@ export function RightInspector({
             {prototypeDialsSlot ? (
               prototypeDialsSlot
             ) : (
-              <div className="flex flex-col items-center justify-center rounded-xl border border-white/[0.08] bg-[#181b23]/60 px-4 py-10 text-center">
-                <Workflow className="mb-2.5 h-5 w-5 text-[#5e72ff]" />
-                <div className="text-[12px] font-medium text-[#f2f4f8]">
+              <div className="flex flex-col items-center justify-center rounded-xl border border-slate-900/10 bg-[#F8F9FB] px-4 py-10 text-center">
+                <Workflow className="mb-2.5 h-5 w-5 text-indigo-600" />
+                <div className="text-[12px] font-semibold text-slate-900">
                   Prototype Interactions
                 </div>
-                <p className="mt-1 text-[11px] leading-relaxed text-[#666e7e]">
+                <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
                   Select any button, card, or link to wire click navigation, scroll
                   targets, and interactive transitions.
                 </p>
@@ -2038,18 +2058,18 @@ export function RightInspector({
             <button
               type="button"
               onClick={() => setActiveSpace("tokens")}
-              className="flex w-full items-center justify-between rounded-lg border border-[#5e72ff]/35 bg-[#5e72ff]/12 px-3 py-2 text-left transition-colors hover:bg-[#5e72ff]/20"
+              className="flex w-full items-center justify-between rounded-lg border border-indigo-200 bg-indigo-50/80 px-3 py-2 text-left transition-colors hover:bg-indigo-100/80"
             >
               <div>
-                <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#c7d2fe]">
-                  <Sparkles className="h-3.5 w-3.5 text-[#8fa0ff]" />
+                <div className="flex items-center gap-1.5 text-[11px] font-semibold text-indigo-800">
+                  <Sparkles className="h-3.5 w-3.5 text-indigo-600" />
                   Open Design System Space
                 </div>
-                <div className="text-[10px] text-[#9aa2b1]">
+                <div className="text-[10px] text-indigo-700/80">
                   Full token matrix &amp; Type Pairing Specimen Lab
                 </div>
               </div>
-              <ExternalLink className="h-3.5 w-3.5 text-[#8fa0ff]" />
+              <ExternalLink className="h-3.5 w-3.5 text-indigo-600" />
             </button>
 
             {/* Quick Colors */}
@@ -2057,7 +2077,7 @@ export function RightInspector({
               <SectionHeader
                 title="Colors"
                 badge={
-                  <span className="font-mono text-[9px] text-[#666e7e]">
+                  <span className="font-mono text-[9px] text-slate-400">
                     {doc.tokens.colors.length}
                   </span>
                 }
@@ -2068,16 +2088,16 @@ export function RightInspector({
                   return (
                     <div
                       key={c.id}
-                      className="flex items-center gap-2 rounded-md border border-white/[0.06] bg-[#181b23] px-2 py-1.5"
+                      className="flex items-center gap-2 rounded-md border border-slate-900/8 bg-[#F8F9FB] px-2 py-1.5"
                     >
-                      <label className="relative h-5 w-5 shrink-0 cursor-pointer overflow-hidden rounded border border-white/15">
+                      <label className="relative h-5 w-5 shrink-0 cursor-pointer overflow-hidden rounded ring-1 ring-slate-900/15">
                         <span
                           className="absolute inset-0"
                           style={{ background: c.value }}
                         />
                         <input
                           type="color"
-                          value={isHex ? c.value : "#5e72ff"}
+                          value={isHex ? c.value : "#4f46e5"}
                           onChange={(e) =>
                             updateColorToken(c.id, { value: e.target.value })
                           }
@@ -2085,10 +2105,10 @@ export function RightInspector({
                         />
                       </label>
                       <div className="min-w-0 flex-1">
-                        <div className="truncate text-[11px] font-medium text-[#e5e9f2]">
+                        <div className="truncate text-[11px] font-medium text-slate-900">
                           {c.name}
                         </div>
-                        <div className="truncate font-mono text-[9px] text-[#666e7e]">
+                        <div className="truncate font-mono text-[9px] text-slate-500">
                           {c.cssVar}
                         </div>
                       </div>
@@ -2098,7 +2118,7 @@ export function RightInspector({
                         onChange={(e) =>
                           updateColorToken(c.id, { value: e.target.value })
                         }
-                        className="h-6 w-[76px] rounded border border-white/[0.08] bg-[#0b0c0f] px-1.5 font-mono text-[10px] tabular-nums text-[#d4d9e3] outline-none focus:border-[#5e72ff]"
+                        className="h-6 w-[76px] rounded border border-slate-900/10 bg-white px-1.5 font-mono text-[10px] tabular-nums text-slate-900 outline-none focus:border-indigo-500"
                       />
                     </div>
                   );
@@ -2113,14 +2133,14 @@ export function RightInspector({
                 {doc.tokens.typography.map((t) => (
                   <div
                     key={t.id}
-                    className="flex items-center justify-between gap-2 rounded-md border border-white/[0.06] bg-[#181b23] px-2.5 py-1.5"
+                    className="flex items-center justify-between gap-2 rounded-md border border-slate-900/8 bg-[#F8F9FB] px-2.5 py-1.5"
                   >
                     <div className="min-w-0 flex-1">
-                      <div className="truncate text-[11px] font-medium text-[#f2f4f8]">
+                      <div className="truncate text-[11px] font-semibold text-slate-900">
                         {t.name}
                       </div>
                       <div
-                        className="truncate text-[10px] text-[#9aa2b1]"
+                        className="truncate text-[10px] text-slate-500"
                         style={{ fontFamily: `"${t.fontFamily}", sans-serif` }}
                       >
                         {t.fontFamily} · {t.fontWeight}
@@ -2137,9 +2157,9 @@ export function RightInspector({
                             fontSize: Math.max(10, Number(e.target.value)),
                           })
                         }
-                        className="h-6 w-12 rounded border border-white/[0.08] bg-[#0b0c0f] px-1 text-right font-mono text-[10px] tabular-nums text-[#f2f4f8] outline-none focus:border-[#5e72ff]"
+                        className="h-6 w-12 rounded border border-slate-900/10 bg-white px-1 text-right font-mono text-[10px] tabular-nums text-slate-900 outline-none focus:border-indigo-500"
                       />
-                      <span className="font-mono text-[9px] text-[#666e7e]">px</span>
+                      <span className="font-mono text-[9px] text-slate-400">px</span>
                     </div>
                   </div>
                 ))}
@@ -2149,14 +2169,14 @@ export function RightInspector({
             {/* Quick Spacing & Radii */}
             <div className="space-y-2">
               <SectionHeader title="Spacing & Radii" />
-              <div className="space-y-1.5 rounded-lg border border-white/[0.06] bg-[#181b23] p-2.5">
+              <div className="space-y-1.5 rounded-lg border border-slate-900/8 bg-[#F8F9FB] p-2.5">
                 {doc.tokens.spacing.slice(0, 6).map((sp) => {
                   const num = parsePxNumber(sp.value);
                   return (
                     <div key={sp.id} className="space-y-0.5">
                       <div className="flex items-center justify-between text-[10px]">
-                        <span className="font-mono text-[#9aa2b1]">{sp.cssVar}</span>
-                        <span className="font-mono tabular-nums text-[#f2f4f8]">
+                        <span className="font-mono text-slate-600">{sp.cssVar}</span>
+                        <span className="font-mono tabular-nums font-medium text-slate-900">
                           {sp.value}
                         </span>
                       </div>
@@ -2169,24 +2189,24 @@ export function RightInspector({
                         onChange={(e) =>
                           updateSpacingToken(sp.id, { value: `${e.target.value}px` })
                         }
-                        className="h-1 w-full cursor-pointer appearance-none rounded-full bg-white/10 accent-[#5e72ff]"
+                        className="h-1 w-full cursor-pointer appearance-none rounded-full bg-slate-200 accent-indigo-600"
                       />
                     </div>
                   );
                 })}
               </div>
 
-              <div className="space-y-1.5 rounded-lg border border-white/[0.06] bg-[#181b23] p-2.5">
+              <div className="space-y-1.5 rounded-lg border border-slate-900/8 bg-[#F8F9FB] p-2.5">
                 {doc.tokens.radii.map((r) => {
                   const num = Math.min(48, parsePxNumber(r.value));
                   const isPill = parsePxNumber(r.value) >= 100;
                   return (
                     <div key={r.id} className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-[10px] text-[#9aa2b1]">
+                      <span className="font-mono text-[10px] text-slate-600">
                         {r.cssVar}
                       </span>
                       {isPill ? (
-                        <span className="font-mono text-[10px] text-[#8fa0ff]">
+                        <span className="font-mono text-[10px] font-semibold text-indigo-600">
                           {r.value}
                         </span>
                       ) : (
@@ -2199,9 +2219,9 @@ export function RightInspector({
                             onChange={(e) =>
                               updateRadiusToken(r.id, { value: `${e.target.value}px` })
                             }
-                            className="h-1 w-20 cursor-pointer appearance-none rounded-full bg-white/10 accent-[#5e72ff]"
+                            className="h-1 w-20 cursor-pointer appearance-none rounded-full bg-slate-200 accent-indigo-600"
                           />
-                          <span className="w-8 text-right font-mono text-[10px] tabular-nums text-[#f2f4f8]">
+                          <span className="w-8 text-right font-mono text-[10px] tabular-nums font-medium text-slate-900">
                             {r.value}
                           </span>
                         </div>
@@ -2213,10 +2233,10 @@ export function RightInspector({
             </div>
 
             {/* Token Live Info Footer */}
-            <div className="flex items-center gap-1.5 rounded-lg border border-white/[0.06] bg-[#0b0c0f] px-2.5 py-2 text-[10px] text-[#666e7e]">
-              <Link2 className="h-3 w-3 shrink-0 text-[#5e72ff]" />
+            <div className="flex items-center gap-1.5 rounded-lg border border-slate-900/8 bg-[#F8F9FB] px-2.5 py-2 text-[10px] text-slate-500">
+              <Link2 className="h-3 w-3 shrink-0 text-indigo-600" />
               <span>
-                All tokens compile live to <code className="text-[#9aa2b1]">:root</code>{" "}
+                All tokens compile live to <code className="font-mono text-slate-700">:root</code>{" "}
                 CSS variables across every page &amp; component.
               </span>
             </div>
@@ -2226,16 +2246,16 @@ export function RightInspector({
 
       {/* Subtle Bottom Status Strip */}
       {resolvedNode && (
-        <div className="flex h-7 shrink-0 items-center justify-between border-t border-white/[0.08] bg-[#0f1117] px-3 text-[10px] text-[#666e7e]">
+        <div className="flex h-7 shrink-0 items-center justify-between border-t border-slate-900/8 bg-[#F8F9FB] px-3 text-[10px] text-slate-500">
           <span className="flex items-center gap-1.5 truncate">
-            <Layers className="h-3 w-3 shrink-0 text-[#5e72ff]" />
+            <Layers className="h-3 w-3 shrink-0 text-indigo-600" />
             <span className="truncate font-mono">{resolvedNode.id}</span>
           </span>
           <span
             className={`font-mono tabular-nums ${
               resolvedNode.positioning.mode !== "flow"
-                ? "text-[#f59e0b]"
-                : "text-[#848c9d]"
+                ? "font-semibold text-amber-700"
+                : "text-slate-500"
             }`}
           >
             {resolvedNode.positioning.mode.toUpperCase()}

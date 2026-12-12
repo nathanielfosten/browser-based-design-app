@@ -1,23 +1,23 @@
 @import "tailwindcss";
 
 :root {
-  --studio-bg: #0b0c0f;
-  --studio-surface: #12141a;
-  --studio-surface-2: #181b23;
-  --studio-surface-3: #202430;
-  --studio-border: rgba(255, 255, 255, 0.08);
-  --studio-border-strong: rgba(255, 255, 255, 0.14);
-  --studio-text: #f2f4f8;
-  --studio-text-muted: #9aa2b1;
-  --studio-text-subtle: #666e7e;
-  --studio-accent: #5e72ff;
-  --studio-accent-soft: rgba(94, 114, 255, 0.16);
-  --studio-component: #a855f7;
-  --studio-component-soft: rgba(168, 85, 247, 0.16);
-  --studio-pinned: #f59e0b;
-  --studio-pinned-soft: rgba(245, 158, 11, 0.16);
-  --studio-success: #22c55e;
-  --studio-danger: #ef4444;
+  --studio-bg: #e5e7ec;
+  --studio-surface: #ffffff;
+  --studio-surface-2: #f5f6f9;
+  --studio-surface-3: #ebedf3;
+  --studio-border: rgba(15, 23, 42, 0.09);
+  --studio-border-strong: rgba(15, 23, 42, 0.16);
+  --studio-text: #111827;
+  --studio-text-muted: #4b5563;
+  --studio-text-subtle: #6b7280;
+  --studio-accent: #4f46e5;
+  --studio-accent-soft: rgba(79, 70, 229, 0.10);
+  --studio-component: #9333ea;
+  --studio-component-soft: rgba(147, 51, 234, 0.10);
+  --studio-pinned: #d97706;
+  --studio-pinned-soft: rgba(217, 119, 6, 0.12);
+  --studio-success: #059669;
+  --studio-danger: #dc2626;
 }
 
 * {
@@ -35,7 +35,7 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* Custom ultra-thin studio scrollbars */
+/* Crisp light studio scrollbars */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -44,16 +44,16 @@ body {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.12);
+  background: rgba(15, 23, 42, 0.16);
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.24);
+  background: rgba(15, 23, 42, 0.30);
 }
 
-/* Subtle studio canvas dot grid */
+/* Architectural light studio desk dot grid */
 .studio-canvas-grid {
-  background-color: #0b0c0f;
-  background-image: radial-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 1px);
+  background-color: #e5e7ec;
+  background-image: radial-gradient(rgba(15, 23, 42, 0.14) 1px, transparent 1px);
   background-size: 20px 20px;
 }

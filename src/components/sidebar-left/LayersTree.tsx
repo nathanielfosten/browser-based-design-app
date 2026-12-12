@@ -26,24 +26,26 @@ function NodeTypeIcon({ node }: { node: SceneNode }) {
   switch (node.type) {
     case "stack":
       return node.stack?.direction === "row" ? (
-        <Columns2 className="w-3.5 h-3.5 text-[#7c89a6] shrink-0" />
+        <Columns2 className="w-3.5 h-3.5 text-[#64748B] shrink-0" />
       ) : (
-        <Rows2 className="w-3.5 h-3.5 text-[#7c89a6] shrink-0" />
+        <Rows2 className="w-3.5 h-3.5 text-[#64748B] shrink-0" />
       );
     case "grid":
-      return <Grid3x3 className="w-3.5 h-3.5 text-[#7c89a6] shrink-0" />;
+      return <Grid3x3 className="w-3.5 h-3.5 text-[#64748B] shrink-0" />;
     case "text":
-      return <Type className="w-3.5 h-3.5 text-[#9aa2b1] shrink-0" />;
+      return <Type className="w-3.5 h-3.5 text-[#6B7280] shrink-0" />;
     case "vector":
-      return <PenTool className="w-3.5 h-3.5 text-[#60a5fa] shrink-0" />;
+      return <PenTool className="w-3.5 h-3.5 text-[#2563EB] shrink-0" />;
     case "image":
-      return <ImageIcon className="w-3.5 h-3.5 text-[#34d399] shrink-0" />;
+      return <ImageIcon className="w-3.5 h-3.5 text-emerald-600 shrink-0" />;
     case "instance":
-      return <Diamond className="w-3.5 h-3.5 text-[#a855f7] fill-[#a855f7]/25 shrink-0" />;
+      return (
+        <Diamond className="w-3.5 h-3.5 text-[#9333EA] fill-[#9333EA]/20 shrink-0" />
+      );
     case "slot":
-      return <Box className="w-3.5 h-3.5 text-[#c084fc] shrink-0" />;
+      return <Box className="w-3.5 h-3.5 text-[#9333EA] shrink-0" />;
     default:
-      return <Box className="w-3.5 h-3.5 text-[#7c89a6] shrink-0" />;
+      return <Box className="w-3.5 h-3.5 text-[#64748B] shrink-0" />;
   }
 }
 
@@ -56,17 +58,14 @@ export function LayersTree() {
 
   const setActivePageId = useStudioStore((s) => s.setActivePageId);
   const setActiveSpace = useStudioStore((s) => s.setActiveSpace);
-  const setActiveComponentId = useStudioStore((s) => s.setActiveComponentId);
   const addPage = useStudioStore((s) => s.addPage);
   const deletePage = useStudioStore((s) => s.deletePage);
-  const instantiateComponent = useStudioStore((s) => s.instantiateComponent);
   const setSelectedNodeIds = useStudioStore((s) => s.setSelectedNodeIds);
   const toggleSelectNodeId = useStudioStore((s) => s.toggleSelectNodeId);
   const updateNode = useStudioStore((s) => s.updateNode);
   const moveNodeInFlow = useStudioStore((s) => s.moveNodeInFlow);
 
   const [pagesOpen, setPagesOpen] = useState(true);
-  const [componentsOpen, setComponentsOpen] = useState(true);
   const [addingPage, setAddingPage] = useState(false);
   const [newPageName, setNewPageName] = useState("");
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
@@ -77,13 +76,16 @@ export function LayersTree() {
   } | null>(null);
 
   const activePage = doc.pages.find((p) => p.id === activePageId) ?? doc.pages[0];
-  const componentsList = Object.values(doc.components);
 
   // Resolve root node for the Layers hierarchy
   let treeRootId: string | null = activePage?.rootNodeId ?? null;
   let treeHeaderLabel = activePage ? `${activePage.name} Layers` : "Layers";
 
-  if (activeSpace === "components" && activeComponentId && doc.components[activeComponentId]) {
+  if (
+    activeSpace === "components" &&
+    activeComponentId &&
+    doc.components[activeComponentId]
+  ) {
     const comp = doc.components[activeComponentId];
     const variantRoot = getComponentVariantRootId(comp, comp.defaultVariant);
     if (variantRoot) {
@@ -143,9 +145,13 @@ export function LayersTree() {
       return;
     }
 
-    const pos = dropTarget?.nodeId === targetNode.id ? dropTarget.position : "after";
+    const pos =
+      dropTarget?.nodeId === targetNode.id ? dropTarget.position : "after";
 
-    if (pos === "inside" && (targetNode.type === "stack" || targetNode.type === "grid")) {
+    if (
+      pos === "inside" &&
+      (targetNode.type === "stack" || targetNode.type === "grid")
+    ) {
       moveNodeInFlow(sourceId, targetNode.id, targetNode.children.length);
     } else if (targetNode.parentId) {
       const parent = doc.nodes[targetNode.parentId];
@@ -171,9 +177,12 @@ export function LayersTree() {
     const isInstance = node.type === "instance";
     const isRoot = node.parentId === null;
 
-    const isDropBefore = dropTarget?.nodeId === node.id && dropTarget.position === "before";
-    const isDropInside = dropTarget?.nodeId === node.id && dropTarget.position === "inside";
-    const isDropAfter = dropTarget?.nodeId === node.id && dropTarget.position === "after";
+    const isDropBefore =
+      dropTarget?.nodeId === node.id && dropTarget.position === "before";
+    const isDropInside =
+      dropTarget?.nodeId === node.id && dropTarget.position === "inside";
+    const isDropAfter =
+      dropTarget?.nodeId === node.id && dropTarget.position === "after";
 
     return (
       <React.Fragment key={node.id}>
@@ -201,19 +210,21 @@ export function LayersTree() {
           className={`group relative flex items-center gap-1.5 pr-2 py-1 text-[11px] select-none cursor-pointer transition-colors ${
             isSelected
               ? isInstance
-                ? "bg-[#a855f7]/20 text-white"
-                : "bg-[#5e72ff]/20 text-white"
-              : "text-[#c7cdd9] hover:bg-white/[0.04]"
+                ? "bg-[#9333EA]/[0.10] text-[#581C87] font-medium"
+                : "bg-[#4F46E5]/[0.10] text-[#312E81] font-medium"
+              : "text-[#374151] hover:bg-slate-900/[0.04]"
           } ${node.hidden ? "opacity-45" : ""} ${
-            isDropInside ? "ring-1 ring-inset ring-[#5e72ff] bg-[#5e72ff]/15" : ""
+            isDropInside
+              ? "ring-1 ring-inset ring-[#4F46E5] bg-[#4F46E5]/[0.08]"
+              : ""
           }`}
         >
           {/* Drop position indicators */}
           {isDropBefore && (
-            <div className="absolute top-0 left-2 right-2 h-[2px] bg-[#5e72ff] rounded-full pointer-events-none" />
+            <div className="absolute top-0 left-2 right-2 h-[2px] bg-[#4F46E5] rounded-full pointer-events-none" />
           )}
           {isDropAfter && (
-            <div className="absolute bottom-0 left-2 right-2 h-[2px] bg-[#5e72ff] rounded-full pointer-events-none" />
+            <div className="absolute bottom-0 left-2 right-2 h-[2px] bg-[#4F46E5] rounded-full pointer-events-none" />
           )}
 
           {/* Expand / collapse caret */}
@@ -223,7 +234,7 @@ export function LayersTree() {
               e.stopPropagation();
               if (hasChildren) toggleCollapse(node.id);
             }}
-            className={`w-3.5 h-3.5 flex items-center justify-center rounded text-[#666e7e] hover:text-white ${
+            className={`w-3.5 h-3.5 flex items-center justify-center rounded text-[#9CA3AF] hover:text-[#111827] ${
               hasChildren ? "visible" : "invisible"
             }`}
           >
@@ -238,7 +249,7 @@ export function LayersTree() {
 
           <span
             className={`truncate flex-1 ${
-              isInstance ? "text-[#d8b4fe] font-medium" : ""
+              isInstance ? "text-[#7E22CE] font-medium" : ""
             }`}
           >
             {node.name}
@@ -248,7 +259,7 @@ export function LayersTree() {
           {isPinned && (
             <span
               title={`Opted out of Auto Layout (${node.positioning.mode})`}
-              className="px-1.5 py-[1px] rounded text-[9px] font-mono font-semibold tracking-wider uppercase bg-[#f59e0b]/20 text-[#f59e0b] border border-[#f59e0b]/40 shrink-0"
+              className="px-1.5 py-[1px] rounded text-[9px] font-mono font-semibold tracking-wider uppercase bg-[#D97706]/12 text-[#D97706] border border-[#D97706]/30 shrink-0"
             >
               PIN
             </span>
@@ -263,7 +274,7 @@ export function LayersTree() {
                 updateNode(node.id, { hidden: !node.hidden });
               }}
               title={node.hidden ? "Show Layer" : "Hide Layer"}
-              className={`p-0.5 rounded text-[#666e7e] hover:text-white transition-opacity ${
+              className={`p-0.5 rounded text-[#9CA3AF] hover:text-[#111827] transition-opacity cursor-pointer ${
                 node.hidden ? "opacity-100" : "opacity-0 group-hover:opacity-100"
               }`}
             >
@@ -284,22 +295,22 @@ export function LayersTree() {
   };
 
   return (
-    <div className="flex flex-col flex-1 min-h-0 bg-[#12141a] text-[#f2f4f8]">
-      {/* Pages Mini-Section */}
-      <div className="border-b border-white/[0.08]">
+    <div className="flex flex-col flex-1 min-h-0 bg-white text-[#111827]">
+      {/* Pages Section */}
+      <div className="border-b border-slate-900/10">
         <div className="flex items-center justify-between px-3 py-2">
           <button
             type="button"
             onClick={() => setPagesOpen((v) => !v)}
-            className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-[#9aa2b1] hover:text-white cursor-pointer"
+            className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-[#4B5563] hover:text-[#111827] cursor-pointer"
           >
             {pagesOpen ? (
-              <ChevronDown className="w-3 h-3" />
+              <ChevronDown className="w-3 h-3 text-[#6B7280]" />
             ) : (
-              <ChevronRight className="w-3 h-3" />
+              <ChevronRight className="w-3 h-3 text-[#6B7280]" />
             )}
             <span>Pages</span>
-            <span className="text-[#666e7e] font-mono tabular-nums">
+            <span className="text-[#9CA3AF] font-mono tabular-nums">
               {doc.pages.length}
             </span>
           </button>
@@ -310,14 +321,15 @@ export function LayersTree() {
               setAddingPage((v) => !v);
             }}
             title="Add Page"
-            className="p-1 rounded hover:bg-white/[0.06] text-[#9aa2b1] hover:text-white transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md hover:bg-[#F4F5F8] text-[10px] font-medium text-[#4B5563] hover:text-[#111827] transition-colors cursor-pointer"
           >
-            <Plus className="w-3.5 h-3.5" />
+            <Plus className="w-3 h-3" />
+            <span>Add</span>
           </button>
         </div>
 
         {pagesOpen && (
-          <div className="px-2 pb-2 space-y-0.5">
+          <div className="px-2 pb-2.5 space-y-0.5">
             {doc.pages.map((page) => {
               const isActive = activeSpace === "pages" && activePageId === page.id;
               return (
@@ -327,20 +339,20 @@ export function LayersTree() {
                     setActiveSpace("pages");
                     setActivePageId(page.id);
                   }}
-                  className={`group flex items-center justify-between gap-2 px-2 py-1.5 rounded-md text-[11px] cursor-pointer transition-colors ${
+                  className={`group flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg text-[11px] cursor-pointer transition-colors ${
                     isActive
-                      ? "bg-[#5e72ff]/18 text-white font-medium"
-                      : "text-[#9aa2b1] hover:bg-white/[0.04] hover:text-[#f2f4f8]"
+                      ? "bg-[#4F46E5]/[0.09] text-[#312E81] font-medium"
+                      : "text-[#4B5563] hover:bg-[#F4F5F8] hover:text-[#111827]"
                   }`}
                 >
                   <div className="flex items-center gap-2 min-w-0">
                     <FileText
                       className={`w-3.5 h-3.5 shrink-0 ${
-                        isActive ? "text-[#7b8dff]" : "text-[#666e7e]"
+                        isActive ? "text-[#4F46E5]" : "text-[#9CA3AF]"
                       }`}
                     />
                     <span className="truncate">{page.name}</span>
-                    <span className="text-[10px] text-[#666e7e] font-mono truncate">
+                    <span className="text-[10px] text-[#9CA3AF] font-mono truncate">
                       {page.slug}
                     </span>
                   </div>
@@ -352,7 +364,7 @@ export function LayersTree() {
                         deletePage(page.id);
                       }}
                       title="Delete Page"
-                      className="opacity-0 group-hover:opacity-100 p-0.5 rounded text-[#666e7e] hover:text-[#ef4444] transition-opacity cursor-pointer"
+                      className="opacity-0 group-hover:opacity-100 p-0.5 rounded text-[#9CA3AF] hover:text-red-600 transition-opacity cursor-pointer"
                     >
                       <Trash2 className="w-3 h-3" />
                     </button>
@@ -375,11 +387,11 @@ export function LayersTree() {
                       setNewPageName("");
                     }
                   }}
-                  className="flex-1 min-w-0 px-2 py-1 rounded bg-[#181b23] border border-[#5e72ff]/50 text-[11px] text-white placeholder-[#666e7e] focus:outline-none"
+                  className="flex-1 min-w-0 px-2 py-1 rounded-md bg-white border border-[#4F46E5]/50 focus:ring-2 focus:ring-[#4F46E5]/15 text-[11px] text-[#111827] placeholder-[#9CA3AF] focus:outline-none"
                 />
                 <button
                   type="submit"
-                  className="px-2 py-1 rounded bg-[#5e72ff] text-[10px] font-medium text-white hover:bg-[#4f62f0] cursor-pointer"
+                  className="px-2.5 py-1 rounded-md bg-[#4F46E5] text-[10px] font-medium text-white hover:bg-[#4338CA] cursor-pointer"
                 >
                   Add
                 </button>
@@ -389,78 +401,19 @@ export function LayersTree() {
         )}
       </div>
 
-      {/* Components Quick-Insert Mini-Section */}
-      <div className="border-b border-white/[0.08]">
-        <div className="flex items-center justify-between px-3 py-2">
-          <button
-            type="button"
-            onClick={() => setComponentsOpen((v) => !v)}
-            className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-[#9aa2b1] hover:text-white cursor-pointer"
-          >
-            {componentsOpen ? (
-              <ChevronDown className="w-3 h-3" />
-            ) : (
-              <ChevronRight className="w-3 h-3" />
-            )}
-            <span>Components</span>
-            <span className="text-[#666e7e] font-mono tabular-nums">
-              {componentsList.length}
-            </span>
-          </button>
-        </div>
-
-        {componentsOpen && (
-          <div className="px-2 pb-2 max-h-36 overflow-y-auto space-y-0.5">
-            {componentsList.map((comp) => {
-              const variantCount = Object.keys(comp.variants).length;
-              return (
-                <div
-                  key={comp.id}
-                  onClick={() => {
-                    setActiveComponentId(comp.id);
-                    setActiveSpace("components");
-                  }}
-                  className="group flex items-center justify-between gap-2 px-2 py-1 rounded-md text-[11px] text-[#c7cdd9] hover:bg-white/[0.04] cursor-pointer"
-                >
-                  <div className="flex items-center gap-2 min-w-0">
-                    <Diamond className="w-3 h-3 text-[#a855f7] fill-[#a855f7]/25 shrink-0" />
-                    <span className="truncate">{comp.name}</span>
-                    <span className="text-[9px] text-[#666e7e] font-mono tabular-nums">
-                      {variantCount}v
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      if (activeSpace !== "pages") setActiveSpace("pages");
-                      instantiateComponent(comp.id);
-                    }}
-                    title={`Insert ${comp.name} instance onto page`}
-                    className="inline-flex items-center justify-center w-5 h-5 rounded bg-[#a855f7]/15 hover:bg-[#a855f7]/30 text-[#d8b4fe] transition-colors cursor-pointer"
-                  >
-                    <Plus className="w-3 h-3" />
-                  </button>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
-
       {/* Hierarchical Layers Tree */}
-      <div className="flex items-center justify-between px-3 py-2 border-b border-white/[0.06]">
-        <span className="text-[10px] font-semibold uppercase tracking-wider text-[#9aa2b1] truncate">
+      <div className="flex items-center justify-between px-3 py-2 border-b border-slate-900/[0.07] bg-[#FAFBFD]">
+        <span className="text-[10px] font-semibold uppercase tracking-wider text-[#4B5563] truncate">
           {treeHeaderLabel}
         </span>
-        <span className="text-[9px] text-[#666e7e]">Drag to reorder</span>
+        <span className="text-[9px] text-[#9CA3AF] shrink-0">Drag to reorder</span>
       </div>
 
       <div className="flex-1 overflow-y-auto py-1.5 min-h-0">
         {treeRootId ? (
           renderNodeRow(treeRootId, 0)
         ) : (
-          <div className="px-3 py-6 text-center text-[11px] text-[#666e7e]">
+          <div className="px-3 py-6 text-center text-[11px] text-[#6B7280]">
             No layers in active view
           </div>
         )}

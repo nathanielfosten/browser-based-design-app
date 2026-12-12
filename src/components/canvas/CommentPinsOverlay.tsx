@@ -46,20 +46,23 @@ function saveAuthor(name: string) {
 }
 
 function getInitials(name: string): string {
-  const cleaned = name.trim();
-  if (!cleaned) return "?";
-  const parts = cleaned.split(/\s+/);
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return `${parts[0][0] ?? ""}${parts[1][0] ?? ""}`.toUpperCase();
+  const words = name
+    .replace(/[^a-zA-Z0-9\s]+/g, " ")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (words.length === 0) return "?";
+  if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
+  return `${words[0][0] ?? ""}${words[1][0] ?? ""}`.toUpperCase();
 }
 
 const AVATAR_PALETTE = [
-  "bg-[#5e72ff]/25 text-[#a5b4fc] border-[#5e72ff]/40",
-  "bg-[#a855f7]/25 text-[#d8b4fe] border-[#a855f7]/40",
-  "bg-[#10b981]/25 text-[#6ee7b7] border-[#10b981]/40",
-  "bg-[#f59e0b]/25 text-[#fcd34d] border-[#f59e0b]/40",
-  "bg-[#ec4899]/25 text-[#f9a8d4] border-[#ec4899]/40",
-  "bg-[#06b6d4]/25 text-[#67e8f9] border-[#06b6d4]/40",
+  "bg-indigo-50 text-indigo-700 border-indigo-200",
+  "bg-purple-50 text-purple-700 border-purple-200",
+  "bg-emerald-50 text-emerald-700 border-emerald-200",
+  "bg-amber-50 text-amber-800 border-amber-200",
+  "bg-rose-50 text-rose-700 border-rose-200",
+  "bg-cyan-50 text-cyan-700 border-cyan-200",
 ];
 
 function getAvatarTone(name: string): string {
@@ -244,8 +247,8 @@ export function CommentPinsOverlay({
             transformOrigin: "top center",
           }}
         >
-          <div className="flex items-center gap-1.5 rounded-full border border-[#5e72ff]/40 bg-[#12141a]/95 px-2.5 py-1 text-[11px] font-medium text-[#c7d0ff] shadow-lg backdrop-blur-md whitespace-nowrap">
-            <MessageSquarePlus className="h-3 w-3 text-[#5e72ff]" />
+          <div className="flex items-center gap-1.5 rounded-full border border-indigo-500/30 bg-white/95 px-3 py-1 text-[11px] font-medium whitespace-nowrap text-indigo-700 shadow-xl backdrop-blur-md">
+            <MessageSquarePlus className="h-3 w-3 text-[#4f46e5]" />
             <span>Click anywhere to pin a comment</span>
           </div>
         </div>
@@ -287,11 +290,11 @@ export function CommentPinsOverlay({
               className={`group relative flex h-7 w-7 -translate-y-full items-center justify-center rounded-full rounded-bl-[3px] border text-[11px] font-semibold tabular-nums transition-all duration-150 ${
                 thread.resolved
                   ? isActive
-                    ? "border-emerald-400 bg-emerald-500/30 text-emerald-200 shadow-[0_6px_20px_rgba(16,185,129,0.35)] scale-110"
-                    : "border-emerald-500/50 bg-[#12141a]/95 text-emerald-400 opacity-80 hover:opacity-100 hover:scale-105 shadow-[0_4px_14px_rgba(0,0,0,0.45)]"
+                    ? "scale-110 border-emerald-500 bg-emerald-50 text-emerald-700 shadow-[0_0_0_3px_rgba(16,185,129,0.20),0_6px_16px_rgba(15,23,42,0.12)]"
+                    : "border-emerald-500/60 bg-white text-emerald-600 opacity-90 shadow-[0_4px_12px_rgba(15,23,42,0.12)] hover:scale-105 hover:opacity-100"
                   : isActive
-                    ? "border-white/70 bg-[#5e72ff] text-white shadow-[0_0_0_4px_rgba(94,114,255,0.28),0_8px_22px_rgba(0,0,0,0.55)] scale-110"
-                    : "border-white/25 bg-[#5e72ff] text-white shadow-[0_6px_18px_rgba(94,114,255,0.4)] hover:scale-110 hover:bg-[#6e80ff]"
+                    ? "scale-110 border-white bg-[#4f46e5] text-white shadow-[0_0_0_4px_rgba(79,70,229,0.22),0_8px_20px_rgba(15,23,42,0.18)]"
+                    : "border-white bg-[#4f46e5] text-white shadow-[0_4px_14px_rgba(79,70,229,0.35)] hover:scale-110 hover:bg-[#4338ca]"
               }`}
             >
               {thread.resolved ? (
@@ -302,7 +305,7 @@ export function CommentPinsOverlay({
 
               {/* Reply count micro-badge */}
               {thread.messages.length > 1 && !thread.resolved && (
-                <span className="absolute -top-1.5 -right-1.5 flex h-4 min-w-[16px] items-center justify-center rounded-full border border-[#0b0c0f] bg-[#181b23] px-1 text-[9px] font-semibold tabular-nums text-[#f2f4f8]">
+                <span className="absolute -top-1.5 -right-1.5 flex h-4 min-w-[16px] items-center justify-center rounded-full border border-white bg-slate-900 px-1 text-[9px] font-semibold text-white tabular-nums shadow-sm">
                   {thread.messages.length}
                 </span>
               )}
@@ -311,33 +314,33 @@ export function CommentPinsOverlay({
             {/* Floating Thread Popover */}
             {isActive && (
               <div
-                className={`absolute -top-8 w-[312px] overflow-hidden rounded-xl border border-white/[0.10] bg-[#12141a]/98 text-[#f2f4f8] shadow-[0_20px_54px_rgba(0,0,0,0.72)] backdrop-blur-xl ${
+                className={`absolute -top-8 w-[312px] overflow-hidden rounded-xl border border-slate-900/12 bg-white text-slate-900 shadow-xl ${
                   flipLeft ? "right-4" : "left-9"
                 }`}
                 onWheel={stopCanvasPropagation}
               >
                 {/* Popover Header */}
-                <div className="flex items-center justify-between gap-2 border-b border-white/[0.08] bg-[#181b23]/80 px-3 py-2">
+                <div className="flex items-center justify-between gap-2 border-b border-slate-900/10 bg-[#f5f6f9] px-3 py-2">
                   <div className="flex min-w-0 items-center gap-2">
                     <span
                       className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold tabular-nums ${
                         thread.resolved
-                          ? "bg-emerald-500/20 text-emerald-300"
-                          : "bg-[#5e72ff]/25 text-[#a5b4fc]"
+                          ? "bg-emerald-100 text-emerald-700"
+                          : "bg-indigo-100 text-indigo-700"
                       }`}
                     >
                       {thread.resolved ? <Check className="h-3 w-3" /> : `#${pinNumber}`}
                     </span>
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5">
-                        <span className="text-[11px] font-medium text-[#f2f4f8]">
+                        <span className="text-[11px] font-semibold text-slate-900">
                           {thread.resolved ? "Resolved" : "Open thread"}
                         </span>
                         {anchoredNode && (
                           <button
                             type="button"
                             onClick={() => setSelectedNodeIds([anchoredNode.id], breakpoint)}
-                            className="truncate max-w-[110px] rounded bg-white/[0.06] px-1.5 py-0.5 text-[10px] text-[#9aa2b1] hover:bg-[#5e72ff]/20 hover:text-[#c7d0ff] transition-colors"
+                            className="max-w-[110px] truncate rounded border border-slate-900/10 bg-white px-1.5 py-0.5 text-[10px] text-slate-600 transition-colors hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700"
                             title={`Select anchored layer: ${anchoredNode.name}`}
                           >
                             {anchoredNode.name}
@@ -354,8 +357,8 @@ export function CommentPinsOverlay({
                       title={thread.resolved ? "Reopen thread" : "Resolve thread"}
                       className={`flex h-6 w-6 items-center justify-center rounded-md transition-colors ${
                         thread.resolved
-                          ? "text-emerald-400 hover:bg-emerald-500/15"
-                          : "text-[#9aa2b1] hover:bg-white/[0.08] hover:text-emerald-400"
+                          ? "text-emerald-600 hover:bg-emerald-50"
+                          : "text-slate-500 hover:bg-emerald-50 hover:text-emerald-600"
                       }`}
                     >
                       {thread.resolved ? (
@@ -371,7 +374,7 @@ export function CommentPinsOverlay({
                         showToast("Comment thread deleted");
                       }}
                       title="Delete thread"
-                      className="flex h-6 w-6 items-center justify-center rounded-md text-[#9aa2b1] transition-colors hover:bg-red-500/15 hover:text-red-400"
+                      className="flex h-6 w-6 items-center justify-center rounded-md text-slate-500 transition-colors hover:bg-red-50 hover:text-red-600"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
@@ -379,7 +382,7 @@ export function CommentPinsOverlay({
                       type="button"
                       onClick={() => setActiveCommentId(null)}
                       title="Close"
-                      className="flex h-6 w-6 items-center justify-center rounded-md text-[#9aa2b1] transition-colors hover:bg-white/[0.08] hover:text-white"
+                      className="flex h-6 w-6 items-center justify-center rounded-md text-slate-500 transition-colors hover:bg-slate-900/[0.06] hover:text-slate-900"
                     >
                       <X className="h-3.5 w-3.5" />
                     </button>
@@ -387,7 +390,7 @@ export function CommentPinsOverlay({
                 </div>
 
                 {/* Messages List */}
-                <div className="max-h-[240px] space-y-3 overflow-y-auto px-3 py-3">
+                <div className="max-h-[240px] space-y-3 overflow-y-auto bg-white px-3 py-3">
                   {thread.messages.map((msg) => (
                     <div key={msg.id} className="flex items-start gap-2.5">
                       <div
@@ -399,14 +402,14 @@ export function CommentPinsOverlay({
                       </div>
                       <div className="min-w-0 flex-1">
                         <div className="flex items-baseline justify-between gap-2">
-                          <span className="truncate text-[11px] font-medium text-[#f2f4f8]">
+                          <span className="truncate text-[11px] font-semibold text-slate-900">
                             {msg.author}
                           </span>
-                          <span className="shrink-0 text-[10px] tabular-nums text-[#666e7e]">
+                          <span className="shrink-0 text-[10px] text-slate-400 tabular-nums">
                             {formatRelativeTime(msg.createdAt)}
                           </span>
                         </div>
-                        <p className="mt-1 whitespace-pre-wrap break-words text-[12px] leading-[1.45] text-[#c7cdd9]">
+                        <p className="mt-1 whitespace-pre-wrap break-words text-[12px] leading-[1.45] text-slate-700">
                           {msg.text}
                         </p>
                       </div>
@@ -415,9 +418,9 @@ export function CommentPinsOverlay({
                 </div>
 
                 {/* Reply Composer */}
-                <div className="border-t border-white/[0.08] bg-[#161922] p-2.5">
+                <div className="border-t border-slate-900/10 bg-[#f5f6f9] p-2.5">
                   <div className="mb-1.5 flex items-center gap-1.5">
-                    <span className="text-[10px] uppercase tracking-wider text-[#666e7e]">
+                    <span className="text-[10px] font-medium tracking-wider text-slate-400 uppercase">
                       As
                     </span>
                     <input
@@ -426,7 +429,7 @@ export function CommentPinsOverlay({
                       onChange={(e) => setAuthorName(e.target.value)}
                       onBlur={() => saveAuthor(authorName)}
                       placeholder="Your name"
-                      className="flex-1 rounded bg-transparent px-1 py-0.5 text-[11px] font-medium text-[#cbd2df] outline-none hover:bg-white/[0.04] focus:bg-[#181b23] focus:ring-1 focus:ring-[#5e72ff]/60"
+                      className="flex-1 rounded bg-transparent px-1 py-0.5 text-[11px] font-medium text-slate-800 outline-none hover:bg-slate-900/[0.04] focus:bg-white focus:ring-1 focus:ring-indigo-500/60"
                     />
                   </div>
                   <div className="flex items-end gap-1.5">
@@ -444,13 +447,13 @@ export function CommentPinsOverlay({
                         }
                       }}
                       placeholder="Reply to thread..."
-                      className="min-h-[34px] flex-1 resize-none rounded-lg border border-white/[0.08] bg-[#0f1117] px-2.5 py-1.5 text-[12px] text-[#f2f4f8] placeholder-[#666e7e] outline-none focus:border-[#5e72ff]/70"
+                      className="min-h-[34px] flex-1 resize-none rounded-lg border border-slate-900/12 bg-white px-2.5 py-1.5 text-[12px] text-slate-900 placeholder-slate-400 outline-none focus:border-indigo-500"
                     />
                     <button
                       type="button"
                       disabled={!replyText.trim() || isSubmitting}
                       onClick={() => void handleReplySubmit(thread.id)}
-                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#5e72ff] text-white transition-all hover:bg-[#6e80ff] disabled:cursor-not-allowed disabled:opacity-40"
+                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#4f46e5] text-white transition-all hover:bg-[#4338ca] disabled:cursor-not-allowed disabled:opacity-40"
                       title="Send reply (Enter)"
                     >
                       <Send className="h-3.5 w-3.5" />
@@ -479,24 +482,24 @@ export function CommentPinsOverlay({
           onWheel={stopCanvasPropagation}
         >
           {/* Draft Teardrop Pin */}
-          <div className="flex h-7 w-7 -translate-y-full items-center justify-center rounded-full rounded-bl-[3px] border border-white/60 bg-[#5e72ff] text-white shadow-[0_0_0_4px_rgba(94,114,255,0.28),0_8px_20px_rgba(0,0,0,0.55)]">
+          <div className="flex h-7 w-7 -translate-y-full items-center justify-center rounded-full rounded-bl-[3px] border border-white bg-[#4f46e5] text-white shadow-[0_0_0_4px_rgba(79,70,229,0.22),0_8px_18px_rgba(15,23,42,0.18)]">
             <MessageSquarePlus className="h-3.5 w-3.5" />
           </div>
 
           {/* Composer Card */}
           <div
-            className={`absolute -top-8 w-[300px] overflow-hidden rounded-xl border border-[#5e72ff]/40 bg-[#12141a]/98 text-[#f2f4f8] shadow-[0_20px_54px_rgba(0,0,0,0.72)] backdrop-blur-xl ${
+            className={`absolute -top-8 w-[300px] overflow-hidden rounded-xl border border-indigo-500/35 bg-white text-slate-900 shadow-xl ${
               draft.x > artboardWidth * 0.6 ? "right-4" : "left-9"
             }`}
           >
-            <div className="flex items-center justify-between border-b border-white/[0.08] bg-[#181b23]/80 px-3 py-2">
-              <div className="flex items-center gap-1.5 min-w-0">
-                <span className="h-2 w-2 shrink-0 rounded-full bg-[#5e72ff]" />
-                <span className="text-[11px] font-medium text-[#f2f4f8]">
+            <div className="flex items-center justify-between border-b border-slate-900/10 bg-[#f5f6f9] px-3 py-2">
+              <div className="flex min-w-0 items-center gap-1.5">
+                <span className="h-2 w-2 shrink-0 rounded-full bg-[#4f46e5]" />
+                <span className="text-[11px] font-semibold text-slate-900">
                   New Comment
                 </span>
                 {draft.anchorNodeId && nodes[draft.anchorNodeId] && (
-                  <span className="truncate rounded bg-white/[0.06] px-1.5 py-0.5 text-[10px] text-[#9aa2b1]">
+                  <span className="truncate rounded border border-slate-900/10 bg-white px-1.5 py-0.5 text-[10px] text-slate-600">
                     {nodes[draft.anchorNodeId].name}
                   </span>
                 )}
@@ -504,7 +507,7 @@ export function CommentPinsOverlay({
               <button
                 type="button"
                 onClick={() => setDraft(null)}
-                className="flex h-5 w-5 items-center justify-center rounded text-[#9aa2b1] hover:bg-white/[0.08] hover:text-white"
+                className="flex h-5 w-5 items-center justify-center rounded text-slate-500 hover:bg-slate-900/[0.06] hover:text-slate-900"
               >
                 <X className="h-3.5 w-3.5" />
               </button>
@@ -512,7 +515,7 @@ export function CommentPinsOverlay({
 
             <div className="space-y-2.5 p-3">
               <div>
-                <label className="mb-1 block text-[10px] font-medium uppercase tracking-wider text-[#666e7e]">
+                <label className="mb-1 block text-[10px] font-medium tracking-wider text-slate-500 uppercase">
                   Author
                 </label>
                 <input
@@ -521,7 +524,7 @@ export function CommentPinsOverlay({
                   onChange={(e) => setAuthorName(e.target.value)}
                   onBlur={() => saveAuthor(authorName)}
                   placeholder="Your name"
-                  className="w-full rounded-lg border border-white/[0.08] bg-[#181b23] px-2.5 py-1.5 text-[12px] text-[#f2f4f8] placeholder-[#666e7e] outline-none focus:border-[#5e72ff]/70"
+                  className="w-full rounded-lg border border-slate-900/12 bg-[#f5f6f9] px-2.5 py-1.5 text-[12px] text-slate-900 placeholder-slate-400 outline-none focus:border-indigo-500 focus:bg-white"
                 />
               </div>
 
@@ -540,12 +543,12 @@ export function CommentPinsOverlay({
                     }
                   }}
                   placeholder="Leave feedback or note an iteration..."
-                  className="w-full resize-none rounded-lg border border-white/[0.08] bg-[#0f1117] px-2.5 py-2 text-[12px] leading-[1.45] text-[#f2f4f8] placeholder-[#666e7e] outline-none focus:border-[#5e72ff]/70"
+                  className="w-full resize-none rounded-lg border border-slate-900/12 bg-white px-2.5 py-2 text-[12px] leading-[1.45] text-slate-900 placeholder-slate-400 outline-none focus:border-indigo-500"
                 />
               </div>
 
               <div className="flex items-center justify-between pt-0.5">
-                <span className="flex items-center gap-1 text-[10px] text-[#666e7e]">
+                <span className="flex items-center gap-1 text-[10px] text-slate-400">
                   <CornerDownLeft className="h-3 w-3" />
                   <span>⌘Enter to post</span>
                 </span>
@@ -553,7 +556,7 @@ export function CommentPinsOverlay({
                   <button
                     type="button"
                     onClick={() => setDraft(null)}
-                    className="rounded-lg px-2.5 py-1 text-[11px] font-medium text-[#9aa2b1] hover:bg-white/[0.06] hover:text-white"
+                    className="rounded-lg px-2.5 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-900/[0.06] hover:text-slate-900"
                   >
                     Cancel
                   </button>
@@ -561,7 +564,7 @@ export function CommentPinsOverlay({
                     type="button"
                     disabled={!draftText.trim() || isSubmitting}
                     onClick={() => void handleCreateThread()}
-                    className="rounded-lg bg-[#5e72ff] px-3 py-1 text-[11px] font-medium text-white shadow-sm transition-colors hover:bg-[#6e80ff] disabled:cursor-not-allowed disabled:opacity-40"
+                    className="rounded-lg bg-[#4f46e5] px-3 py-1 text-[11px] font-medium text-white shadow-sm transition-colors hover:bg-[#4338ca] disabled:cursor-not-allowed disabled:opacity-40"
                   >
                     {isSubmitting ? "Posting..." : "Post"}
                   </button>
@@ -647,16 +650,16 @@ export function CommentsPanel({ onClose, className = "" }: CommentsPanelProps) {
 
   return (
     <div
-      className={`flex h-full flex-col bg-[#12141a] text-[#f2f4f8] ${className}`}
+      className={`flex h-full flex-col bg-white text-slate-900 ${className}`}
     >
       {/* Header */}
-      <div className="flex items-center justify-between border-b border-white/[0.08] px-3.5 py-2.5">
+      <div className="flex items-center justify-between border-b border-slate-900/10 px-3.5 py-2.5">
         <div className="flex items-center gap-2">
-          <MessageSquare className="h-3.5 w-3.5 text-[#5e72ff]" />
-          <span className="text-[12px] font-semibold tracking-tight">
+          <MessageSquare className="h-3.5 w-3.5 text-[#4f46e5]" />
+          <span className="text-[12px] font-semibold tracking-tight text-slate-900">
             Comments
           </span>
-          <span className="rounded-full bg-white/[0.06] px-1.5 py-0.5 text-[10px] font-medium tabular-nums text-[#9aa2b1]">
+          <span className="rounded-full border border-slate-900/8 bg-[#f5f6f9] px-1.5 py-0.5 text-[10px] font-medium text-slate-600 tabular-nums">
             {counts.open} open
           </span>
         </div>
@@ -665,7 +668,7 @@ export function CommentsPanel({ onClose, className = "" }: CommentsPanelProps) {
             type="button"
             onClick={() => void handleSync()}
             title="Sync client review comments"
-            className="flex h-6 w-6 items-center justify-center rounded-md text-[#9aa2b1] hover:bg-white/[0.08] hover:text-white transition-colors"
+            className="flex h-6 w-6 items-center justify-center rounded-md text-slate-500 transition-colors hover:bg-slate-900/[0.06] hover:text-slate-900"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${isSyncing ? "animate-spin" : ""}`} />
           </button>
@@ -676,7 +679,7 @@ export function CommentsPanel({ onClose, className = "" }: CommentsPanelProps) {
               setActiveTool("comment");
             }}
             title="Pin new comment (C)"
-            className="flex h-6 w-6 items-center justify-center rounded-md text-[#9aa2b1] hover:bg-[#5e72ff]/20 hover:text-[#a5b4fc] transition-colors"
+            className="flex h-6 w-6 items-center justify-center rounded-md text-slate-500 transition-colors hover:bg-indigo-50 hover:text-indigo-600"
           >
             <MessageSquarePlus className="h-3.5 w-3.5" />
           </button>
@@ -685,7 +688,7 @@ export function CommentsPanel({ onClose, className = "" }: CommentsPanelProps) {
               type="button"
               onClick={onClose}
               title="Close comments panel"
-              className="flex h-6 w-6 items-center justify-center rounded-md text-[#9aa2b1] hover:bg-white/[0.08] hover:text-white transition-colors"
+              className="flex h-6 w-6 items-center justify-center rounded-md text-slate-500 transition-colors hover:bg-slate-900/[0.06] hover:text-slate-900"
             >
               <X className="h-3.5 w-3.5" />
             </button>
@@ -694,8 +697,8 @@ export function CommentsPanel({ onClose, className = "" }: CommentsPanelProps) {
       </div>
 
       {/* Filter Tabs */}
-      <div className="border-b border-white/[0.08] px-3 py-2">
-        <div className="grid grid-cols-3 gap-1 rounded-lg bg-[#0f1117] p-0.5 border border-white/[0.06]">
+      <div className="border-b border-slate-900/10 px-3 py-2">
+        <div className="grid grid-cols-3 gap-1 rounded-lg border border-slate-900/8 bg-[#f5f6f9] p-0.5">
           {(
             [
               { key: "open", label: "Open", count: counts.open },
@@ -709,12 +712,12 @@ export function CommentsPanel({ onClose, className = "" }: CommentsPanelProps) {
               onClick={() => setFilter(tab.key)}
               className={`flex items-center justify-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition-colors ${
                 filter === tab.key
-                  ? "bg-[#181b23] text-[#f2f4f8] shadow-sm"
-                  : "text-[#9aa2b1] hover:text-[#f2f4f8]"
+                  ? "bg-white text-slate-900 shadow-sm"
+                  : "text-slate-500 hover:text-slate-900"
               }`}
             >
               <span>{tab.label}</span>
-              <span className="text-[10px] tabular-nums text-[#666e7e]">
+              <span className="text-[10px] text-slate-400 tabular-nums">
                 {tab.count}
               </span>
             </button>
@@ -723,17 +726,17 @@ export function CommentsPanel({ onClose, className = "" }: CommentsPanelProps) {
       </div>
 
       {/* Threads List */}
-      <div className="flex-1 overflow-y-auto divide-y divide-white/[0.06]">
+      <div className="flex-1 divide-y divide-slate-900/8 overflow-y-auto">
         {filteredThreads.length === 0 ? (
           <div className="flex flex-col items-center justify-center px-5 py-12 text-center">
-            <div className="mb-2.5 flex h-9 w-9 items-center justify-center rounded-full border border-white/[0.08] bg-[#181b23] text-[#666e7e]">
+            <div className="mb-2.5 flex h-9 w-9 items-center justify-center rounded-full border border-slate-900/10 bg-[#f5f6f9] text-slate-400">
               <MessageSquare className="h-4 w-4" />
             </div>
-            <p className="text-[12px] font-medium text-[#cbd2df]">
+            <p className="text-[12px] font-semibold text-slate-800">
               No {filter === "all" ? "" : `${filter} `}threads
             </p>
-            <p className="mt-1 text-[11px] leading-relaxed text-[#666e7e]">
-              Press <kbd className="rounded bg-white/[0.08] px-1 py-0.5 font-mono text-[10px] text-[#cbd2df]">C</kbd> and click any artboard to pin feedback.
+            <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
+              Press <kbd className="rounded border border-slate-900/12 bg-[#f5f6f9] px-1 py-0.5 font-mono text-[10px] text-slate-700">C</kbd> and click any artboard to pin feedback.
             </p>
           </div>
         ) : (
@@ -757,15 +760,15 @@ export function CommentsPanel({ onClose, className = "" }: CommentsPanelProps) {
                 }}
                 className={`group cursor-pointer px-3.5 py-3 transition-colors ${
                   isSelected
-                    ? "bg-[#5e72ff]/12"
-                    : "hover:bg-white/[0.03]"
+                    ? "bg-indigo-50/80"
+                    : "hover:bg-[#f5f6f9]"
                 }`}
               >
                 <div className="flex items-start gap-2.5">
                   <div
                     className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-[10px] font-semibold ${
                       thread.resolved
-                        ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
+                        ? "border-emerald-200 bg-emerald-50 text-emerald-700"
                         : getAvatarTone(firstMsg?.author ?? "Designer")
                     }`}
                   >
@@ -778,28 +781,28 @@ export function CommentsPanel({ onClose, className = "" }: CommentsPanelProps) {
 
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="truncate text-[11px] font-medium text-[#f2f4f8]">
+                      <span className="truncate text-[11px] font-semibold text-slate-900">
                         {firstMsg?.author ?? "Reviewer"}
                       </span>
-                      <span className="shrink-0 text-[10px] tabular-nums text-[#666e7e]">
+                      <span className="shrink-0 text-[10px] text-slate-400 tabular-nums">
                         {formatRelativeTime(thread.createdAt)}
                       </span>
                     </div>
 
-                    <p className="mt-1 line-clamp-2 text-[11.5px] leading-[1.45] text-[#aeb6c6]">
+                    <p className="mt-1 line-clamp-2 text-[11.5px] leading-[1.45] text-slate-600">
                       {firstMsg?.text}
                     </p>
 
                     <div className="mt-2 flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-1.5 min-w-0">
-                        <span className="truncate rounded bg-[#181b23] border border-white/[0.06] px-1.5 py-0.5 text-[10px] text-[#9aa2b1]">
+                      <div className="flex min-w-0 items-center gap-1.5">
+                        <span className="truncate rounded border border-slate-900/8 bg-[#f5f6f9] px-1.5 py-0.5 text-[10px] font-medium text-slate-600">
                           {page?.name ?? "Page"}
                         </span>
-                        <span className="rounded bg-[#181b23] border border-white/[0.06] px-1.5 py-0.5 text-[10px] text-[#666e7e]">
+                        <span className="rounded border border-slate-900/8 bg-[#f5f6f9] px-1.5 py-0.5 text-[10px] text-slate-500">
                           {bpLabel[thread.breakpoint]}
                         </span>
                         {replyCount > 0 && (
-                          <span className="text-[10px] tabular-nums text-[#8390a8]">
+                          <span className="text-[10px] text-slate-500 tabular-nums">
                             {replyCount} {replyCount === 1 ? "reply" : "replies"}
                           </span>
                         )}
@@ -812,7 +815,7 @@ export function CommentsPanel({ onClose, className = "" }: CommentsPanelProps) {
                           void toggleResolveComment(thread.id);
                         }}
                         title={thread.resolved ? "Reopen" : "Resolve"}
-                        className="opacity-0 group-hover:opacity-100 flex h-5 w-5 items-center justify-center rounded text-[#9aa2b1] hover:bg-white/[0.08] hover:text-emerald-400 transition-all"
+                        className="flex h-5 w-5 items-center justify-center rounded text-slate-400 opacity-0 transition-all group-hover:opacity-100 hover:bg-emerald-50 hover:text-emerald-600"
                       >
                         {thread.resolved ? (
                           <RotateCcw className="h-3 w-3" />

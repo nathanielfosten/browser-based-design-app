@@ -13,7 +13,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className="dark">
+    <html lang="en">
       <head>
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link
@@ -26,7 +26,7 @@ export default function RootLayout({
           rel="stylesheet"
         />
       </head>
-      <body className="antialiased selection:bg-[#5e72ff]/30 selection:text-white overflow-hidden">
+      <body className="antialiased bg-[#e5e7ec] text-[#111827] selection:bg-[#4f46e5]/18 selection:text-[#111827] overflow-hidden">
         {children}
       </body>
     </html>

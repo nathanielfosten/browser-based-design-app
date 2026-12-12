@@ -348,8 +348,15 @@ export const ATELIER_BLUEPRINT_JSON_SCHEMA = {
   },
 } as const;
 
+export function stripThinkingTags(raw: string): string {
+  return raw
+    .replace(/<think>[\s\S]*?<\/think>/gi, "")
+    .replace(/<think>[\s\S]*$/gi, "")
+    .trim();
+}
+
 export function extractJsonFromLlmOutput(raw: string): unknown {
-  let cleaned = raw.replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
+  let cleaned = stripThinkingTags(raw);
 
   const fenceMatch = cleaned.match(/```(?:json)?\s*([\s\S]*?)```/i);
   if (fenceMatch?.[1]) {
@@ -537,7 +544,7 @@ export async function callLocalQwenBlueprint(params: {
 
   const attempt = async (mode: "plain" | "json_object") => {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), params.timeoutMs ?? 120_000);
+    const timer = setTimeout(() => controller.abort(), params.timeoutMs ?? 180_000);
     try {
       const payload: Record<string, unknown> = {
         model: params.modelId,
@@ -595,4 +602,86 @@ export async function callLocalQwenBlueprint(params: {
   }
 
   return normalized;
+}
+
+export interface LocalChatHistoryEntry {
+  role: "user" | "assistant";
+  content: string;
+}
+
+export async function callLocalQwenChatReply(params: {
+  baseUrl: string;
+  modelId: string;
+  apiKey?: string;
+  systemPrompt: string;
+  userPrompt: string;
+  history?: LocalChatHistoryEntry[];
+  timeoutMs?: number;
+}): Promise<string> {
+  const baseUrl = normalizeBaseUrl(params.baseUrl);
+  const endpoint = `${baseUrl}/chat/completions`;
+  const isMlx = baseUrl.includes(":8089");
+
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+  };
+  const effectiveKey = params.apiKey?.trim() || (isMlx ? "local-mlx" : "");
+  if (effectiveKey) {
+    headers.Authorization = `Bearer ${effectiveKey}`;
+  }
+
+  const sanitizedHistory = (params.history ?? [])
+    .filter(
+      (entry): entry is LocalChatHistoryEntry =>
+        (entry.role === "user" || entry.role === "assistant") &&
+        typeof entry.content === "string" &&
+        entry.content.trim().length > 0
+    )
+    .slice(-8)
+    .map((entry) => ({
+      role: entry.role,
+      content: entry.content.trim(),
+    }));
+
+  const messages: Array<{ role: "system" | "user" | "assistant"; content: string }> = [
+    { role: "system", content: params.systemPrompt },
+    ...sanitizedHistory,
+    { role: "user", content: params.userPrompt },
+  ];
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), params.timeoutMs ?? 90_000);
+  try {
+    const res = await fetch(endpoint, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        model: params.modelId,
+        messages,
+        temperature: 0.45,
+        top_p: 0.9,
+        max_tokens: 700,
+        stream: false,
+        enable_thinking: false,
+      }),
+      signal: controller.signal,
+    });
+
+    if (!res.ok) {
+      const errText = await res.text().catch(() => "");
+      throw new Error(`HTTP ${res.status}: ${errText.slice(0, 240)}`);
+    }
+
+    const data = (await res.json()) as {
+      choices?: Array<{ message?: { content?: string } }>;
+    };
+    const rawContent = data.choices?.[0]?.message?.content ?? "";
+    const cleaned = stripThinkingTags(rawContent);
+    if (!cleaned) {
+      throw new Error("Local MLX Qwen returned an empty conversational reply");
+    }
+    return cleaned;
+  } finally {
+    clearTimeout(timer);
+  }
 }

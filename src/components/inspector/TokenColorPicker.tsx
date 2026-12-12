@@ -27,8 +27,8 @@ const STUDIO_GRADIENT_PRESETS: Array<{ label: string; value: string }> = [
     value: "linear-gradient(135deg, #6366F1 0%, #8B5CF6 55%, #EC4899 100%)",
   },
   {
-    label: "Obsidian Glass",
-    value: "linear-gradient(180deg, rgba(255,255,255,0.08) 0%, rgba(255,255,255,0.01) 100%)",
+    label: "Porcelain Glass",
+    value: "linear-gradient(180deg, rgba(255,255,255,0.92) 0%, rgba(241,245,249,0.72) 100%)",
   },
   {
     label: "Emerald Pulse",
@@ -40,6 +40,14 @@ const STUDIO_GRADIENT_PRESETS: Array<{ label: string; value: string }> = [
   },
 ];
 
+const CHECKERBOARD_STYLE: React.CSSProperties = {
+  backgroundColor: "#ffffff",
+  backgroundImage:
+    "linear-gradient(45deg, #cbd5e1 25%, transparent 25%), linear-gradient(-45deg, #cbd5e1 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #cbd5e1 75%), linear-gradient(-45deg, transparent 75%, #cbd5e1 75%)",
+  backgroundSize: "6px 6px",
+  backgroundPosition: "0 0, 0 3px, 3px -3px, -3px 0px",
+};
+
 function toSafeHexInput(resolved: string): string {
   const trimmed = resolved.trim();
   if (/^#[0-9a-fA-F]{6}$/.test(trimmed)) return trimmed;
@@ -47,7 +55,7 @@ function toSafeHexInput(resolved: string): string {
     const [, r, g, b] = trimmed.match(/^#(.)(.)(.)$/) ?? [];
     if (r && g && b) return `#${r}${r}${g}${g}${b}${b}`;
   }
-  return "#5e72ff";
+  return "#4f46e5";
 }
 
 export function TokenColorPicker({
@@ -141,11 +149,11 @@ export function TokenColorPicker({
     <div ref={containerRef} className="relative">
       {label && (
         <div className="mb-1 flex items-center justify-between">
-          <span className="text-[10px] font-medium uppercase tracking-wider text-[#9aa2b1]">
+          <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
             {label}
           </span>
           {boundVar && (
-            <span className="rounded bg-[#5e72ff]/15 px-1.5 py-0.5 font-mono text-[9px] text-[#8fa0ff]">
+            <span className="rounded border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 font-mono text-[9px] font-semibold text-indigo-700">
               TOKEN
             </span>
           )}
@@ -156,21 +164,16 @@ export function TokenColorPicker({
         <button
           type="button"
           onClick={() => setOpen((prev) => !prev)}
-          className={`group flex flex-1 items-center gap-2 rounded-md border bg-[#181b23] text-left transition-colors ${
+          className={`group flex flex-1 items-center gap-2 rounded-md border bg-[#F4F5F8] text-left transition-colors ${
             open
-              ? "border-[#5e72ff]/70 ring-1 ring-[#5e72ff]/30"
-              : "border-white/[0.08] hover:border-white/[0.16]"
+              ? "border-indigo-500 bg-white ring-2 ring-indigo-500/20"
+              : "border-slate-900/10 hover:border-slate-900/20 hover:bg-[#ECEEF3]"
           } ${compact ? "h-7 px-1.5" : "h-8 px-2"}`}
         >
-          {/* Checkerboard + live color swatch */}
+          {/* Light Checkerboard + live color swatch */}
           <span
-            className="relative h-4 w-4 shrink-0 overflow-hidden rounded-[4px] border border-white/15"
-            style={{
-              backgroundImage:
-                "linear-gradient(45deg, #252936 25%, transparent 25%), linear-gradient(-45deg, #252936 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #252936 75%), linear-gradient(-45deg, transparent 75%, #252936 75%)",
-              backgroundSize: "6px 6px",
-              backgroundPosition: "0 0, 0 3px, 3px -3px, -3px 0px",
-            }}
+            className="relative h-4 w-4 shrink-0 overflow-hidden rounded-[4px] ring-1 ring-slate-900/15"
+            style={CHECKERBOARD_STYLE}
           >
             <span
               className="absolute inset-0"
@@ -183,25 +186,25 @@ export function TokenColorPicker({
           {/* Bound Token Pill vs Custom Value */}
           <div className="min-w-0 flex-1 truncate">
             {gradient ? (
-              <span className="inline-flex items-center gap-1 font-mono text-[10px] text-[#c4b5fd]">
+              <span className="inline-flex items-center gap-1 font-mono text-[10px] font-medium text-purple-700">
                 <Sparkles className="h-2.5 w-2.5 shrink-0" />
                 Gradient
               </span>
             ) : boundVar ? (
-              <span className="inline-flex max-w-full items-center gap-1 rounded bg-[#5e72ff]/14 px-1.5 py-0.5 font-mono text-[10px] text-[#a5b4fc]">
+              <span className="inline-flex max-w-full items-center gap-1 rounded border border-indigo-200/80 bg-indigo-50 px-1.5 py-0.5 font-mono text-[10px] font-medium text-indigo-700">
                 <span className="truncate">{boundVar}</span>
               </span>
             ) : value ? (
-              <span className="font-mono text-[11px] tabular-nums text-[#e5e9f2]">
+              <span className="font-mono text-[11px] tabular-nums text-slate-900">
                 {value}
               </span>
             ) : (
-              <span className="text-[11px] text-[#666e7e]">{placeholder}</span>
+              <span className="text-[11px] text-slate-400">{placeholder}</span>
             )}
           </div>
 
           {boundToken && !compact && (
-            <span className="hidden shrink-0 font-mono text-[9px] tabular-nums text-[#666e7e] sm:inline">
+            <span className="hidden shrink-0 font-mono text-[9px] tabular-nums text-slate-500 sm:inline">
               {boundToken.value.length <= 9 ? boundToken.value : ""}
             </span>
           )}
@@ -215,7 +218,7 @@ export function TokenColorPicker({
               onChange(undefined);
               onGradientChange?.(undefined);
             }}
-            className={`flex shrink-0 items-center justify-center rounded-md border border-white/[0.08] bg-[#181b23] text-[#666e7e] transition-colors hover:border-white/[0.16] hover:text-[#f2f4f8] ${
+            className={`flex shrink-0 items-center justify-center rounded-md border border-slate-900/10 bg-[#F4F5F8] text-slate-500 transition-colors hover:border-slate-900/20 hover:bg-white hover:text-slate-900 ${
               compact ? "h-7 w-7" : "h-8 w-8"
             }`}
           >
@@ -226,15 +229,15 @@ export function TokenColorPicker({
 
       {/* Popover Panel */}
       {open && (
-        <div className="absolute right-0 z-50 mt-1.5 w-[268px] rounded-xl border border-white/[0.12] bg-[#12141a] p-2.5 shadow-[0_18px_48px_rgba(0,0,0,0.65)]">
+        <div className="absolute right-0 z-50 mt-1.5 w-[268px] rounded-xl border border-slate-900/12 bg-white p-2.5 text-slate-900 shadow-2xl">
           {/* Header & Solid/Gradient Switch */}
           <div className="mb-2 flex items-center justify-between">
-            <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-[#9aa2b1]">
-              <Palette className="h-3 w-3 text-[#5e72ff]" />
+            <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+              <Palette className="h-3 w-3 text-indigo-600" />
               <span>Color &amp; Tokens</span>
             </div>
             {allowGradient && onGradientChange && (
-              <div className="flex rounded-md border border-white/[0.08] bg-[#0b0c0f] p-0.5 text-[10px]">
+              <div className="flex rounded-md border border-slate-900/10 bg-[#F4F5F8] p-0.5 text-[10px]">
                 <button
                   type="button"
                   onClick={() => {
@@ -243,8 +246,8 @@ export function TokenColorPicker({
                   }}
                   className={`rounded px-2 py-0.5 font-medium transition-colors ${
                     mode === "solid"
-                      ? "bg-[#202430] text-[#f2f4f8]"
-                      : "text-[#666e7e] hover:text-[#9aa2b1]"
+                      ? "bg-white text-indigo-700 shadow-xs ring-1 ring-slate-900/10"
+                      : "text-slate-500 hover:text-slate-800"
                   }`}
                 >
                   Solid
@@ -261,8 +264,8 @@ export function TokenColorPicker({
                   }}
                   className={`rounded px-2 py-0.5 font-medium transition-colors ${
                     mode === "gradient"
-                      ? "bg-[#202430] text-[#f2f4f8]"
-                      : "text-[#666e7e] hover:text-[#9aa2b1]"
+                      ? "bg-white text-indigo-700 shadow-xs ring-1 ring-slate-900/10"
+                      : "text-slate-500 hover:text-slate-800"
                   }`}
                 >
                   Gradient
@@ -275,9 +278,9 @@ export function TokenColorPicker({
             <>
               {/* Flat Design Tokens First */}
               <div className="mb-2.5">
-                <div className="mb-1.5 flex items-center justify-between text-[10px] text-[#666e7e]">
-                  <span>Design System Tokens</span>
-                  <span className="font-mono">{tokens.colors.length} vars</span>
+                <div className="mb-1.5 flex items-center justify-between text-[10px] text-slate-500">
+                  <span className="font-medium">Design System Tokens</span>
+                  <span className="font-mono text-slate-400">{tokens.colors.length} vars</span>
                 </div>
                 <div className="grid max-h-[156px] grid-cols-2 gap-1 overflow-y-auto pr-0.5">
                   {tokens.colors.map((tok) => {
@@ -290,19 +293,24 @@ export function TokenColorPicker({
                         onClick={() => handleSelectToken(tok.cssVar)}
                         className={`flex items-center gap-1.5 rounded-md border px-1.5 py-1 text-left transition-all ${
                           isSelected
-                            ? "border-[#5e72ff] bg-[#5e72ff]/15 text-[#f2f4f8]"
-                            : "border-white/[0.06] bg-[#181b23] text-[#c7cdd9] hover:border-white/[0.15] hover:bg-[#1e222d]"
+                            ? "border-indigo-300 bg-indigo-50 text-indigo-900"
+                            : "border-slate-900/8 bg-[#F4F5F8] text-slate-700 hover:border-slate-900/18 hover:bg-[#EBEDF3]"
                         }`}
                       >
                         <span
-                          className="h-3.5 w-3.5 shrink-0 rounded-[3px] border border-white/15"
-                          style={{ background: tok.value }}
-                        />
+                          className="relative h-3.5 w-3.5 shrink-0 overflow-hidden rounded-[3px] ring-1 ring-slate-900/15"
+                          style={CHECKERBOARD_STYLE}
+                        >
+                          <span
+                            className="absolute inset-0"
+                            style={{ background: tok.value }}
+                          />
+                        </span>
                         <span className="min-w-0 flex-1 truncate text-[10px] font-medium">
                           {tok.name}
                         </span>
                         {isSelected && (
-                          <Check className="h-2.5 w-2.5 shrink-0 text-[#8fa0ff]" />
+                          <Check className="h-2.5 w-2.5 shrink-0 text-indigo-600" />
                         )}
                       </button>
                     );
@@ -311,14 +319,14 @@ export function TokenColorPicker({
               </div>
 
               {/* Raw Hex / Custom Color Controls */}
-              <div className="border-t border-white/[0.08] pt-2">
-                <div className="mb-1.5 flex items-center justify-between text-[10px] text-[#666e7e]">
-                  <span>Raw Color Value</span>
+              <div className="border-t border-slate-900/8 pt-2">
+                <div className="mb-1.5 flex items-center justify-between text-[10px] text-slate-500">
+                  <span className="font-medium">Raw Color Value</span>
                   {isTokenVar(value) && (
                     <button
                       type="button"
                       onClick={() => onChange(resolvedPreview)}
-                      className="text-[10px] text-[#8fa0ff] hover:underline"
+                      className="text-[10px] font-medium text-indigo-600 hover:underline"
                     >
                       Detach token
                     </button>
@@ -326,7 +334,7 @@ export function TokenColorPicker({
                 </div>
 
                 <div className="flex items-center gap-1.5">
-                  <label className="relative h-7 w-7 shrink-0 cursor-pointer overflow-hidden rounded-md border border-white/[0.14]">
+                  <label className="relative h-7 w-7 shrink-0 cursor-pointer overflow-hidden rounded-md ring-1 ring-slate-900/15">
                     <input
                       type="color"
                       value={safeHex}
@@ -340,7 +348,7 @@ export function TokenColorPicker({
                   <input
                     type="text"
                     value={rawInput}
-                    placeholder="#6366F1 or rgba(...)"
+                    placeholder="#4F46E5 or rgba(...)"
                     onChange={(e) => setRawInput(e.target.value)}
                     onBlur={() => handleRawCommit(rawInput)}
                     onKeyDown={(e) => {
@@ -348,7 +356,7 @@ export function TokenColorPicker({
                         handleRawCommit(rawInput);
                       }
                     }}
-                    className="h-7 flex-1 rounded-md border border-white/[0.08] bg-[#0b0c0f] px-2 font-mono text-[11px] tabular-nums text-[#f2f4f8] outline-none focus:border-[#5e72ff]"
+                    className="h-7 flex-1 rounded-md border border-slate-900/10 bg-[#F4F5F8] px-2 font-mono text-[11px] tabular-nums text-slate-900 placeholder-slate-400 outline-none focus:border-indigo-500 focus:bg-white"
                   />
                 </div>
 
@@ -367,7 +375,7 @@ export function TokenColorPicker({
                         setRawInput(shortcut.val);
                         handleRawCommit(shortcut.val);
                       }}
-                      className="rounded border border-white/[0.08] bg-[#181b23] px-1.5 py-0.5 text-[10px] text-[#9aa2b1] transition-colors hover:border-white/[0.16] hover:text-[#f2f4f8]"
+                      className="rounded border border-slate-900/10 bg-[#F4F5F8] px-1.5 py-0.5 text-[10px] font-medium text-slate-600 transition-colors hover:border-slate-900/20 hover:bg-[#EBEDF3] hover:text-slate-900"
                     >
                       {shortcut.label}
                     </button>
@@ -390,15 +398,17 @@ export function TokenColorPicker({
                       }}
                       className={`group overflow-hidden rounded-lg border text-left transition-all ${
                         active
-                          ? "border-[#5e72ff] ring-1 ring-[#5e72ff]/40"
-                          : "border-white/[0.08] hover:border-white/[0.18]"
+                          ? "border-indigo-500 ring-2 ring-indigo-500/25"
+                          : "border-slate-900/10 hover:border-slate-900/20"
                       }`}
                     >
-                      <div
-                        className="h-7 w-full"
-                        style={{ background: preset.value }}
-                      />
-                      <div className="bg-[#181b23] px-1.5 py-1 text-[10px] font-medium text-[#c7cdd9]">
+                      <div className="relative h-7 w-full" style={CHECKERBOARD_STYLE}>
+                        <div
+                          className="absolute inset-0"
+                          style={{ background: preset.value }}
+                        />
+                      </div>
+                      <div className="bg-[#F4F5F8] px-1.5 py-1 text-[10px] font-medium text-slate-700">
                         {preset.label}
                       </div>
                     </button>
@@ -407,14 +417,14 @@ export function TokenColorPicker({
               </div>
 
               <div>
-                <div className="mb-1 text-[10px] text-[#666e7e]">CSS Gradient</div>
+                <div className="mb-1 text-[10px] font-medium text-slate-500">CSS Gradient</div>
                 <textarea
                   rows={2}
                   value={gradInput}
                   onChange={(e) => setGradInput(e.target.value)}
                   onBlur={() => handleGradientCommit(gradInput)}
                   placeholder="linear-gradient(135deg, #6366F1, #A855F7)"
-                  className="w-full resize-none rounded-md border border-white/[0.08] bg-[#0b0c0f] p-1.5 font-mono text-[10px] text-[#f2f4f8] outline-none focus:border-[#5e72ff]"
+                  className="w-full resize-none rounded-md border border-slate-900/10 bg-[#F4F5F8] p-1.5 font-mono text-[10px] text-slate-900 placeholder-slate-400 outline-none focus:border-indigo-500 focus:bg-white"
                 />
               </div>
             </div>

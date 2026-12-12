@@ -52,7 +52,7 @@ const AGENCY_SVG_SAMPLES: SvgSample[] = [
     label: "Atelier Monogram",
     markup: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
   <title>Atelier Monogram</title>
-  <path d="M32 6L56 54H44.5L32 28.5L19.5 54H8L32 6Z" fill="#6366F1"/>
+  <path d="M32 6L56 54H44.5L32 28.5L19.5 54H8L32 6Z" fill="#4F46E5"/>
   <path d="M23.5 44H40.5L44.5 54H19.5L23.5 44Z" fill="#818CF8"/>
 </svg>`,
   },
@@ -61,9 +61,9 @@ const AGENCY_SVG_SAMPLES: SvgSample[] = [
     label: "Orbital Crest",
     markup: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
   <title>Orbital Crest</title>
-  <circle cx="32" cy="32" r="24" stroke="#6366F1" stroke-width="3.5"/>
-  <ellipse cx="32" cy="32" rx="24" ry="10" transform="rotate(-32 32 32)" stroke="#6366F1" stroke-width="2.5"/>
-  <circle cx="32" cy="32" r="6" fill="#6366F1"/>
+  <circle cx="32" cy="32" r="24" stroke="#4F46E5" stroke-width="3.5"/>
+  <ellipse cx="32" cy="32" rx="24" ry="10" transform="rotate(-32 32 32)" stroke="#4F46E5" stroke-width="2.5"/>
+  <circle cx="32" cy="32" r="6" fill="#4F46E5"/>
 </svg>`,
   },
   {
@@ -71,7 +71,7 @@ const AGENCY_SVG_SAMPLES: SvgSample[] = [
     label: "Kinetic Spark",
     markup: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
   <title>Kinetic Spark</title>
-  <path d="M32 4C34.2 19.6 44.4 29.8 60 32C44.4 34.2 34.2 44.4 32 60C29.8 44.4 19.6 34.2 4 32C19.6 29.8 29.8 19.6 32 4Z" fill="#6366F1"/>
+  <path d="M32 4C34.2 19.6 44.4 29.8 60 32C44.4 34.2 34.2 44.4 32 60C29.8 44.4 19.6 34.2 4 32C19.6 29.8 29.8 19.6 32 4Z" fill="#4F46E5"/>
 </svg>`,
   },
 ];
@@ -161,7 +161,7 @@ export function VectorModals() {
   }, [bindAccentToken, rawSvg, svgImportOpen]);
 
   const accentHex = useMemo(
-    () => resolveTokenDisplayValue("var(--color-accent)", tokens) || "#6366F1",
+    () => resolveTokenDisplayValue("var(--color-accent)", tokens) || "#4F46E5",
     [tokens]
   );
 
@@ -231,7 +231,7 @@ export function VectorModals() {
   if (!iconPickerOpen && !svgImportOpen) return null;
 
   const iconPreviewColor =
-    resolveTokenDisplayValue(iconStrokeToken, tokens) || "#F5F7FA";
+    resolveTokenDisplayValue(iconStrokeToken, tokens) || "#0F172A";
 
   return (
     <>
@@ -240,23 +240,23 @@ export function VectorModals() {
          ===================================================================== */}
       {iconPickerOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/35 p-4 backdrop-blur-xs"
           onMouseDown={(e) => {
             if (e.target === e.currentTarget) closeIconPicker();
           }}
         >
-          <div className="flex max-h-[82vh] w-full max-w-[580px] flex-col overflow-hidden rounded-xl border border-white/[0.10] bg-[#12141a] shadow-[0_24px_64px_rgba(0,0,0,0.72)]">
+          <div className="flex max-h-[82vh] w-full max-w-[580px] flex-col overflow-hidden rounded-xl border border-slate-900/12 bg-white text-slate-900 shadow-2xl">
             {/* Header */}
-            <div className="flex items-center justify-between border-b border-white/[0.08] px-4 py-3">
+            <div className="flex items-center justify-between border-b border-slate-900/8 px-4 py-3">
               <div className="flex items-center gap-2">
-                <div className="flex h-6 w-6 items-center justify-center rounded-md bg-[#5e72ff]/15 text-[#5e72ff]">
+                <div className="flex h-6 w-6 items-center justify-center rounded-md border border-indigo-200 bg-indigo-50 text-indigo-600">
                   <Sparkles className="h-3.5 w-3.5" />
                 </div>
                 <div>
-                  <h2 className="text-[13px] font-semibold tracking-tight text-[#f2f4f8]">
+                  <h2 className="text-[13px] font-semibold tracking-tight text-slate-900">
                     Curated Icon Library
                   </h2>
-                  <p className="text-[11px] text-[#9aa2b1]">
+                  <p className="text-[11px] text-slate-500">
                     {ICON_LIBRARY.length} token-bound 24×24 vector icons
                   </p>
                 </div>
@@ -264,7 +264,7 @@ export function VectorModals() {
               <button
                 type="button"
                 onClick={closeIconPicker}
-                className="rounded-md p-1.5 text-[#9aa2b1] hover:bg-white/[0.08] hover:text-white transition-colors"
+                className="rounded-md p-1.5 text-slate-500 hover:bg-slate-900/6 hover:text-slate-900 transition-colors"
                 aria-label="Close icon picker"
               >
                 <X className="h-4 w-4" />
@@ -272,16 +272,16 @@ export function VectorModals() {
             </div>
 
             {/* Search & Filters */}
-            <div className="space-y-2.5 border-b border-white/[0.08] bg-[#101218] px-4 py-3">
+            <div className="space-y-2.5 border-b border-slate-900/8 bg-[#F8F9FB] px-4 py-3">
               <div className="relative">
-                <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[#666e7e]" />
+                <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
                 <input
                   type="text"
                   autoFocus
                   value={iconSearch}
                   onChange={(e) => setIconSearch(e.target.value)}
                   placeholder="Search icons (e.g. sparkles, arrow, rocket, shield)..."
-                  className="h-8 w-full rounded-lg border border-white/[0.08] bg-[#181b23] pr-3 pl-8 text-[12px] text-[#f2f4f8] placeholder-[#666e7e] outline-none focus:border-[#5e72ff]/70"
+                  className="h-8 w-full rounded-lg border border-slate-900/10 bg-white pr-3 pl-8 text-[12px] text-slate-900 placeholder-slate-400 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/15"
                 />
               </div>
 
@@ -297,8 +297,8 @@ export function VectorModals() {
                         onClick={() => setIconCategory(cat)}
                         className={`rounded-md px-2 py-1 text-[10.5px] font-medium transition-colors ${
                           active
-                            ? "bg-[#5e72ff] text-white"
-                            : "bg-[#181b23] text-[#9aa2b1] hover:bg-[#202430] hover:text-white"
+                            ? "bg-indigo-600 text-white shadow-xs"
+                            : "border border-slate-900/10 bg-white text-slate-600 hover:bg-[#F4F5F8] hover:text-slate-900"
                         }`}
                       >
                         {cat}
@@ -309,7 +309,7 @@ export function VectorModals() {
 
                 {/* Insert Size + Token Selector */}
                 <div className="flex items-center gap-1.5">
-                  <div className="flex items-center rounded-md border border-white/[0.08] bg-[#181b23] p-0.5">
+                  <div className="flex items-center rounded-md border border-slate-900/10 bg-[#F4F5F8] p-0.5">
                     {ICON_SIZES.map((sz) => (
                       <button
                         key={sz}
@@ -317,8 +317,8 @@ export function VectorModals() {
                         onClick={() => setIconSize(sz)}
                         className={`rounded px-1.5 py-0.5 font-mono text-[10px] tabular-nums transition-colors ${
                           iconSize === sz
-                            ? "bg-[#262b38] text-white"
-                            : "text-[#666e7e] hover:text-[#9aa2b1]"
+                            ? "bg-white font-semibold text-indigo-700 shadow-xs ring-1 ring-slate-900/10"
+                            : "text-slate-500 hover:text-slate-800"
                         }`}
                       >
                         {sz}
@@ -331,7 +331,7 @@ export function VectorModals() {
                       { ref: "var(--color-accent)", label: "Accent" },
                       { ref: "var(--color-text-muted)", label: "Muted" },
                     ].map((opt) => {
-                      const hex = resolveTokenDisplayValue(opt.ref, tokens) || "#F5F7FA";
+                      const hex = resolveTokenDisplayValue(opt.ref, tokens) || "#0F172A";
                       const active = iconStrokeToken === opt.ref;
                       return (
                         <button
@@ -341,12 +341,12 @@ export function VectorModals() {
                           title={`Bind stroke to ${opt.label} (${opt.ref})`}
                           className={`flex h-6 w-6 items-center justify-center rounded-md border transition-all ${
                             active
-                              ? "border-[#5e72ff] bg-[#5e72ff]/20"
-                              : "border-white/[0.08] bg-[#181b23] hover:border-white/[0.2]"
+                              ? "border-indigo-500 bg-indigo-50 ring-2 ring-indigo-500/20"
+                              : "border-slate-900/10 bg-white hover:border-slate-900/25"
                           }`}
                         >
                           <span
-                            className="h-3 w-3 rounded-full border border-white/20"
+                            className="h-3 w-3 rounded-full ring-1 ring-slate-900/15"
                             style={{ backgroundColor: hex }}
                           />
                         </button>
@@ -361,7 +361,7 @@ export function VectorModals() {
             <div className="flex-1 overflow-y-auto p-3.5">
               {filteredIcons.length === 0 ? (
                 <div className="flex flex-col items-center justify-center py-12 text-center">
-                  <p className="text-[12px] font-medium text-[#9aa2b1]">
+                  <p className="text-[12px] font-medium text-slate-600">
                     No icons matching &ldquo;{iconSearch}&rdquo;
                   </p>
                   <button
@@ -370,7 +370,7 @@ export function VectorModals() {
                       setIconSearch("");
                       setIconCategory("All");
                     }}
-                    className="mt-2 text-[11px] text-[#5e72ff] hover:underline"
+                    className="mt-2 text-[11px] font-medium text-indigo-600 hover:underline"
                   >
                     Reset filters
                   </button>
@@ -382,7 +382,7 @@ export function VectorModals() {
                       key={icon.name}
                       type="button"
                       onClick={() => handleInsertIcon(icon)}
-                      className="group flex flex-col items-center justify-center gap-1.5 rounded-lg border border-white/[0.06] bg-[#181b23]/80 px-1.5 py-2.5 text-center transition-all hover:border-[#5e72ff]/70 hover:bg-[#5e72ff]/12 active:scale-[0.97]"
+                      className="group flex flex-col items-center justify-center gap-1.5 rounded-lg border border-slate-900/8 bg-[#F4F5F8] px-1.5 py-2.5 text-center transition-all hover:border-indigo-300 hover:bg-indigo-50 active:scale-[0.97]"
                     >
                       <svg
                         viewBox="0 0 24 24"
@@ -395,7 +395,7 @@ export function VectorModals() {
                       >
                         <path d={icon.pathData} />
                       </svg>
-                      <span className="w-full truncate text-[9.5px] font-medium text-[#9aa2b1] group-hover:text-white">
+                      <span className="w-full truncate text-[9.5px] font-medium text-slate-600 group-hover:text-indigo-700">
                         {icon.name}
                       </span>
                     </button>
@@ -405,7 +405,7 @@ export function VectorModals() {
             </div>
 
             {/* Footer */}
-            <div className="flex items-center justify-between border-t border-white/[0.08] bg-[#101218] px-4 py-2 text-[10.5px] text-[#666e7e]">
+            <div className="flex items-center justify-between border-t border-slate-900/8 bg-[#F8F9FB] px-4 py-2 text-[10.5px] text-slate-500">
               <span>Click any icon to insert into active Auto Layout flow</span>
               <span className="font-mono tabular-nums">
                 {filteredIcons.length} shown · {iconSize}×{iconSize}px
@@ -420,23 +420,23 @@ export function VectorModals() {
          ===================================================================== */}
       {svgImportOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/35 p-4 backdrop-blur-xs"
           onMouseDown={(e) => {
             if (e.target === e.currentTarget) closeSvgImport();
           }}
         >
-          <div className="flex w-full max-w-[600px] flex-col overflow-hidden rounded-xl border border-white/[0.10] bg-[#12141a] shadow-[0_24px_64px_rgba(0,0,0,0.72)]">
+          <div className="flex w-full max-w-[600px] flex-col overflow-hidden rounded-xl border border-slate-900/12 bg-white text-slate-900 shadow-2xl">
             {/* Header */}
-            <div className="flex items-center justify-between border-b border-white/[0.08] px-4 py-3">
+            <div className="flex items-center justify-between border-b border-slate-900/8 px-4 py-3">
               <div className="flex items-center gap-2">
-                <div className="flex h-6 w-6 items-center justify-center rounded-md bg-[#5e72ff]/15 text-[#5e72ff]">
+                <div className="flex h-6 w-6 items-center justify-center rounded-md border border-indigo-200 bg-indigo-50 text-indigo-600">
                   <Code2 className="h-3.5 w-3.5" />
                 </div>
                 <div>
-                  <h2 className="text-[13px] font-semibold tracking-tight text-[#f2f4f8]">
+                  <h2 className="text-[13px] font-semibold tracking-tight text-slate-900">
                     Paste &amp; Import SVG
                   </h2>
-                  <p className="text-[11px] text-[#9aa2b1]">
+                  <p className="text-[11px] text-slate-500">
                     Sanitized inline vector markup with optional Accent token binding
                   </p>
                 </div>
@@ -444,7 +444,7 @@ export function VectorModals() {
               <button
                 type="button"
                 onClick={closeSvgImport}
-                className="rounded-md p-1.5 text-[#9aa2b1] hover:bg-white/[0.08] hover:text-white transition-colors"
+                className="rounded-md p-1.5 text-slate-500 hover:bg-slate-900/6 hover:text-slate-900 transition-colors"
                 aria-label="Close SVG import"
               >
                 <X className="h-4 w-4" />
@@ -455,7 +455,7 @@ export function VectorModals() {
             <div className="space-y-3.5 p-4">
               {/* Sample Brand Marks Bar */}
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-[10.5px] font-medium uppercase tracking-wider text-[#666e7e]">
+                <span className="text-[10.5px] font-semibold uppercase tracking-wider text-slate-500">
                   Quick Brand-Mark Samples
                 </span>
                 <div className="flex items-center gap-1.5">
@@ -464,7 +464,7 @@ export function VectorModals() {
                       key={sample.id}
                       type="button"
                       onClick={() => setRawSvg(sample.markup)}
-                      className="rounded-md border border-white/[0.08] bg-[#181b23] px-2.5 py-1 text-[10.5px] font-medium text-[#9aa2b1] hover:border-[#5e72ff]/60 hover:text-white transition-colors"
+                      className="rounded-md border border-slate-900/10 bg-[#F4F5F8] px-2.5 py-1 text-[10.5px] font-medium text-slate-600 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 transition-colors"
                     >
                       {sample.label}
                     </button>
@@ -475,7 +475,7 @@ export function VectorModals() {
               {/* Split Editor + Live Preview */}
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-5">
                 <div className="sm:col-span-3 space-y-1.5">
-                  <label className="block text-[11px] font-medium text-[#9aa2b1]">
+                  <label className="block text-[11px] font-medium text-slate-600">
                     Raw SVG Markup
                   </label>
                   <textarea
@@ -484,22 +484,22 @@ export function VectorModals() {
                     rows={8}
                     spellCheck={false}
                     placeholder='<svg viewBox="0 0 64 64" ...>...</svg>'
-                    className="w-full resize-none rounded-lg border border-white/[0.08] bg-[#0b0c0f] p-2.5 font-mono text-[11px] leading-relaxed text-[#f2f4f8] placeholder-[#666e7e] outline-none focus:border-[#5e72ff]/70"
+                    className="w-full resize-none rounded-lg border border-slate-900/10 bg-[#F4F5F8] p-2.5 font-mono text-[11px] leading-relaxed text-slate-900 placeholder-slate-400 outline-none focus:border-indigo-500 focus:bg-white"
                   />
                 </div>
 
                 <div className="sm:col-span-2 flex flex-col space-y-1.5">
                   <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-medium text-[#9aa2b1]">
+                    <span className="text-[11px] font-medium text-slate-600">
                       Live Preview
                     </span>
                     {parsedSvg && (
-                      <span className="font-mono text-[10px] text-[#666e7e] tabular-nums">
+                      <span className="font-mono text-[10px] text-slate-400 tabular-nums">
                         {parsedSvg.viewBox.width}×{parsedSvg.viewBox.height}
                       </span>
                     )}
                   </div>
-                  <div className="studio-canvas-grid flex flex-1 min-h-[168px] flex-col items-center justify-center rounded-lg border border-white/[0.08] p-4">
+                  <div className="studio-canvas-grid flex flex-1 min-h-[168px] flex-col items-center justify-center rounded-lg border border-slate-900/10 p-4">
                     {parsedSvg ? (
                       <svg
                         viewBox={`0 0 ${parsedSvg.viewBox.width} ${parsedSvg.viewBox.height}`}
@@ -540,8 +540,8 @@ export function VectorModals() {
                         )}
                       </svg>
                     ) : (
-                      <div className="text-center text-[11px] text-[#666e7e]">
-                        Paste valid <code className="text-[#9aa2b1]">&lt;svg&gt;</code> markup to preview
+                      <div className="text-center text-[11px] text-slate-500">
+                        Paste valid <code className="text-slate-700">&lt;svg&gt;</code> markup to preview
                       </div>
                     )}
                   </div>
@@ -549,7 +549,7 @@ export function VectorModals() {
               </div>
 
               {/* Token Binding Toggle + Sanitizer Badge */}
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-white/[0.08] bg-[#181b23]/80 px-3 py-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-900/8 bg-[#F8F9FB] px-3 py-2.5">
                 <label className="flex cursor-pointer items-center gap-2.5">
                   <button
                     type="button"
@@ -557,28 +557,28 @@ export function VectorModals() {
                     aria-checked={bindAccentToken}
                     onClick={() => setBindAccentToken((v) => !v)}
                     className={`relative h-4 w-7 rounded-full transition-colors ${
-                      bindAccentToken ? "bg-[#5e72ff]" : "bg-white/[0.14]"
+                      bindAccentToken ? "bg-indigo-600" : "bg-slate-300"
                     }`}
                   >
                     <span
-                      className={`absolute top-0.5 left-0.5 h-3 w-3 rounded-full bg-white transition-transform ${
+                      className={`absolute top-0.5 left-0.5 h-3 w-3 rounded-full bg-white shadow-xs transition-transform ${
                         bindAccentToken ? "translate-x-3" : "translate-x-0"
                       }`}
                     />
                   </button>
-                  <span className="text-[11.5px] font-medium text-[#f2f4f8]">
+                  <span className="text-[11.5px] font-medium text-slate-900">
                     Bind colors to active Accent token
                   </span>
-                  <span className="flex items-center gap-1 rounded bg-white/[0.06] px-1.5 py-0.5 font-mono text-[10px] text-[#9aa2b1]">
+                  <span className="flex items-center gap-1 rounded border border-slate-900/10 bg-white px-1.5 py-0.5 font-mono text-[10px] text-slate-600">
                     <span
-                      className="h-2 w-2 rounded-full"
+                      className="h-2 w-2 rounded-full ring-1 ring-slate-900/15"
                       style={{ backgroundColor: accentHex }}
                     />
                     --color-accent
                   </span>
                 </label>
 
-                <span className="flex items-center gap-1 text-[10.5px] text-emerald-400/90">
+                <span className="flex items-center gap-1 text-[10.5px] font-medium text-emerald-700">
                   <ShieldCheck className="h-3.5 w-3.5" />
                   Scripts &amp; handlers stripped
                 </span>
@@ -586,15 +586,15 @@ export function VectorModals() {
             </div>
 
             {/* Footer */}
-            <div className="flex items-center justify-between border-t border-white/[0.08] bg-[#101218] px-4 py-3">
-              <div className="text-[11px] text-[#666e7e]">
+            <div className="flex items-center justify-between border-t border-slate-900/8 bg-[#F8F9FB] px-4 py-3">
+              <div className="text-[11px] text-slate-500">
                 {parsedSvg ? (
-                  <span className="flex items-center gap-1.5 text-[#9aa2b1]">
-                    <Check className="h-3.5 w-3.5 text-emerald-400" />
+                  <span className="flex items-center gap-1.5 text-slate-700">
+                    <Check className="h-3.5 w-3.5 text-emerald-600" />
                     Ready to insert {parsedSvg.name ? `"${parsedSvg.name}"` : "vector"}
                   </span>
                 ) : (
-                  <span className="text-amber-400/90">
+                  <span className="font-medium text-amber-700">
                     Waiting for valid &lt;svg&gt; with at least one shape
                   </span>
                 )}
@@ -603,7 +603,7 @@ export function VectorModals() {
                 <button
                   type="button"
                   onClick={closeSvgImport}
-                  className="h-8 rounded-md border border-white/[0.08] bg-[#181b23] px-3 text-[11.5px] font-medium text-[#9aa2b1] hover:text-white transition-colors"
+                  className="h-8 rounded-md border border-slate-900/10 bg-white px-3 text-[11.5px] font-medium text-slate-600 hover:bg-[#F4F5F8] hover:text-slate-900 transition-colors"
                 >
                   Cancel
                 </button>
@@ -613,8 +613,8 @@ export function VectorModals() {
                   onClick={handleImportSvg}
                   className={`flex h-8 items-center gap-1.5 rounded-md px-3.5 text-[11.5px] font-medium transition-all ${
                     parsedSvg
-                      ? "bg-[#5e72ff] text-white shadow-[0_0_20px_rgba(94,114,255,0.28)] hover:bg-[#4e62ef]"
-                      : "cursor-not-allowed bg-white/[0.06] text-[#666e7e]"
+                      ? "bg-indigo-600 text-white shadow-sm hover:bg-indigo-700"
+                      : "cursor-not-allowed bg-slate-200 text-slate-400"
                   }`}
                 >
                   <Upload className="h-3.5 w-3.5" />

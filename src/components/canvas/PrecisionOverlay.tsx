@@ -433,10 +433,10 @@ export const PrecisionOverlay: React.FC<PrecisionOverlayProps> = ({
 
   const hoverColor =
     hoveredResolved?.positioning.mode === "absolute" || hoveredResolved?.positioning.mode === "sticky"
-      ? "#f59e0b"
+      ? "#d97706"
       : hoveredResolved?.type === "instance"
-        ? "#a855f7"
-        : "#5e72ff";
+        ? "#9333ea"
+        : "#4f46e5";
   const hoverDashed =
     hoveredResolved?.positioning.mode === "absolute" || hoveredResolved?.positioning.mode === "sticky";
 
@@ -452,7 +452,7 @@ export const PrecisionOverlay: React.FC<PrecisionOverlayProps> = ({
             width: Math.max(1, hoveredRect.width),
             height: Math.max(1, hoveredRect.height),
             border: `1px ${hoverDashed ? "dashed" : "solid"} ${hoverColor}`,
-            opacity: altPressed ? 0.9 : 0.6,
+            opacity: altPressed ? 0.92 : 0.65,
             boxSizing: "border-box",
           }}
         />
@@ -471,7 +471,7 @@ export const PrecisionOverlay: React.FC<PrecisionOverlayProps> = ({
         const isPageRoot = resolved.parentId === null;
         const hasBpOverride = hasBreakpointOverride(id, activePage, activeBreakpoint);
 
-        const accent = isPinned ? "#f59e0b" : isInstance ? "#a855f7" : "#5e72ff";
+        const accent = isPinned ? "#d97706" : isInstance ? "#9333ea" : "#4f46e5";
         const wLabel = formatSizingAxis(resolved.sizing.widthMode, resolved.sizing.width);
         const hLabel = formatSizingAxis(resolved.sizing.heightMode, resolved.sizing.height);
 
@@ -496,10 +496,10 @@ export const PrecisionOverlay: React.FC<PrecisionOverlayProps> = ({
                 height: Math.max(1, rect.height),
                 border: `1px ${isPinned ? "dashed" : "solid"} ${accent}`,
                 boxShadow: isPinned
-                  ? "0 0 0 1px rgba(245, 158, 11, 0.16)"
+                  ? "0 0 0 1px rgba(217, 119, 6, 0.18)"
                   : isInstance
-                    ? "0 0 0 1px rgba(168, 85, 247, 0.18)"
-                    : "0 0 0 1px rgba(94, 114, 255, 0.16)",
+                    ? "0 0 0 1px rgba(147, 51, 234, 0.18)"
+                    : "0 0 0 1px rgba(79, 70, 229, 0.16)",
                 boxSizing: "border-box",
               }}
             >
@@ -543,7 +543,7 @@ export const PrecisionOverlay: React.FC<PrecisionOverlayProps> = ({
 
             {/* Floating Top-Left Node Badge */}
             <div
-              className="absolute flex items-center gap-1.5 rounded-[4px] px-1.5 py-[2px] text-[10px] leading-none font-medium whitespace-nowrap text-white shadow-[0_4px_12px_rgba(0,0,0,0.45)]"
+              className="absolute flex items-center gap-1.5 rounded-[5px] px-1.5 py-[2.5px] text-[10px] leading-none font-medium whitespace-nowrap text-white shadow-[0_4px_12px_rgba(15,23,42,0.18)]"
               style={{
                 left: Math.max(8, rect.left),
                 top: Math.max(8, labelTop),
@@ -551,13 +551,13 @@ export const PrecisionOverlay: React.FC<PrecisionOverlayProps> = ({
               }}
             >
               {isPinned && (
-                <span className="rounded-[3px] bg-black/25 px-1 py-[1px] text-[9px] font-semibold tracking-wider uppercase">
+                <span className="rounded-[3px] bg-black/20 px-1 py-[1px] text-[9px] font-semibold tracking-wider uppercase">
                   Pinned · {resolved.positioning.mode === "sticky" ? "Sticky" : "Absolute"}
                 </span>
               )}
               {isInstance && <span className="text-[10px] leading-none">◇</span>}
               <span className="max-w-[180px] truncate">{resolved.name}</span>
-              <span className="font-mono text-[9.5px] opacity-80 tabular-nums">
+              <span className="font-mono text-[9.5px] opacity-85 tabular-nums">
                 {isInstance ? "(Instance)" : `· ${wLabel} × ${hLabel}`}
               </span>
               {hasBpOverride && (
@@ -571,7 +571,7 @@ export const PrecisionOverlay: React.FC<PrecisionOverlayProps> = ({
             {/* Live Resize Dimension Pill */}
             {resizingSize && selectedNodeIds.length === 1 && (
               <div
-                className="absolute rounded-[4px] bg-[#12141a]/95 px-1.5 py-0.5 font-mono text-[10px] font-medium text-[#f2f4f8] tabular-nums shadow-lg ring-1 ring-white/15"
+                className="absolute rounded-[5px] border border-slate-900/12 bg-white/95 px-2 py-0.5 font-mono text-[10px] font-semibold text-slate-900 tabular-nums shadow-xl backdrop-blur-md"
                 style={{
                   left: rect.left + rect.width / 2,
                   top: rect.bottom + 8,
@@ -597,10 +597,10 @@ export const PrecisionOverlay: React.FC<PrecisionOverlayProps> = ({
                     y1={seg.dashedGuide.y1}
                     x2={seg.dashedGuide.x2}
                     y2={seg.dashedGuide.y2}
-                    stroke="#f43f5e"
+                    stroke="#e11d48"
                     strokeWidth={1}
                     strokeDasharray="3 3"
-                    opacity={0.6}
+                    opacity={0.65}
                   />
                 )}
                 <line
@@ -608,7 +608,7 @@ export const PrecisionOverlay: React.FC<PrecisionOverlayProps> = ({
                   y1={seg.y1}
                   x2={seg.x2}
                   y2={seg.y2}
-                  stroke="#f43f5e"
+                  stroke="#e11d48"
                   strokeWidth={1}
                 />
                 {/* End ticks */}
@@ -619,7 +619,7 @@ export const PrecisionOverlay: React.FC<PrecisionOverlayProps> = ({
                       y1={seg.y1}
                       x2={seg.x1 + 3.5}
                       y2={seg.y1}
-                      stroke="#f43f5e"
+                      stroke="#e11d48"
                       strokeWidth={1}
                     />
                     <line
@@ -627,7 +627,7 @@ export const PrecisionOverlay: React.FC<PrecisionOverlayProps> = ({
                       y1={seg.y2}
                       x2={seg.x2 + 3.5}
                       y2={seg.y2}
-                      stroke="#f43f5e"
+                      stroke="#e11d48"
                       strokeWidth={1}
                     />
                   </>
@@ -638,7 +638,7 @@ export const PrecisionOverlay: React.FC<PrecisionOverlayProps> = ({
                       y1={seg.y1 - 3.5}
                       x2={seg.x1}
                       y2={seg.y1 + 3.5}
-                      stroke="#f43f5e"
+                      stroke="#e11d48"
                       strokeWidth={1}
                     />
                     <line
@@ -646,7 +646,7 @@ export const PrecisionOverlay: React.FC<PrecisionOverlayProps> = ({
                       y1={seg.y2 - 3.5}
                       x2={seg.x2}
                       y2={seg.y2 + 3.5}
-                      stroke="#f43f5e"
+                      stroke="#e11d48"
                       strokeWidth={1}
                     />
                   </>
@@ -657,7 +657,7 @@ export const PrecisionOverlay: React.FC<PrecisionOverlayProps> = ({
           {redlines.map((seg) => (
             <div
               key={`${seg.id}-lbl`}
-              className="absolute -translate-x-1/2 -translate-y-1/2 rounded-[3px] bg-[#f43f5e] px-1 py-[1px] font-mono text-[9.5px] leading-tight font-semibold text-white tabular-nums shadow-sm"
+              className="absolute -translate-x-1/2 -translate-y-1/2 rounded-[4px] bg-[#e11d48] px-1.5 py-[1px] font-mono text-[9.5px] leading-tight font-semibold text-white tabular-nums shadow-sm"
               style={{
                 left: seg.labelX,
                 top: seg.labelY,
@@ -678,14 +678,14 @@ export const PrecisionOverlay: React.FC<PrecisionOverlayProps> = ({
             top: dropIndicator.y,
             width: dropIndicator.orientation === "horizontal" ? Math.max(20, dropIndicator.width) : 2,
             height: dropIndicator.orientation === "vertical" ? Math.max(20, dropIndicator.height) : 2,
-            backgroundColor: "#5e72ff",
-            boxShadow: "0 0 12px rgba(94, 114, 255, 0.9), 0 0 2px #ffffff",
+            backgroundColor: "#4f46e5",
+            boxShadow: "0 0 10px rgba(79, 70, 229, 0.55), 0 0 2px #ffffff",
             borderRadius: "9999px",
           }}
         >
           {/* Start cap */}
           <div
-            className="absolute h-2 w-2 rounded-full border-[1.5px] border-[#5e72ff] bg-white"
+            className="absolute h-2 w-2 rounded-full border-[1.5px] border-[#4f46e5] bg-white"
             style={
               dropIndicator.orientation === "horizontal"
                 ? { left: -4, top: -3 }
@@ -694,7 +694,7 @@ export const PrecisionOverlay: React.FC<PrecisionOverlayProps> = ({
           />
           {/* End cap */}
           <div
-            className="absolute h-2 w-2 rounded-full border-[1.5px] border-[#5e72ff] bg-white"
+            className="absolute h-2 w-2 rounded-full border-[1.5px] border-[#4f46e5] bg-white"
             style={
               dropIndicator.orientation === "horizontal"
                 ? { right: -4, top: -3 }
@@ -703,10 +703,10 @@ export const PrecisionOverlay: React.FC<PrecisionOverlayProps> = ({
           />
           {/* Target container pill */}
           <div
-            className="absolute rounded-[4px] bg-[#5e72ff] px-1.5 py-0.5 text-[9.5px] font-medium whitespace-nowrap text-white shadow-md"
+            className="absolute rounded-[5px] bg-[#4f46e5] px-1.5 py-0.5 text-[9.5px] font-medium whitespace-nowrap text-white shadow-md"
             style={
               dropIndicator.orientation === "horizontal"
-                ? { left: 8, top: -20 }
+                ? { left: 8, top: -22 }
                 : { left: 8, top: 0 }
             }
           >
@@ -718,7 +718,7 @@ export const PrecisionOverlay: React.FC<PrecisionOverlayProps> = ({
       {/* Translucent Drag Ghost Pill */}
       {dragGhost && (
         <div
-          className="absolute flex items-center gap-1.5 rounded-full border border-white/15 bg-[#12141a]/90 px-2.5 py-1 text-[11px] font-medium text-[#f2f4f8] shadow-[0_8px_24px_rgba(0,0,0,0.55)] backdrop-blur-md"
+          className="absolute flex items-center gap-1.5 rounded-full border border-slate-900/12 bg-white/95 px-2.5 py-1 text-[11px] font-medium text-slate-900 shadow-xl backdrop-blur-md"
           style={{
             left: dragGhost.x + 14,
             top: dragGhost.y + 14,
@@ -727,11 +727,11 @@ export const PrecisionOverlay: React.FC<PrecisionOverlayProps> = ({
           <span
             className="h-2 w-2 rounded-full"
             style={{
-              backgroundColor: dragGhost.mode === "absolute" ? "#f59e0b" : "#5e72ff",
+              backgroundColor: dragGhost.mode === "absolute" ? "#d97706" : "#4f46e5",
             }}
           />
           <span className="max-w-[180px] truncate">{dragGhost.label}</span>
-          <span className="text-[9.5px] text-[#9aa2b1]">
+          <span className="text-[9.5px] text-slate-500">
             {dragGhost.mode === "absolute" ? "Pinned" : "Flow"}
           </span>
         </div>

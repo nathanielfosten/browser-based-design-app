@@ -646,30 +646,30 @@ export function VectorPenOverlay({ stageRef, zoom }: VectorPenOverlayProps) {
     >
       {/* Floating Studio HUD Bar */}
       <div
-        className="pointer-events-auto absolute top-3 left-1/2 z-50 -translate-x-1/2 flex items-center gap-2 rounded-full border border-white/[0.12] bg-[#12141a]/95 px-3 py-1.5 text-[11px] text-[#f2f4f8] shadow-[0_12px_32px_rgba(0,0,0,0.55)] backdrop-blur-md"
+        className="pointer-events-auto absolute top-3 left-1/2 z-50 flex -translate-x-1/2 items-center gap-2 rounded-full border border-slate-900/12 bg-white/95 px-3 py-1.5 text-[11px] text-slate-900 shadow-xl backdrop-blur-md"
         onPointerDown={(e) => e.stopPropagation()}
         onDoubleClick={(e) => e.stopPropagation()}
       >
         {isPenMode ? (
           <>
-            <span className="flex items-center gap-1.5 font-medium text-[#5e72ff]">
+            <span className="flex items-center gap-1.5 font-semibold text-[#4f46e5]">
               <PenTool className="h-3.5 w-3.5" />
               Pen Tool
             </span>
-            <span className="h-3 w-px bg-white/[0.10]" />
-            <span className="text-[#9aa2b1]">
+            <span className="h-3 w-px bg-slate-900/10" />
+            <span className="text-slate-600">
               {draftPoints.length === 0
                 ? "Click to place anchor · Drag for smooth curves"
                 : `${draftPoints.length} ${draftPoints.length === 1 ? "anchor" : "anchors"} · Click 1st point to close · Enter to finish`}
             </span>
             {draftPoints.length >= 2 && (
               <>
-                <span className="h-3 w-px bg-white/[0.10]" />
+                <span className="h-3 w-px bg-slate-900/10" />
                 {draftPoints.length >= 3 && (
                   <button
                     type="button"
                     onClick={() => commitPenPath(draftPoints, true)}
-                    className="rounded-md bg-[#5e72ff] px-2 py-0.5 text-[11px] font-medium text-white hover:bg-[#4e62ef] transition-colors"
+                    className="rounded-md bg-[#4f46e5] px-2 py-0.5 text-[11px] font-medium text-white transition-colors hover:bg-[#4338ca]"
                   >
                     Close Shape
                   </button>
@@ -677,7 +677,7 @@ export function VectorPenOverlay({ stageRef, zoom }: VectorPenOverlayProps) {
                 <button
                   type="button"
                   onClick={() => commitPenPath(draftPoints, false)}
-                  className="rounded-md border border-white/[0.12] bg-[#181b23] px-2 py-0.5 text-[11px] text-[#f2f4f8] hover:bg-[#202430] transition-colors"
+                  className="rounded-md border border-slate-900/12 bg-[#f5f6f9] px-2 py-0.5 text-[11px] font-medium text-slate-800 transition-colors hover:bg-slate-200/70"
                 >
                   Finish Open
                 </button>
@@ -689,7 +689,7 @@ export function VectorPenOverlay({ stageRef, zoom }: VectorPenOverlayProps) {
                 setDraftPoints([]);
                 setActiveTool("select");
               }}
-              className="ml-0.5 rounded-md p-1 text-[#9aa2b1] hover:bg-white/[0.08] hover:text-white transition-colors"
+              className="ml-0.5 rounded-md p-1 text-slate-500 transition-colors hover:bg-slate-900/[0.06] hover:text-slate-900"
               title="Cancel (Esc)"
             >
               <X className="h-3.5 w-3.5" />
@@ -697,19 +697,19 @@ export function VectorPenOverlay({ stageRef, zoom }: VectorPenOverlayProps) {
           </>
         ) : (
           <>
-            <span className="flex items-center gap-1.5 font-medium text-[#5e72ff]">
+            <span className="flex items-center gap-1.5 font-semibold text-[#4f46e5]">
               <CornerDownRight className="h-3.5 w-3.5" />
               Editing Vector Path
             </span>
-            <span className="h-3 w-px bg-white/[0.10]" />
-            <span className="text-[#9aa2b1]">
+            <span className="h-3 w-px bg-slate-900/10" />
+            <span className="text-slate-600">
               Click anchor to move · Double-click to toggle smooth
             </span>
-            <span className="h-3 w-px bg-white/[0.10]" />
+            <span className="h-3 w-px bg-slate-900/10" />
             <button
               type="button"
               onClick={toggleClosedLoop}
-              className="rounded-md border border-white/[0.10] bg-[#181b23] px-2 py-0.5 text-[11px] text-[#f2f4f8] hover:bg-[#202430] transition-colors"
+              className="rounded-md border border-slate-900/12 bg-[#f5f6f9] px-2 py-0.5 text-[11px] font-medium text-slate-800 transition-colors hover:bg-slate-200/70"
             >
               {(editingNode?.vector?.closed ?? true) ? "Closed" : "Open"}
             </button>
@@ -717,7 +717,7 @@ export function VectorPenOverlay({ stageRef, zoom }: VectorPenOverlayProps) {
               <button
                 type="button"
                 onClick={deleteSelectedAnchor}
-                className="flex items-center gap-1 rounded-md border border-white/[0.10] bg-[#181b23] px-2 py-0.5 text-[11px] text-red-400 hover:bg-red-500/15 transition-colors"
+                className="flex items-center gap-1 rounded-md border border-red-200 bg-red-50 px-2 py-0.5 text-[11px] font-medium text-red-600 transition-colors hover:bg-red-100"
                 title="Delete Anchor (Backspace)"
               >
                 <Trash2 className="h-3 w-3" />
@@ -727,7 +727,7 @@ export function VectorPenOverlay({ stageRef, zoom }: VectorPenOverlayProps) {
             <button
               type="button"
               onClick={() => setEditingVectorNodeId(null)}
-              className="flex items-center gap-1 rounded-md bg-[#5e72ff] px-2.5 py-0.5 text-[11px] font-medium text-white hover:bg-[#4e62ef] transition-colors"
+              className="flex items-center gap-1 rounded-md bg-[#4f46e5] px-2.5 py-0.5 text-[11px] font-medium text-white transition-colors hover:bg-[#4338ca]"
             >
               <Check className="h-3 w-3" />
               Done
@@ -745,7 +745,7 @@ export function VectorPenOverlay({ stageRef, zoom }: VectorPenOverlayProps) {
             <path
               d={bezierPointsToPathData(draftPoints, false)}
               fill="none"
-              stroke="#5e72ff"
+              stroke="#4f46e5"
               strokeWidth={1.75}
               strokeLinecap="round"
               strokeLinejoin="round"
@@ -756,8 +756,8 @@ export function VectorPenOverlay({ stageRef, zoom }: VectorPenOverlayProps) {
               <path
                 d={penRubberBandPath}
                 fill="none"
-                stroke="#5e72ff"
-                strokeOpacity={0.7}
+                stroke="#4f46e5"
+                strokeOpacity={0.75}
                 strokeWidth={1.25}
                 strokeDasharray="4 4"
               />
@@ -773,16 +773,16 @@ export function VectorPenOverlay({ stageRef, zoom }: VectorPenOverlayProps) {
                       y1={pt.y}
                       x2={pt.handleIn.x}
                       y2={pt.handleIn.y}
-                      stroke="#5e72ff"
-                      strokeOpacity={0.65}
+                      stroke="#4f46e5"
+                      strokeOpacity={0.7}
                       strokeWidth={1}
                     />
                     <circle
                       cx={pt.handleIn.x}
                       cy={pt.handleIn.y}
                       r={3.5}
-                      fill="#12141a"
-                      stroke="#5e72ff"
+                      fill="#ffffff"
+                      stroke="#4f46e5"
                       strokeWidth={1.5}
                     />
                   </>
@@ -794,16 +794,16 @@ export function VectorPenOverlay({ stageRef, zoom }: VectorPenOverlayProps) {
                       y1={pt.y}
                       x2={pt.handleOut.x}
                       y2={pt.handleOut.y}
-                      stroke="#5e72ff"
-                      strokeOpacity={0.65}
+                      stroke="#4f46e5"
+                      strokeOpacity={0.7}
                       strokeWidth={1}
                     />
                     <circle
                       cx={pt.handleOut.x}
                       cy={pt.handleOut.y}
                       r={3.5}
-                      fill="#12141a"
-                      stroke="#5e72ff"
+                      fill="#ffffff"
+                      stroke="#4f46e5"
                       strokeWidth={1.5}
                     />
                   </>
@@ -815,9 +815,9 @@ export function VectorPenOverlay({ stageRef, zoom }: VectorPenOverlayProps) {
                     cx={pt.x}
                     cy={pt.y}
                     r={9}
-                    fill="#5e72ff"
+                    fill="#4f46e5"
                     fillOpacity={0.18}
-                    stroke="#5e72ff"
+                    stroke="#4f46e5"
                     strokeWidth={1.5}
                   />
                 )}
@@ -829,8 +829,8 @@ export function VectorPenOverlay({ stageRef, zoom }: VectorPenOverlayProps) {
                   width={8}
                   height={8}
                   rx={pt.kind === "smooth" ? 4 : 1.5}
-                  fill={idx === draftPoints.length - 1 ? "#5e72ff" : "#ffffff"}
-                  stroke="#5e72ff"
+                  fill={idx === draftPoints.length - 1 ? "#4f46e5" : "#ffffff"}
+                  stroke="#4f46e5"
                   strokeWidth={1.5}
                 />
               </g>
@@ -848,8 +848,8 @@ export function VectorPenOverlay({ stageRef, zoom }: VectorPenOverlayProps) {
               width={nodeBox.width}
               height={nodeBox.height}
               fill="none"
-              stroke="#5e72ff"
-              strokeOpacity={0.28}
+              stroke="#4f46e5"
+              strokeOpacity={0.32}
               strokeWidth={1}
               strokeDasharray="3 3"
             />
@@ -858,7 +858,7 @@ export function VectorPenOverlay({ stageRef, zoom }: VectorPenOverlayProps) {
             <path
               d={bezierPointsToPathData(mappedEditPoints, editingNode?.vector?.closed ?? true)}
               fill="none"
-              stroke="#5e72ff"
+              stroke="#4f46e5"
               strokeWidth={1.5}
             />
 
@@ -875,7 +875,7 @@ export function VectorPenOverlay({ stageRef, zoom }: VectorPenOverlayProps) {
                         y1={pt.y}
                         x2={pt.handleIn.x}
                         y2={pt.handleIn.y}
-                        stroke="#5e72ff"
+                        stroke="#4f46e5"
                         strokeOpacity={0.75}
                         strokeWidth={1}
                       />
@@ -883,8 +883,8 @@ export function VectorPenOverlay({ stageRef, zoom }: VectorPenOverlayProps) {
                         cx={pt.handleIn.x}
                         cy={pt.handleIn.y}
                         r={4.2}
-                        fill="#0b0c0f"
-                        stroke="#5e72ff"
+                        fill="#ffffff"
+                        stroke="#4f46e5"
                         strokeWidth={1.6}
                         className="pointer-events-auto cursor-grab active:cursor-grabbing"
                         onPointerDown={(e) => {
@@ -906,7 +906,7 @@ export function VectorPenOverlay({ stageRef, zoom }: VectorPenOverlayProps) {
                         y1={pt.y}
                         x2={pt.handleOut.x}
                         y2={pt.handleOut.y}
-                        stroke="#5e72ff"
+                        stroke="#4f46e5"
                         strokeOpacity={0.75}
                         strokeWidth={1}
                       />
@@ -914,8 +914,8 @@ export function VectorPenOverlay({ stageRef, zoom }: VectorPenOverlayProps) {
                         cx={pt.handleOut.x}
                         cy={pt.handleOut.y}
                         r={4.2}
-                        fill="#0b0c0f"
-                        stroke="#5e72ff"
+                        fill="#ffffff"
+                        stroke="#4f46e5"
                         strokeWidth={1.6}
                         className="pointer-events-auto cursor-grab active:cursor-grabbing"
                         onPointerDown={(e) => {
@@ -936,8 +936,8 @@ export function VectorPenOverlay({ stageRef, zoom }: VectorPenOverlayProps) {
                     width={9}
                     height={9}
                     rx={pt.kind === "smooth" ? 4.5 : 1.5}
-                    fill={isSelected ? "#5e72ff" : "#ffffff"}
-                    stroke="#5e72ff"
+                    fill={isSelected ? "#4f46e5" : "#ffffff"}
+                    stroke="#4f46e5"
                     strokeWidth={1.75}
                     className="pointer-events-auto cursor-move"
                     onPointerDown={(e) => {

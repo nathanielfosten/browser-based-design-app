@@ -8,16 +8,16 @@ import type {
 export function createDefaultTokens(): DesignTokens {
   return {
     colors: [
-      { id: "c-canvas", name: "Canvas", cssVar: "--color-canvas", value: "#0B0C10", group: "surface" },
-      { id: "c-surface", name: "Surface", cssVar: "--color-surface", value: "#14161D", group: "surface" },
-      { id: "c-surface-2", name: "Surface Elevated", cssVar: "--color-surface-elevated", value: "#1C202B", group: "surface" },
-      { id: "c-text", name: "Text Primary", cssVar: "--color-text", value: "#F5F7FA", group: "text" },
-      { id: "c-text-muted", name: "Text Muted", cssVar: "--color-text-muted", value: "#9DA5B8", group: "text" },
-      { id: "c-accent", name: "Accent Indigo", cssVar: "--color-accent", value: "#6366F1", group: "accent" },
-      { id: "c-accent-hover", name: "Accent Hover", cssVar: "--color-accent-hover", value: "#4F46E5", group: "accent" },
-      { id: "c-emerald", name: "Emerald", cssVar: "--color-emerald", value: "#10B981", group: "status" },
-      { id: "c-amber", name: "Amber", cssVar: "--color-amber", value: "#F59E0B", group: "status" },
-      { id: "c-border", name: "Hairline Border", cssVar: "--color-border", value: "rgba(255, 255, 255, 0.10)", group: "border" },
+      { id: "c-canvas", name: "Canvas", cssVar: "--color-canvas", value: "#FFFFFF", group: "surface" },
+      { id: "c-surface", name: "Surface", cssVar: "--color-surface", value: "#F7F8FA", group: "surface" },
+      { id: "c-surface-2", name: "Surface Elevated", cssVar: "--color-surface-elevated", value: "#FFFFFF", group: "surface" },
+      { id: "c-text", name: "Text Primary", cssVar: "--color-text", value: "#0F172A", group: "text" },
+      { id: "c-text-muted", name: "Text Muted", cssVar: "--color-text-muted", value: "#475569", group: "text" },
+      { id: "c-accent", name: "Accent Indigo", cssVar: "--color-accent", value: "#4F46E5", group: "accent" },
+      { id: "c-accent-hover", name: "Accent Hover", cssVar: "--color-accent-hover", value: "#4338CA", group: "accent" },
+      { id: "c-emerald", name: "Emerald", cssVar: "--color-emerald", value: "#059669", group: "status" },
+      { id: "c-amber", name: "Amber", cssVar: "--color-amber", value: "#D97706", group: "status" },
+      { id: "c-border", name: "Hairline Border", cssVar: "--color-border", value: "rgba(15, 23, 42, 0.10)", group: "border" },
     ],
     typography: [
       {
@@ -99,9 +99,9 @@ export function createDefaultTokens(): DesignTokens {
       { id: "r-pill", name: "Radius Pill", cssVar: "--radius-pill", value: "999px" },
     ],
     shadows: [
-      { id: "sh-sm", name: "Shadow SM", cssVar: "--shadow-sm", value: "0 2px 10px rgba(0,0,0,0.28)" },
-      { id: "sh-card", name: "Shadow Card", cssVar: "--shadow-card", value: "0 16px 40px rgba(0,0,0,0.42)" },
-      { id: "sh-glow", name: "Accent Glow", cssVar: "--shadow-glow", value: "0 0 32px rgba(99,102,241,0.35)" },
+      { id: "sh-sm", name: "Shadow SM", cssVar: "--shadow-sm", value: "0 1px 3px rgba(15,23,42,0.06), 0 1px 2px rgba(15,23,42,0.04)" },
+      { id: "sh-card", name: "Shadow Card", cssVar: "--shadow-card", value: "0 12px 32px rgba(15,23,42,0.08), 0 2px 6px rgba(15,23,42,0.04)" },
+      { id: "sh-glow", name: "Accent Glow", cssVar: "--shadow-glow", value: "0 6px 20px rgba(79,70,229,0.22)" },
     ],
   };
 }
@@ -129,11 +129,12 @@ function addBtnVariant(
     variant === "Primary"
       ? "var(--color-accent-hover)"
       : variant === "Secondary"
-        ? "#262B3A"
-        : "rgba(255,255,255,0.06)";
+        ? "#EEF0F6"
+        : "rgba(15,23,42,0.05)";
+  const textColor = variant === "Primary" ? "#FFFFFF" : "var(--color-text)";
   const borderWidth = variant === "Primary" ? 0 : 1;
   const borderColor =
-    variant === "Secondary" ? "var(--color-border)" : "rgba(255,255,255,0.14)";
+    variant === "Secondary" ? "var(--color-border)" : "rgba(15,23,42,0.14)";
   const boxShadow = variant === "Primary" ? "var(--shadow-glow)" : undefined;
 
   nodes[rootId] = {
@@ -157,7 +158,7 @@ function addBtnVariant(
     },
     styles: {
       background: bg,
-      color: "var(--color-text)",
+      color: textColor,
       borderRadius: "var(--radius-pill)",
       borderWidth,
       borderColor,
@@ -167,13 +168,13 @@ function addBtnVariant(
     stateStyles: {
       hover: {
         background: hoverBg,
-        borderColor: variant === "Primary" ? undefined : "rgba(255,255,255,0.28)",
+        borderColor: variant === "Primary" ? undefined : "rgba(15,23,42,0.24)",
       },
       active: {
         opacity: 0.88,
       },
       focus: {
-        boxShadow: "0 0 0 3px rgba(99,102,241,0.45)",
+        boxShadow: "0 0 0 3px rgba(79,70,229,0.28)",
       },
     },
   };
@@ -187,7 +188,7 @@ function addBtnVariant(
     boundPropKey: "label",
     sizing: { widthMode: "hug", heightMode: "hug" },
     positioning: { mode: "flow" },
-    styles: { color: "var(--color-text)" },
+    styles: { color: textColor },
     text: {
       content: "Get Started",
       style: {
@@ -246,15 +247,15 @@ export function createStarterProject(id = "proj-kinetic-studio"): DesignDocument
     const textId = `cmp_badge_${tone.toLowerCase()}_text`;
     const bg =
       tone === "Accent"
-        ? "rgba(99, 102, 241, 0.16)"
+        ? "rgba(79, 70, 229, 0.10)"
         : tone === "Emerald"
-          ? "rgba(16, 185, 129, 0.16)"
-          : "rgba(255, 255, 255, 0.06)";
+          ? "rgba(5, 150, 105, 0.10)"
+          : "rgba(15, 23, 42, 0.05)";
     const color =
       tone === "Accent"
-        ? "#A5B4FC"
+        ? "#4338CA"
         : tone === "Emerald"
-          ? "#6EE7B7"
+          ? "#047857"
           : "var(--color-text-muted)";
     const dotColor =
       tone === "Accent"
@@ -599,7 +600,7 @@ export function createStarterProject(id = "proj-kinetic-studio"): DesignDocument
       wrap: false,
     },
     styles: {
-      background: "rgba(11, 12, 16, 0.78)",
+      background: "rgba(255, 255, 255, 0.86)",
       backdropBlur: 14,
       borderWidth: 1,
       borderColor: "var(--color-border)",
@@ -769,7 +770,7 @@ export function createStarterProject(id = "proj-kinetic-studio"): DesignDocument
     },
     styles: {
       backgroundGradient:
-        "radial-gradient(ellipse 80% 60% at 50% 0%, rgba(99,102,241,0.18), transparent 70%)",
+        "radial-gradient(ellipse 80% 60% at 50% 0%, rgba(79,70,229,0.08), transparent 70%)",
     },
   };
 

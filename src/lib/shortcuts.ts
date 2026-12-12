@@ -48,7 +48,8 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
     items: [
       { keys: ["⌘", "K"], label: "Command Palette" },
       { keys: ["⌥", "1"], label: "AI Studio Panel" },
-      { keys: ["⌥", "2"], label: "Layers & Pages Panel" },
+      { keys: ["⌥", "2"], label: "Pages & Layers Panel" },
+      { keys: ["⌥", "3"], label: "Components Library Panel" },
       { keys: ["⇧", "1"], label: "Zoom to Fit Artboards" },
       { keys: ["⌘", "0"], label: "Zoom to 100%" },
       { keys: ["Esc"], label: "Exit Mode / Close Modal / Select Tool" },
@@ -207,7 +208,7 @@ export function useStudioShortcuts() {
       // Everything below is ignored while typing inside inputs / textareas / contentEditable
       if (inEditable) return;
 
-      // Alt+1 / Alt+2: Left sidebar tabs (use e.code since macOS Option changes e.key)
+      // Alt+1 / Alt+2 / Alt+3: Left sidebar tabs (use e.code since macOS Option changes e.key)
       if (alt && !meta && !shift && code === "Digit1") {
         e.preventDefault();
         store.setLeftTab("ai");
@@ -215,7 +216,12 @@ export function useStudioShortcuts() {
       }
       if (alt && !meta && !shift && code === "Digit2") {
         e.preventDefault();
-        store.setLeftTab("layers");
+        store.setLeftTab("pages");
+        return;
+      }
+      if (alt && !meta && !shift && code === "Digit3") {
+        e.preventDefault();
+        store.setLeftTab("components");
         return;
       }
 

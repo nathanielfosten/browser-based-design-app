@@ -147,43 +147,43 @@ export function AISettingsModal() {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 backdrop-blur-xs p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/35 backdrop-blur-xs p-4"
       onMouseDown={() => setModalOpen("aiSettingsOpen", false)}
     >
       <form
         onSubmit={handleSave}
         onMouseDown={(e) => e.stopPropagation()}
-        className="w-full max-w-[520px] max-h-[90vh] flex flex-col rounded-2xl bg-[#12141a] border border-white/[0.12] shadow-2xl overflow-hidden"
+        className="w-full max-w-[520px] max-h-[90vh] flex flex-col rounded-2xl bg-white border border-slate-900/12 shadow-2xl overflow-hidden"
       >
         {/* Header */}
-        <div className="flex items-center justify-between px-5 py-3.5 border-b border-white/[0.08] shrink-0">
+        <div className="flex items-center justify-between px-5 py-3.5 bg-white border-b border-slate-900/10 shrink-0">
           <div className="flex items-center gap-2.5">
-            <div className="w-7 h-7 rounded-lg bg-[#5e72ff]/15 border border-[#5e72ff]/30 flex items-center justify-center text-[#8b9bff]">
+            <div className="w-7 h-7 rounded-lg bg-indigo-50 border border-indigo-200/80 flex items-center justify-center text-indigo-600">
               <Sparkles className="w-4 h-4" />
             </div>
             <div>
-              <h2 className="text-[13px] font-semibold text-[#f2f4f8]">
+              <h2 className="text-[13px] font-semibold text-slate-900">
                 AI Studio Provider Settings
               </h2>
-              <p className="text-[11px] text-[#7c8598]">
-                Run your local Qwen model via Ollama / LM Studio, or bring a cloud key
+              <p className="text-[11px] text-slate-500">
+                Run your local Qwen model via Apple MLX, Ollama, or LM Studio, or bring a cloud key
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={() => setModalOpen("aiSettingsOpen", false)}
-            className="p-1.5 rounded-lg text-[#9aa2b1] hover:text-white hover:bg-white/[0.06] cursor-pointer"
+            className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-[#F3F4F7] transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Body */}
-        <div className="p-5 space-y-4 overflow-y-auto">
+        <div className="p-5 space-y-4 overflow-y-auto bg-white">
           {/* Provider Selector */}
           <div className="space-y-1.5">
-            <label className="text-[10px] font-semibold uppercase tracking-wider text-[#9aa2b1]">
+            <label className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
               Provider
             </label>
             <div className="grid grid-cols-1 gap-1.5">
@@ -196,35 +196,35 @@ export function AISettingsModal() {
                     onClick={() => setProvider(p.id)}
                     className={`flex items-center justify-between px-3 py-2 rounded-xl border text-left transition-colors cursor-pointer ${
                       selected
-                        ? "bg-[#5e72ff]/15 border-[#5e72ff]/50 text-white"
-                        : "bg-[#181b23]/70 border-white/[0.07] text-[#c7cdd9] hover:border-white/[0.14]"
+                        ? "bg-indigo-50/75 border-indigo-500/45 text-slate-900 ring-1 ring-indigo-500/15"
+                        : "bg-white border-slate-900/10 text-slate-800 hover:bg-[#F3F4F7]/65 hover:border-slate-900/18"
                     }`}
                   >
                     <div className="pr-2">
                       <div className="flex items-center gap-2">
-                        <span className="text-[12px] font-medium">{p.name}</span>
+                        <span className="text-[12px] font-medium text-slate-900">{p.name}</span>
                         {p.id === "local-qwen" && (
                           <span
-                            className={`inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[9px] font-mono ${
+                            className={`inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[9px] font-mono border ${
                               discovery?.best
-                                ? "bg-emerald-500/15 text-emerald-300 border border-emerald-500/30"
-                                : "bg-amber-500/12 text-amber-300 border border-amber-500/25"
+                                ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                : "bg-amber-50 text-amber-700 border-amber-200"
                             }`}
                           >
                             <span
                               className={`w-1.5 h-1.5 rounded-full ${
-                                discovery?.best ? "bg-emerald-400" : "bg-amber-400"
+                                discovery?.best ? "bg-emerald-500" : "bg-amber-500"
                               }`}
                             />
                             {discovery?.best ? "Online" : "Start Server"}
                           </span>
                         )}
                       </div>
-                      <div className="text-[10px] text-[#848c9d]">{p.desc}</div>
+                      <div className="text-[10px] text-slate-500">{p.desc}</div>
                     </div>
                     <span
                       className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center shrink-0 ${
-                        selected ? "border-[#5e72ff] bg-[#5e72ff]" : "border-white/[0.2]"
+                        selected ? "border-indigo-600 bg-indigo-600" : "border-slate-300 bg-white"
                       }`}
                     >
                       {selected && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
@@ -237,17 +237,17 @@ export function AISettingsModal() {
 
           {/* Local Qwen Endpoint + Auto-Detection */}
           {isLocalQwen && (
-            <div className="space-y-3 rounded-xl border border-white/[0.08] bg-[#0e1016] p-3.5">
+            <div className="space-y-3 rounded-xl border border-slate-900/10 bg-[#F3F4F7] p-3.5">
               <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-[#9aa2b1]">
-                  <Server className="w-3 h-3 text-[#5e72ff]" />
+                <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-600">
+                  <Server className="w-3 h-3 text-indigo-600" />
                   <span>Local OpenAI-Compatible Endpoint</span>
                 </div>
                 <button
                   type="button"
                   onClick={() => void probeLocalServers(baseUrl)}
                   disabled={probing}
-                  className="inline-flex items-center gap-1 rounded-md border border-white/[0.10] bg-[#181b23] px-2 py-1 text-[10px] font-medium text-[#d4d8e4] hover:border-white/[0.2] hover:text-white cursor-pointer disabled:opacity-50"
+                  className="inline-flex items-center gap-1 rounded-md border border-slate-900/12 bg-white px-2 py-1 text-[10px] font-medium text-slate-700 hover:border-slate-900/22 hover:text-slate-900 shadow-2xs cursor-pointer disabled:opacity-50 transition-colors"
                 >
                   <RefreshCw className={`w-3 h-3 ${probing ? "animate-spin" : ""}`} />
                   {probing ? "Scanning…" : "Detect Models"}
@@ -261,7 +261,7 @@ export function AISettingsModal() {
                   value={baseUrl}
                   onChange={(e) => setBaseUrl(e.target.value)}
                   placeholder="http://127.0.0.1:8089/v1"
-                  className="w-full px-3 py-2 rounded-lg bg-[#0b0c0f] border border-white/[0.10] focus:border-[#5e72ff]/60 text-[12px] font-mono text-[#f2f4f8] placeholder-[#666e7e] focus:outline-none"
+                  className="w-full px-3 py-2 rounded-lg bg-white border border-slate-900/12 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/15 text-[12px] font-mono text-slate-900 placeholder-slate-400 focus:outline-none"
                 />
                 <div className="flex flex-wrap gap-1.5">
                   <button
@@ -272,8 +272,8 @@ export function AISettingsModal() {
                     }}
                     className={`rounded-md border px-2 py-0.5 font-mono text-[10px] cursor-pointer transition-colors ${
                       baseUrl.includes("8089")
-                        ? "border-emerald-500/50 bg-emerald-500/15 text-emerald-200"
-                        : "border-white/[0.08] bg-[#181b23] text-[#9aa2b1] hover:text-white"
+                        ? "border-emerald-200 bg-emerald-50 text-emerald-700 font-medium"
+                        : "border-slate-900/10 bg-white text-slate-600 hover:text-slate-900 hover:border-slate-900/20"
                     }`}
                   >
                     Apple MLX (:8089)
@@ -286,8 +286,8 @@ export function AISettingsModal() {
                     }}
                     className={`rounded-md border px-2 py-0.5 font-mono text-[10px] cursor-pointer transition-colors ${
                       baseUrl.includes("11434")
-                        ? "border-[#5e72ff]/50 bg-[#5e72ff]/15 text-[#b4c0ff]"
-                        : "border-white/[0.08] bg-[#181b23] text-[#9aa2b1] hover:text-white"
+                        ? "border-indigo-200 bg-indigo-50 text-indigo-700 font-medium"
+                        : "border-slate-900/10 bg-white text-slate-600 hover:text-slate-900 hover:border-slate-900/20"
                     }`}
                   >
                     Ollama (:11434)
@@ -300,8 +300,8 @@ export function AISettingsModal() {
                     }}
                     className={`rounded-md border px-2 py-0.5 font-mono text-[10px] cursor-pointer transition-colors ${
                       baseUrl.includes("1234")
-                        ? "border-[#5e72ff]/50 bg-[#5e72ff]/15 text-[#b4c0ff]"
-                        : "border-white/[0.08] bg-[#181b23] text-[#9aa2b1] hover:text-white"
+                        ? "border-indigo-200 bg-indigo-50 text-indigo-700 font-medium"
+                        : "border-slate-900/10 bg-white text-slate-600 hover:text-slate-900 hover:border-slate-900/20"
                     }`}
                   >
                     LM Studio (:1234)
@@ -311,7 +311,7 @@ export function AISettingsModal() {
 
               {/* Detected Live Models or Installed Qwen Presets */}
               <div className="space-y-1.5">
-                <div className="text-[10px] font-medium text-[#848c9d]">
+                <div className="text-[10px] font-medium text-slate-500">
                   {liveModels.length > 0
                     ? "Detected live models on this Mac:"
                     : "Your installed local Qwen presets (click to select):"}
@@ -328,11 +328,11 @@ export function AISettingsModal() {
                           }}
                           className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-1 font-mono text-[10px] cursor-pointer transition-colors ${
                             model === item.model
-                              ? "border-emerald-500/50 bg-emerald-500/15 text-emerald-200"
-                              : "border-white/[0.08] bg-[#181b23] text-[#c7cdd9] hover:border-white/[0.2]"
+                              ? "border-emerald-200 bg-emerald-50 text-emerald-700 font-medium"
+                              : "border-slate-900/10 bg-white text-slate-700 hover:border-slate-900/20 hover:text-slate-900"
                           }`}
                         >
-                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
                           <span>{item.model}</span>
                         </button>
                       ))
@@ -346,8 +346,8 @@ export function AISettingsModal() {
                           }}
                           className={`rounded-md border px-2 py-1 font-mono text-[10px] cursor-pointer transition-colors ${
                             model === preset.model
-                              ? "border-[#5e72ff]/50 bg-[#5e72ff]/15 text-[#c7d0ff]"
-                              : "border-white/[0.08] bg-[#181b23] text-[#9aa2b1] hover:text-white"
+                              ? "border-indigo-200 bg-indigo-50 text-indigo-700 font-medium"
+                              : "border-slate-900/10 bg-white text-slate-600 hover:text-slate-900 hover:border-slate-900/20"
                           }`}
                         >
                           {preset.label}
@@ -361,7 +361,7 @@ export function AISettingsModal() {
           {/* Model Override */}
           {provider !== "local" && (
             <div className="space-y-1.5">
-              <label className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-[#9aa2b1]">
+              <label className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
                 <Cpu className="w-3 h-3" />
                 <span>{isLocalQwen ? "Qwen Model ID" : "Model Override (Optional)"}</span>
               </label>
@@ -370,7 +370,7 @@ export function AISettingsModal() {
                 value={model}
                 onChange={(e) => setModel(e.target.value)}
                 placeholder={activeProviderMeta.modelPlaceholder}
-                className="w-full px-3 py-2 rounded-lg bg-[#0b0c0f] border border-white/[0.10] focus:border-[#5e72ff]/60 text-[12px] font-mono text-[#f2f4f8] placeholder-[#666e7e] focus:outline-none"
+                className="w-full px-3 py-2 rounded-lg bg-[#F3F4F7] focus:bg-white border border-slate-900/10 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/15 text-[12px] font-mono text-slate-900 placeholder-slate-400 focus:outline-none"
               />
             </div>
           )}
@@ -379,7 +379,7 @@ export function AISettingsModal() {
           {showCloudKey && (
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
-                <label className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-[#9aa2b1]">
+                <label className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
                   <KeyRound className="w-3 h-3" />
                   <span>API Key (BYOK)</span>
                 </label>
@@ -387,7 +387,7 @@ export function AISettingsModal() {
                   <button
                     type="button"
                     onClick={() => setApiKey("")}
-                    className="text-[10px] text-[#9aa2b1] hover:text-[#ef4444] cursor-pointer"
+                    className="text-[10px] text-slate-500 hover:text-red-600 cursor-pointer"
                   >
                     Clear key
                   </button>
@@ -400,12 +400,12 @@ export function AISettingsModal() {
                   onChange={(e) => setApiKey(e.target.value)}
                   placeholder="sk-ant-… / AIza… / sk-…"
                   autoComplete="off"
-                  className="w-full pl-3 pr-9 py-2 rounded-lg bg-[#0b0c0f] border border-white/[0.10] focus:border-[#5e72ff]/60 text-[12px] font-mono text-[#f2f4f8] placeholder-[#666e7e] focus:outline-none"
+                  className="w-full pl-3 pr-9 py-2 rounded-lg bg-[#F3F4F7] focus:bg-white border border-slate-900/10 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/15 text-[12px] font-mono text-slate-900 placeholder-slate-400 focus:outline-none"
                 />
                 <button
                   type="button"
                   onClick={() => setShowKey((v) => !v)}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#7c8598] hover:text-white cursor-pointer"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
                 >
                   {showKey ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                 </button>
@@ -414,29 +414,31 @@ export function AISettingsModal() {
           )}
 
           {/* Local privacy guarantee */}
-          <div className="flex items-start gap-2 px-3 py-2.5 rounded-xl bg-[#181b23]/60 border border-white/[0.06] text-[11px] text-[#8b93a5]">
-            <ShieldCheck className="w-4 h-4 text-[#22c55e] shrink-0 mt-0.5" />
+          <div className="flex items-start gap-2 px-3 py-2.5 rounded-xl bg-emerald-50/70 border border-emerald-200/80 text-[11px] text-slate-600">
+            <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
             <span>
               Local Qwen requests stay 100% on your Mac via{" "}
-              <code className="font-mono text-[#c7cdd9]">127.0.0.1</code>. If Ollama or
-              LM Studio isn&apos;t running yet, Atelier gracefully falls back to the built-in
-              Local Studio Engine.
+              <code className="font-mono text-[10.5px] px-1 py-0.5 rounded bg-white border border-emerald-200 text-slate-800">
+                127.0.0.1
+              </code>
+              . If Apple MLX, Ollama, or LM Studio isn&apos;t running yet, Atelier gracefully falls
+              back to the built-in Local Studio Engine.
             </span>
           </div>
         </div>
 
         {/* Footer */}
-        <div className="px-5 py-3 border-t border-white/[0.08] bg-[#0e1015] flex items-center justify-end gap-2 shrink-0">
+        <div className="px-5 py-3 border-t border-slate-900/10 bg-[#F3F4F7] flex items-center justify-end gap-2 shrink-0">
           <button
             type="button"
             onClick={() => setModalOpen("aiSettingsOpen", false)}
-            className="px-3 py-1.5 rounded-lg bg-[#181b23] hover:bg-[#202430] border border-white/[0.08] text-[11px] font-medium text-[#c7cdd9] cursor-pointer"
+            className="px-3 py-1.5 rounded-lg bg-white hover:bg-slate-50 border border-slate-900/12 text-[11px] font-medium text-slate-700 shadow-2xs cursor-pointer transition-colors"
           >
             Cancel
           </button>
           <button
             type="submit"
-            className="px-3.5 py-1.5 rounded-lg bg-[#5e72ff] hover:bg-[#4e61f0] text-[11px] font-medium text-white shadow-sm cursor-pointer"
+            className="px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-[11px] font-medium text-white shadow-xs cursor-pointer transition-colors"
           >
             Save Settings
           </button>

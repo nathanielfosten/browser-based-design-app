@@ -2,9 +2,13 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import {
+  ArrowLeftRight,
   ArrowUp,
   Check,
+  Diamond,
+  FileText,
   Layers,
+  MessageSquare,
   RotateCcw,
   Settings2,
   Sparkles,
@@ -13,12 +17,44 @@ import {
 import { useStudioStore } from "@/store/studio-store";
 import type { AIExplorationResult } from "@/lib/ai-variations";
 
-const STARTER_PROMPTS = [
+type ChatMode = "auto" | "ask" | "create";
+type TargetKind = "page" | "component";
+
+type AIChatApiResponse =
+  | {
+      kind: "reply";
+      assistantMessage: string;
+      provider?: string;
+    }
+  | ({
+      kind?: "variations";
+    } & AIExplorationResult);
+
+export interface AIStudioChatProps {
+  forcedTarget?: TargetKind | null;
+  onConsumeForcedTarget?: () => void;
+}
+
+const PAGE_STARTER_PROMPTS = [
   "3-tier pricing section",
   "Editorial hero redesign",
   "Testimonial Bento grid",
-  "SaaS feature showcase",
-  "Newsletter CTA banner",
+  "What font is this hero using?",
+  "Explain my token system",
+];
+
+const COMPONENT_STARTER_PROMPTS = [
+  "Primary & ghost button component",
+  "Status badge pill component",
+  "KPI metric card component",
+  "Modal dialog component",
+];
+
+const ASK_STARTER_PROMPTS = [
+  "What font is this hero using?",
+  "Explain my token system",
+  "How should I improve contrast here?",
+  "Why are they scrollable?",
 ];
 
 function formatProviderBadge(
@@ -27,7 +63,8 @@ function formatProviderBadge(
   model?: string
 ): { label: string; isExternal: boolean } {
   if (provider === "local-qwen") {
-    const short = (model?.trim() || "qwen4-35b-a3b").split("/").pop() ?? "qwen4-35b-a3b";
+    const short =
+      (model?.trim() || "qwen4-35b-a3b").split("/").pop() ?? "qwen4-35b-a3b";
     return { label: `MLX · ${short.replace(/:latest$/, "")}`, isExternal: true };
   }
   if (provider === "local") return { label: "Local Studio", isExternal: false };
@@ -42,7 +79,41 @@ function formatProviderBadge(
   return { label: "Auto · Local Qwen", isExternal: false };
 }
 
-export function AIStudioChat() {
+function renderFormattedMessage(content: string, isUser: boolean) {
+  const tokens = content.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
+  return tokens.map((part, idx) => {
+    if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
+      return (
+        <strong
+          key={idx}
+          className={isUser ? "font-semibold text-white" : "font-semibold text-[#111827]"}
+        >
+          {part.slice(2, -2)}
+        </strong>
+      );
+    }
+    if (part.startsWith("`") && part.endsWith("`") && part.length > 2) {
+      return (
+        <code
+          key={idx}
+          className={
+            isUser
+              ? "px-1 py-0.5 rounded bg-white/15 font-mono text-[11px]"
+              : "px-1 py-0.5 rounded bg-slate-900/[0.06] text-[#374151] font-mono text-[11px]"
+          }
+        >
+          {part.slice(1, -1)}
+        </code>
+      );
+    }
+    return <React.Fragment key={idx}>{part}</React.Fragment>;
+  });
+}
+
+export function AIStudioChat({
+  forcedTarget,
+  onConsumeForcedTarget,
+}: AIStudioChatProps) {
   const doc = useStudioStore((s) => s.doc);
   const activeSpace = useStudioStore((s) => s.activeSpace);
   const activePageId = useStudioStore((s) => s.activePageId);
@@ -61,8 +132,15 @@ export function AIStudioChat() {
   const showToast = useStudioStore((s) => s.showToast);
 
   const [input, setInput] = useState("");
+  const [mode, setMode] = useState<ChatMode>("auto");
+  const [targetKind, setTargetKind] = useState<TargetKind>(() =>
+    activeSpace === "components" ? "component" : "page"
+  );
+  const [busyLabel, setBusyLabel] = useState("Thinking…");
+
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const skipNextSpaceSyncRef = useRef(false);
 
   const activePage = doc.pages.find((p) => p.id === activePageId) ?? doc.pages[0];
   const primarySelectedId = selectedNodeIds[0] ?? null;
@@ -78,6 +156,30 @@ export function AIStudioChat() {
   const typeCount = doc.tokens.typography.length;
   const componentCount = Object.keys(doc.components).length;
 
+  // Sync Target Switcher Pill automatically whenever user switches Spaces (Pages <-> Components)
+  useEffect(() => {
+    if (skipNextSpaceSyncRef.current) {
+      skipNextSpaceSyncRef.current = false;
+      return;
+    }
+    if (activeSpace === "components") {
+      setTargetKind("component");
+    } else if (activeSpace === "pages") {
+      setTargetKind("page");
+    }
+  }, [activeSpace]);
+
+  // Honor "+ AI Component" jump from ComponentsPanel
+  useEffect(() => {
+    if (!forcedTarget) return;
+    setTargetKind(forcedTarget);
+    if (forcedTarget === "component") {
+      setMode("create");
+    }
+    textareaRef.current?.focus();
+    onConsumeForcedTarget?.();
+  }, [forcedTarget, onConsumeForcedTarget]);
+
   useEffect(() => {
     const el = scrollRef.current;
     if (el) {
@@ -89,7 +191,20 @@ export function AIStudioChat() {
     const promptText = (overridePrompt ?? input).trim();
     if (!promptText || isAiGenerating) return;
 
+    const recentHistory = doc.chatHistory
+      .slice(-8)
+      .map((m) => ({ role: m.role, content: m.content }));
+
     setInput("");
+    setBusyLabel(
+      mode === "ask"
+        ? "Answering from live studio context…"
+        : mode === "create"
+          ? targetKind === "component"
+            ? "Art-directing 3 component variations…"
+            : "Art-directing 3 Auto Layout variations…"
+          : "Thinking with Atelier AI…"
+    );
     setIsAiGenerating(true);
 
     const userMsgId = `msg_${Math.random().toString(36).slice(2, 9)}`;
@@ -116,9 +231,13 @@ export function AIStudioChat() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           prompt: promptText,
+          mode,
+          targetKind,
+          recentHistory,
           context: {
-            space: activeSpace,
+            space: targetKind === "component" ? "components" : activeSpace,
             pageId: activePage?.id ?? activePageId,
+            pageName: activePage?.name ?? "Home",
             targetParentId,
             replaceNodeId: null,
             selectedNode,
@@ -133,27 +252,48 @@ export function AIStudioChat() {
         throw new Error(`Request failed (${res.status})`);
       }
 
-      const data = (await res.json()) as AIExplorationResult;
+      const data = (await res.json()) as AIChatApiResponse;
 
+      // Conversational reply branch: append message only, ZERO canvas mutations!
+      if (data.kind === "reply" || !("exploration" in data) || !data.exploration) {
+        addChatMessage({
+          id: `msg_${Math.random().toString(36).slice(2, 9)}`,
+          role: "assistant",
+          content: data.assistantMessage || "Here's what I see in your studio.",
+          createdAt: new Date().toISOString(),
+          provider: data.provider || providerBadge.label,
+        });
+        return;
+      }
+
+      // Design variations branch: register exploration + display side-by-side strip on canvas
       if (data.exploration && data.nodes) {
         if (activeSpace !== "pages") {
+          skipNextSpaceSyncRef.current = true;
           setActiveSpace("pages");
         }
         registerExploration(data.exploration, data.nodes, data.components);
       }
 
+      const isComponentExp = data.exploration.targetSpace === "components";
       addChatMessage({
         id: `msg_${Math.random().toString(36).slice(2, 9)}`,
         role: "assistant",
         content:
           data.assistantMessage ||
-          "Generated 3 token-bound Auto Layout variations for side-by-side comparison.",
+          (isComponentExp
+            ? "Generated 3 reusable component directions. Pick a winner to promote it into your Components Library."
+            : "Generated 3 token-bound Auto Layout variations for side-by-side comparison."),
         createdAt: new Date().toISOString(),
         explorationId: data.exploration?.id,
         provider: data.provider || providerBadge.label,
       });
 
-      showToast("Generated 3 variations on canvas");
+      showToast(
+        isComponentExp
+          ? "Generated 3 component variations on canvas"
+          : "Generated 3 variations on canvas"
+      );
     } catch {
       addChatMessage({
         id: `msg_${Math.random().toString(36).slice(2, 9)}`,
@@ -183,55 +323,98 @@ export function AIStudioChat() {
         ? "Components Library"
         : "Design System";
 
+  const starterChips =
+    mode === "ask"
+      ? ASK_STARTER_PROMPTS
+      : targetKind === "component"
+        ? COMPONENT_STARTER_PROMPTS
+        : PAGE_STARTER_PROMPTS;
+
+  const placeholderText =
+    mode === "ask"
+      ? "Ask about layout, typography, contrast, or tokens…"
+      : mode === "create"
+        ? targetKind === "component"
+          ? "Describe a reusable component to generate 3 variations…"
+          : "Describe a section to generate 3 Auto Layout variations…"
+        : "Ask a question or describe a section/component to build…";
+
   return (
-    <div className="flex flex-col flex-1 min-h-0 bg-[#12141a] text-[#f2f4f8]">
-      {/* Provider Status Header */}
-      <div className="flex items-center justify-between px-3 py-2 border-b border-white/[0.08]">
-        <div className="flex items-center gap-2 min-w-0">
-          <span
-            className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium border ${
-              providerBadge.isExternal
-                ? "bg-[#5e72ff]/15 text-[#9aa8ff] border-[#5e72ff]/35"
-                : "bg-[#181b23] text-[#c7cdd9] border-white/[0.08]"
+    <div className="flex flex-col flex-1 min-h-0 bg-white text-[#111827]">
+      {/* Top Context Bar: Provider Pill + Settings Gear + Target Switcher */}
+      <div className="px-3 py-2 border-b border-slate-900/10 space-y-2 bg-white">
+        {/* Row 1: Provider Status + Settings */}
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <span
+              className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium border truncate ${
+                providerBadge.isExternal
+                  ? "bg-[#4F46E5]/[0.08] text-[#4338CA] border-[#4F46E5]/20"
+                  : "bg-[#F4F5F8] text-[#374151] border-slate-900/10"
+              }`}
+            >
+              <span
+                className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                  isAiGenerating
+                    ? "bg-[#D97706] animate-pulse"
+                    : providerBadge.isExternal
+                      ? "bg-[#4F46E5]"
+                      : "bg-emerald-500"
+                }`}
+              />
+              <span className="truncate">{providerBadge.label}</span>
+            </span>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setModalOpen("aiSettingsOpen", true)}
+            title="AI Provider Settings (BYOK / Local MLX)"
+            className="p-1.5 rounded-md text-[#6B7280] hover:text-[#111827] hover:bg-[#F4F5F8] transition-colors cursor-pointer shrink-0"
+          >
+            <Settings2 className="w-3.5 h-3.5" />
+          </button>
+        </div>
+
+        {/* Row 2: Target Switcher Pill (Page vs New Component) */}
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() =>
+              setTargetKind((prev) => (prev === "page" ? "component" : "page"))
+            }
+            title="Click to switch generation target between active Page and Reusable Components Library"
+            className={`flex-1 flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-lg border text-[11px] font-medium transition-all cursor-pointer min-w-0 ${
+              targetKind === "component"
+                ? "bg-[#9333EA]/[0.08] hover:bg-[#9333EA]/[0.12] border-[#9333EA]/25 text-[#7E22CE]"
+                : "bg-[#4F46E5]/[0.08] hover:bg-[#4F46E5]/[0.12] border-[#4F46E5]/25 text-[#4338CA]"
             }`}
           >
-            <span
-              className={`w-1.5 h-1.5 rounded-full ${
-                isAiGenerating
-                  ? "bg-[#f59e0b] animate-pulse"
-                  : providerBadge.isExternal
-                    ? "bg-[#5e72ff]"
-                    : "bg-[#22c55e]"
-              }`}
-            />
-            {providerBadge.label}
-          </span>
-          <span className="text-[10px] text-[#666e7e] font-mono uppercase tracking-wider truncate">
-            3× Variations
-          </span>
+            <span className="inline-flex items-center gap-1.5 min-w-0">
+              {targetKind === "component" ? (
+                <Diamond className="w-3.5 h-3.5 shrink-0 fill-[#9333EA]/20" />
+              ) : (
+                <FileText className="w-3.5 h-3.5 shrink-0" />
+              )}
+              <span className="truncate">
+                {targetKind === "component"
+                  ? "Target: New Component"
+                  : `Target: Page (${activePage?.name ?? "Home"})`}
+              </span>
+            </span>
+            <ArrowLeftRight className="w-3 h-3 opacity-65 shrink-0" />
+          </button>
         </div>
-        <button
-          type="button"
-          onClick={() => setModalOpen("aiSettingsOpen", true)}
-          title="AI Provider Settings (BYOK)"
-          className="p-1.5 rounded-md text-[#9aa2b1] hover:text-[#f2f4f8] hover:bg-white/[0.06] transition-colors cursor-pointer"
-        >
-          <Settings2 className="w-3.5 h-3.5" />
-        </button>
-      </div>
 
-      {/* Context Strip: @Selection + Active Design System */}
-      <div className="px-3 py-2 border-b border-white/[0.08] bg-[#0e1015]/60 flex flex-col gap-1.5">
-        <div className="flex items-center gap-1.5 min-w-0">
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#5e72ff]/15 border border-[#5e72ff]/30 text-[#9aa8ff] text-[11px] font-medium truncate max-w-full">
-            <span className="opacity-75">@</span>
+        {/* Row 3: Active Selection + Token/Component Telemetry */}
+        <div className="flex items-center justify-between gap-2 text-[10px] text-[#6B7280] tabular-nums">
+          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#F4F5F8] border border-slate-900/[0.07] text-[#374151] font-medium truncate max-w-[54%]">
+            <span className="text-[#4F46E5]">@</span>
             <span className="truncate">{contextLabel}</span>
           </span>
-        </div>
-        <div className="flex items-center gap-1.5 text-[10px] text-[#848c9d] tabular-nums">
-          <Layers className="w-3 h-3 text-[#666e7e] shrink-0" />
-          <span>
-            {colorCount} colors · {typeCount} type · {componentCount} components
+          <span className="inline-flex items-center gap-1 shrink-0 text-[#6B7280]">
+            <Layers className="w-3 h-3 text-[#9CA3AF]" />
+            {colorCount}c · {typeCount}t · {componentCount} cmp
           </span>
         </div>
       </div>
@@ -239,21 +422,25 @@ export function AIStudioChat() {
       {/* Scrollable Message Feed */}
       <div
         ref={scrollRef}
-        className="flex-1 overflow-y-auto px-3 py-3 space-y-3 min-h-0"
+        className="flex-1 overflow-y-auto px-3 py-3 space-y-3 min-h-0 bg-white"
       >
         {doc.chatHistory.length === 0 ? (
-          <div className="rounded-xl bg-[#181b23]/70 border border-white/[0.08] p-3.5 space-y-2">
-            <div className="flex items-center gap-2 text-[#f2f4f8] text-[12px] font-medium">
-              <Sparkles className="w-3.5 h-3.5 text-[#5e72ff]" />
+          <div className="rounded-xl bg-[#F7F8FA] border border-slate-900/10 p-3.5 space-y-2">
+            <div className="flex items-center gap-2 text-[#111827] text-[12px] font-semibold">
+              <Sparkles className="w-3.5 h-3.5 text-[#4F46E5]" />
               <span>Atelier AI Studio</span>
             </div>
-            <p className="text-[11px] leading-relaxed text-[#9aa2b1]">
-              Describe any section or component. Every prompt generates{" "}
-              <span className="text-[#f2f4f8] font-medium">
+            <p className="text-[11px] leading-relaxed text-[#4B5563]">
+              <strong className="font-semibold text-[#111827]">Ask questions</strong>{" "}
+              about your layout, fonts, contrast, or tokens — or{" "}
+              <strong className="font-semibold text-[#111827]">
+                describe any section or component
+              </strong>{" "}
+              to generate{" "}
+              <span className="text-[#4F46E5] font-medium">
                 3 side-by-side variations
               </span>{" "}
-              strictly in Flexbox/Grid Auto Layout and bound to your live design
-              tokens.
+              in Flexbox/Grid Auto Layout.
             </p>
           </div>
         ) : null}
@@ -263,20 +450,21 @@ export function AIStudioChat() {
           const activeExp = msg.explorationId
             ? doc.explorations.find((e) => e.id === msg.explorationId)
             : undefined;
+          const isComponentExp = activeExp?.targetSpace === "components";
 
           return (
             <div
               key={msg.id}
-              className={`flex flex-col gap-1.5 ${isUser ? "items-end" : "items-start"}`}
+              className={`flex flex-col gap-1 ${isUser ? "items-end" : "items-start"}`}
             >
               {!isUser && (
                 <div className="flex items-center gap-1.5 px-0.5">
-                  <Sparkles className="w-3 h-3 text-[#5e72ff]" />
-                  <span className="text-[10px] font-medium text-[#9aa2b1]">
+                  <Sparkles className="w-3 h-3 text-[#4F46E5]" />
+                  <span className="text-[10px] font-medium text-[#6B7280]">
                     Atelier AI
                   </span>
                   {msg.provider && (
-                    <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-white/[0.05] text-[#848c9d]">
+                    <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-[#F4F5F8] border border-slate-900/[0.06] text-[#6B7280]">
                       {msg.provider}
                     </span>
                   )}
@@ -286,25 +474,17 @@ export function AIStudioChat() {
               <div
                 className={`rounded-xl px-3 py-2.5 text-[12px] leading-relaxed max-w-[95%] ${
                   isUser
-                    ? "bg-[#5e72ff] text-white font-medium"
-                    : "bg-[#181b23] border border-white/[0.08] text-[#dce1ec]"
+                    ? "bg-[#4F46E5] text-white font-medium shadow-xs"
+                    : "bg-[#F7F8FA] border border-slate-900/10 text-[#111827]"
                 }`}
               >
                 <p className="whitespace-pre-wrap break-words">
-                  {msg.content.split(/(\*\*[^*]+\*\*)/g).map((part, i) =>
-                    part.startsWith("**") && part.endsWith("**") ? (
-                      <strong key={i} className="font-semibold text-white">
-                        {part.slice(2, -2)}
-                      </strong>
-                    ) : (
-                      <React.Fragment key={i}>{part}</React.Fragment>
-                    )
-                  )}
+                  {renderFormattedMessage(msg.content, isUser)}
                 </p>
 
-                {/* Attached Exploration Action Card */}
+                {/* Attached Exploration Action Card (ONLY when message created 3 variations) */}
                 {msg.explorationId && (
-                  <div className="mt-2.5 pt-2.5 border-t border-white/[0.08]">
+                  <div className="mt-2.5 pt-2.5 border-t border-slate-900/10">
                     {activeExp ? (
                       <div className="space-y-2">
                         <div className="flex items-center justify-between gap-2">
@@ -317,15 +497,21 @@ export function AIStudioChat() {
                               }
                               showToast("Focused 3 AI variations on canvas");
                             }}
-                            className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#8b9bff] hover:text-white transition-colors cursor-pointer"
+                            className={`inline-flex items-center gap-1.5 text-[11px] font-medium transition-colors cursor-pointer ${
+                              isComponentExp
+                                ? "text-[#9333EA] hover:text-[#7E22CE]"
+                                : "text-[#4F46E5] hover:text-[#4338CA]"
+                            }`}
                           >
                             <Wand2 className="w-3 h-3" />
-                            View 3 Variations
+                            {isComponentExp
+                              ? "View 3 Component Options"
+                              : "View 3 Variations"}
                           </button>
                           <button
                             type="button"
                             onClick={() => revertExploration(activeExp.id)}
-                            className="inline-flex items-center gap-1 text-[11px] text-[#9aa2b1] hover:text-[#ef4444] transition-colors cursor-pointer"
+                            className="inline-flex items-center gap-1 text-[11px] text-[#6B7280] hover:text-red-600 transition-colors cursor-pointer"
                           >
                             <RotateCcw className="w-3 h-3" />
                             Revert
@@ -337,9 +523,15 @@ export function AIStudioChat() {
                             <button
                               key={opt.id}
                               type="button"
-                              onClick={() => pickExplorationWinner(activeExp.id, opt.id)}
+                              onClick={() =>
+                                pickExplorationWinner(activeExp.id, opt.id)
+                              }
                               title={`Commit ${opt.label}`}
-                              className="px-2 py-1 rounded-md bg-white/[0.04] hover:bg-[#5e72ff]/20 border border-white/[0.08] hover:border-[#5e72ff]/40 text-[10px] font-medium text-[#d3d8e3] hover:text-white transition-colors cursor-pointer truncate"
+                              className={`px-2 py-1 rounded-md bg-white border border-slate-900/10 text-[10px] font-medium text-[#374151] transition-colors cursor-pointer truncate ${
+                                isComponentExp
+                                  ? "hover:bg-[#9333EA]/10 hover:border-[#9333EA]/35 hover:text-[#7E22CE]"
+                                  : "hover:bg-[#4F46E5]/10 hover:border-[#4F46E5]/35 hover:text-[#4338CA]"
+                              }`}
                             >
                               Pick {["A", "B", "C"][i] ?? i + 1}
                             </button>
@@ -347,7 +539,7 @@ export function AIStudioChat() {
                         </div>
                       </div>
                     ) : (
-                      <div className="inline-flex items-center gap-1.5 text-[10px] text-[#22c55e]/90 font-medium">
+                      <div className="inline-flex items-center gap-1.5 text-[10px] text-emerald-700 font-medium">
                         <Check className="w-3 h-3" />
                         Variation resolved
                       </div>
@@ -360,27 +552,27 @@ export function AIStudioChat() {
         })}
 
         {isAiGenerating && (
-          <div className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl bg-[#181b23] border border-[#5e72ff]/30 text-[11px] text-[#b4c0ff]">
+          <div className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl bg-[#4F46E5]/[0.06] border border-[#4F46E5]/20 text-[11px] text-[#4338CA] font-medium">
             <span className="flex gap-1">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#5e72ff] animate-bounce [animation-delay:0ms]" />
-              <span className="w-1.5 h-1.5 rounded-full bg-[#5e72ff] animate-bounce [animation-delay:120ms]" />
-              <span className="w-1.5 h-1.5 rounded-full bg-[#5e72ff] animate-bounce [animation-delay:240ms]" />
+              <span className="w-1.5 h-1.5 rounded-full bg-[#4F46E5] animate-bounce [animation-delay:0ms]" />
+              <span className="w-1.5 h-1.5 rounded-full bg-[#4F46E5] animate-bounce [animation-delay:120ms]" />
+              <span className="w-1.5 h-1.5 rounded-full bg-[#4F46E5] animate-bounce [animation-delay:240ms]" />
             </span>
-            <span>Art-directing 3 Auto Layout variations…</span>
+            <span>{busyLabel}</span>
           </div>
         )}
       </div>
 
       {/* Quick Starter Prompt Chips */}
-      <div className="px-3 pt-2 pb-1.5 border-t border-white/[0.08] bg-[#101218]">
+      <div className="px-3 pt-2 pb-1.5 border-t border-slate-900/10 bg-[#FAFBFD]">
         <div className="flex flex-wrap gap-1.5">
-          {STARTER_PROMPTS.map((chip) => (
+          {starterChips.map((chip) => (
             <button
               key={chip}
               type="button"
               disabled={isAiGenerating}
               onClick={() => void handleSend(chip)}
-              className="px-2 py-1 rounded-md bg-[#181b23] hover:bg-[#202430] border border-white/[0.08] hover:border-white/[0.16] text-[10px] text-[#b9c0ce] hover:text-white transition-colors disabled:opacity-40 cursor-pointer"
+              className="px-2 py-1 rounded-md bg-white hover:bg-[#F4F5F8] border border-slate-900/10 hover:border-slate-900/20 text-[10px] text-[#4B5563] hover:text-[#111827] transition-colors disabled:opacity-40 cursor-pointer"
             >
               {chip}
             </button>
@@ -388,9 +580,61 @@ export function AIStudioChat() {
         </div>
       </div>
 
-      {/* Composer */}
-      <div className="p-3 bg-[#101218]">
-        <div className="relative rounded-xl bg-[#181b23] border border-white/[0.10] focus-within:border-[#5e72ff]/60 transition-colors">
+      {/* Composer with Auto | Ask | Create Mode Switcher */}
+      <div className="px-3 pt-2 pb-3 bg-[#FAFBFD] space-y-1.5">
+        <div className="flex items-center justify-between gap-2">
+          <div
+            role="radiogroup"
+            aria-label="AI Chat Mode"
+            className="inline-grid grid-cols-3 gap-0.5 p-0.5 rounded-lg bg-[#ECEEF4] border border-slate-900/[0.06]"
+          >
+            {(
+              [
+                { id: "auto" as const, label: "Auto", icon: Sparkles },
+                { id: "ask" as const, label: "Ask", icon: MessageSquare },
+                { id: "create" as const, label: "Create", icon: Wand2 },
+              ] as const
+            ).map((opt) => {
+              const Icon = opt.icon;
+              const isActive = mode === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={isActive}
+                  onClick={() => setMode(opt.id)}
+                  className={`inline-flex items-center justify-center gap-1 px-2 py-1 rounded-md text-[10px] font-medium transition-all cursor-pointer ${
+                    isActive
+                      ? "bg-white text-[#111827] shadow-[0_1px_2px_rgba(15,23,42,0.08)] ring-1 ring-slate-900/[0.06]"
+                      : "text-[#6B7280] hover:text-[#111827]"
+                  }`}
+                >
+                  <Icon
+                    className={`w-3 h-3 ${
+                      isActive
+                        ? opt.id === "create" && targetKind === "component"
+                          ? "text-[#9333EA]"
+                          : "text-[#4F46E5]"
+                        : "text-[#9CA3AF]"
+                    }`}
+                  />
+                  <span>{opt.label}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <span className="text-[10px] text-[#6B7280] truncate">
+            {mode === "ask"
+              ? "Q&A only"
+              : mode === "create"
+                ? "3× variations"
+                : "Smart route"}
+          </span>
+        </div>
+
+        <div className="relative rounded-xl bg-white border border-slate-900/15 focus-within:border-[#4F46E5] focus-within:ring-2 focus-within:ring-[#4F46E5]/15 transition-all shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
           <textarea
             ref={textareaRef}
             rows={2}
@@ -398,19 +642,29 @@ export function AIStudioChat() {
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={handleKeyDown}
             disabled={isAiGenerating}
-            placeholder="Describe a section or component to explore 3 variations…"
-            className="w-full resize-none bg-transparent px-3 pt-2.5 pb-9 text-[12px] text-[#f2f4f8] placeholder-[#666e7e] focus:outline-none"
+            placeholder={placeholderText}
+            className="w-full resize-none bg-transparent px-3 pt-2.5 pb-9 text-[12px] text-[#111827] placeholder-[#9CA3AF] focus:outline-none"
           />
           <div className="absolute bottom-2 left-2.5 right-2 flex items-center justify-between">
-            <span className="text-[10px] text-[#666e7e]">
+            <span className="text-[10px] text-[#9CA3AF]">
               ↵ Send · ⇧↵ New line
             </span>
             <button
               type="button"
               disabled={!input.trim() || isAiGenerating}
               onClick={() => void handleSend()}
-              className="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-[#5e72ff] hover:bg-[#4e61f0] disabled:bg-white/[0.08] disabled:text-[#666e7e] text-white transition-colors cursor-pointer"
-              title="Generate 3 Variations"
+              className={`inline-flex items-center justify-center w-6 h-6 rounded-lg text-white transition-colors cursor-pointer disabled:bg-slate-900/[0.08] disabled:text-[#9CA3AF] ${
+                mode !== "ask" && targetKind === "component"
+                  ? "bg-[#9333EA] hover:bg-[#7E22CE]"
+                  : "bg-[#4F46E5] hover:bg-[#4338CA]"
+              }`}
+              title={
+                mode === "ask"
+                  ? "Send Question"
+                  : mode === "create"
+                    ? "Generate 3 Variations"
+                    : "Send to Atelier AI"
+              }
             >
               <ArrowUp className="w-3.5 h-3.5" />
             </button>

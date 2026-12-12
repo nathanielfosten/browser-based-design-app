@@ -10,7 +10,13 @@ import type {
 } from "@/types/document";
 import type { AIExplorationResult, AIVariationContext } from "@/lib/ai-variations";
 import { createSeededRng, type CreativeSeedRoll } from "@/lib/creative-seed";
-import { sanitizeFxSpec, sanitizeMotionSpec } from "@/lib/approved-libraries";
+import {
+  sanitizeDialsSpec,
+  sanitizeFxSpec,
+  sanitizeMotionSpec,
+  sanitizeShaderSpec,
+  sanitizeWidgetSpec,
+} from "@/lib/approved-libraries";
 
 export interface ComponentCatalogEntry {
   id: string;
@@ -171,9 +177,12 @@ export interface RawAiNode {
   variant?: Record<string, string>;
   variantSelection?: Record<string, string>;
   instance?: Record<string, unknown>;
-  // Approved Studio FX & Motion (`motion/react`)
+  // Approved Studio FX, Paper Shaders, Motion (`motion/react`), Vaul/Embla Widgets & DialKit Dials
   fx?: Record<string, unknown> | null;
+  shader?: Record<string, unknown> | null;
   motion?: Record<string, unknown> | null;
+  widget?: Record<string, unknown> | null;
+  dials?: unknown[];
   // Children
   children?: RawAiNode[];
 }
@@ -582,7 +591,10 @@ export function hydrateNodeTree(
   }
 
   const cleanFx = sanitizeFxSpec(raw.fx);
+  const cleanShader = sanitizeShaderSpec(raw.shader);
   const cleanMotion = sanitizeMotionSpec(raw.motion);
+  const cleanWidget = sanitizeWidgetSpec(raw.widget);
+  const cleanDials = sanitizeDialsSpec(raw.dials);
 
   const base: SceneNode = {
     id,
@@ -595,7 +607,10 @@ export function hydrateNodeTree(
     styles,
     ...(Object.keys(stateStyles).length > 0 ? { stateStyles } : {}),
     ...(cleanFx ? { fx: cleanFx } : {}),
+    ...(cleanShader ? { shader: cleanShader } : {}),
     ...(cleanMotion ? { motion: cleanMotion } : {}),
+    ...(cleanWidget ? { widget: cleanWidget } : {}),
+    ...(cleanDials ? { dials: cleanDials } : {}),
   };
 
   if (type === "text") {

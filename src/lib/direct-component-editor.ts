@@ -12,8 +12,11 @@ import {
 } from "@/lib/freeform-ai-tree";
 import {
   formatApprovedLibrariesForPrompt,
+  sanitizeDialsSpec,
   sanitizeFxSpec,
   sanitizeMotionSpec,
+  sanitizeShaderSpec,
+  sanitizeWidgetSpec,
 } from "@/lib/approved-libraries";
 
 export interface AnnotationEditItem {
@@ -657,6 +660,134 @@ export function parseDeterministicDirectPatches(
     mainMotion = motionDraft;
   }
 
+  // Approved Paper Shaders (`@paper-design/shaders-react`) fast-path
+  let mainShader: SceneNode["shader"] | undefined;
+  const accentHex = tokens.colors.find((c) => c.cssVar === "--color-accent")?.value ?? "#4F46E5";
+  if (/\b(?:remove|clear|no|disable)\s+(?:the\s+)?(?:paper\s+)?shader\b/i.test(lower)) {
+    mainShader = null;
+    changes.push("removed Paper Shader");
+  } else if (/\b(?:paper\s+shader|mesh\s*gradient\s+shader|shader\s+mesh|webgl\s+mesh)\b/i.test(lower)) {
+    mainShader = {
+      kind: "mesh-gradient",
+      colors: [accentHex, "#9333EA", "#0F172A", "#38BDF8"],
+      speed: 0.85,
+      scale: 1,
+      distortion: 0.65,
+      swirl: 0.25,
+      opacity: 1,
+    };
+    changes.push("added Paper Shader (Mesh Gradient)");
+  } else if (/\bgrain\s*gradient\b/i.test(lower)) {
+    mainShader = {
+      kind: "grain-gradient",
+      colorBack: "#0F172A",
+      colors: [accentHex, "#A855F7", "#38BDF8"],
+      speed: 0.8,
+      softness: 0.5,
+      intensity: 0.65,
+      noise: 0.25,
+    };
+    changes.push("added Paper Shader (Grain Gradient)");
+  } else if (/\bdither(?:ing)?\s*(?:shader|background|effect)?\b/i.test(lower)) {
+    mainShader = {
+      kind: "dithering",
+      colorBack: "#0F172A",
+      colorFront: accentHex,
+      speed: 0.9,
+      scale: 0.75,
+      size: 2,
+    };
+    changes.push("added Paper Shader (Dithering)");
+  } else if (/\bliquid\s*metal\b/i.test(lower)) {
+    mainShader = {
+      kind: "liquid-metal",
+      colorBack: "#0F172A",
+      colorFront: "#E2E8F0",
+      speed: 0.8,
+      scale: 0.75,
+      distortion: 0.25,
+    };
+    changes.push("added Paper Shader (Liquid Metal)");
+  } else if (/\bgod\s*rays?\b/i.test(lower)) {
+    mainShader = {
+      kind: "god-rays",
+      colorBack: "#0B0F1A",
+      colors: [accentHex, "#9333EA", "#FFFFFF"],
+      speed: 0.75,
+      intensity: 0.8,
+    };
+    changes.push("added Paper Shader (God Rays)");
+  } else if (/\b(?:warp\s+shader|swirl\s+shader|paper\s+warp)\b/i.test(lower)) {
+    mainShader = {
+      kind: "warp",
+      colors: ["#0F172A", accentHex, "#1E1B4B", "#9333EA"],
+      speed: 0.9,
+      distortion: 0.35,
+      swirl: 0.75,
+    };
+    changes.push("added Paper Shader (Warp)");
+  } else if (/\b(?:neuro\s*noise|neural\s+noise)\b/i.test(lower)) {
+    mainShader = {
+      kind: "neuro-noise",
+      colorBack: "#0F172A",
+      colorFront: "#FFFFFF",
+      colors: [accentHex, "#38BDF8"],
+      speed: 0.85,
+    };
+    changes.push("added Paper Shader (Neuro Noise)");
+  } else if (/\b(?:dot\s*orbit|metaballs?|smoke\s*ring|pulsing\s*border)\b/i.test(lower)) {
+    const kind = /dot\s*orbit/i.test(lower)
+      ? "dot-orbit"
+      : /metaball/i.test(lower)
+        ? "metaballs"
+        : /smoke/i.test(lower)
+          ? "smoke-ring"
+          : "pulsing-border";
+    mainShader = {
+      kind,
+      colorBack: "#0F172A",
+      colors: [accentHex, "#9333EA", "#38BDF8"],
+      speed: 0.9,
+    };
+    changes.push(`added Paper Shader (${kind})`);
+  }
+
+  // Approved Vaul Drawer & Embla Carousel fast-path
+  let mainWidget: SceneNode["widget"] | undefined;
+  if (/\b(?:remove|unwrap)\s+(?:the\s+)?(?:drawer|carousel|slider)\b/i.test(lower)) {
+    mainWidget = null;
+    changes.push("removed interactive widget wrapper");
+  } else if (/\b(?:vaul|drawer|bottom\s+sheet|slide[\s-]?up\s+sheet|side\s+drawer)\b/i.test(lower)) {
+    const direction = /\bright\b/i.test(lower)
+      ? "right"
+      : /\bleft\b/i.test(lower)
+        ? "left"
+        : "bottom";
+    mainWidget = {
+      kind: "vaul-drawer",
+      direction,
+      triggerLabel: "Open Drawer",
+      title: node.name,
+      showHandle: true,
+      dismissible: true,
+      defaultOpen: false,
+    };
+    changes.push(`converted to Vaul Drawer (${direction})`);
+  } else if (/\b(?:carousel|slider|swiper|embla|swipeable\s+slides?)\b/i.test(lower)) {
+    const spvMatch = lower.match(/(\d)\s*(?:slides?|cards?|items?)\s*(?:per\s*view|at\s*a\s*time|visible)/i);
+    const slidesPerView = spvMatch ? Math.max(1, Math.min(4, Number(spvMatch[1]))) : 1;
+    mainWidget = {
+      kind: "carousel",
+      slidesPerView,
+      gap: 16,
+      loop: true,
+      autoplay: /\bauto\s*play\b/i.test(lower),
+      showArrows: true,
+      showDots: true,
+    };
+    changes.push(`converted to Embla Carousel (${slidesPerView} slide/view)`);
+  }
+
   if (changes.length === 0) return null;
 
   const mainPatch: DirectNodePatch = { nodeId: node.id };
@@ -673,7 +804,9 @@ export function parseDeterministicDirectPatches(
   if (Object.keys(mainVector).length > 0) mainPatch.vector = mainVector;
   if (mainHidden !== undefined) mainPatch.hidden = mainHidden;
   if (mainFx !== undefined) mainPatch.fx = mainFx;
+  if (mainShader !== undefined) mainPatch.shader = mainShader;
   if (mainMotion !== undefined) mainPatch.motion = mainMotion;
+  if (mainWidget !== undefined) mainPatch.widget = mainWidget;
 
   return {
     patches: [mainPatch, ...patches],
@@ -762,10 +895,31 @@ function sanitizePatch(raw: DirectNodePatch): DirectNodePatch | null {
       hasRealChange = true;
     }
   }
+  if (raw.shader !== undefined) {
+    const cleanShader = sanitizeShaderSpec(raw.shader);
+    if (cleanShader !== undefined) {
+      out.shader = cleanShader;
+      hasRealChange = true;
+    }
+  }
   if (raw.motion !== undefined) {
     const cleanMotion = sanitizeMotionSpec(raw.motion);
     if (cleanMotion !== undefined) {
       out.motion = cleanMotion;
+      hasRealChange = true;
+    }
+  }
+  if (raw.widget !== undefined) {
+    const cleanWidget = sanitizeWidgetSpec(raw.widget);
+    if (cleanWidget !== undefined) {
+      out.widget = cleanWidget;
+      hasRealChange = true;
+    }
+  }
+  if (raw.dials !== undefined) {
+    const cleanDials = sanitizeDialsSpec(raw.dials);
+    if (cleanDials) {
+      out.dials = cleanDials;
       hasRealChange = true;
     }
   }
@@ -815,7 +969,10 @@ export async function callLocalQwenDirectPatches(params: {
     text: n.text,
     instance: n.instance,
     fx: n.fx,
+    shader: n.shader,
     motion: n.motion,
+    widget: n.widget,
+    dials: n.dials,
   }));
 
   const tokenSummary = params.tokens.colors

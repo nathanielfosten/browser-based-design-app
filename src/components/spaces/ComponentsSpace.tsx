@@ -45,6 +45,9 @@ import {
 import { ensureGoogleFontsLoaded } from "@/lib/google-fonts";
 import { resolveMotionProps } from "@/lib/motion-runtime";
 import { InteractiveFxLayer } from "@/components/canvas/InteractiveFxLayer";
+import { PaperShaderLayer } from "@/components/canvas/PaperShaderLayer";
+import { VaulDrawerWidget } from "@/components/canvas/VaulDrawerWidget";
+import { EmblaCarouselWidget } from "@/components/canvas/EmblaCarouselWidget";
 
 type EditInteractionMode = "annotate" | "select";
 
@@ -390,26 +393,40 @@ function MasterNodeView({
   const containerStyle: React.CSSProperties = {
     ...reactStyle,
     ...selectionStyle,
-    ...(node.fx ? { overflow: "hidden" } : {}),
+    ...(node.fx || node.shader ? { overflow: "hidden" } : {}),
   };
+
+  const renderedKids = node.children.map((childId) => (
+    <MasterNodeView
+      key={childId}
+      nodeId={childId}
+      doc={doc}
+      parentDirection={nextParentDir}
+      selectedNodeIds={selectedNodeIds}
+      onNodeClick={onNodeClick}
+      forcedState={forcedState}
+      previewFontFamily={previewFontFamily}
+      previewTypographyTokenId={previewTypographyTokenId}
+      depth={depth + 1}
+    />
+  ));
+
+  const widgetWrapped =
+    node.widget?.kind === "vaul-drawer" ? (
+      <VaulDrawerWidget spec={node.widget} showInlineSheetPreview={true}>
+        {renderedKids}
+      </VaulDrawerWidget>
+    ) : node.widget?.kind === "carousel" ? (
+      <EmblaCarouselWidget spec={node.widget}>{renderedKids}</EmblaCarouselWidget>
+    ) : (
+      renderedKids
+    );
 
   const innerContent = (
     <>
+      {node.shader && <PaperShaderLayer shader={node.shader} />}
       {node.fx && <InteractiveFxLayer fx={node.fx} />}
-      {node.children.map((childId) => (
-        <MasterNodeView
-          key={childId}
-          nodeId={childId}
-          doc={doc}
-          parentDirection={nextParentDir}
-          selectedNodeIds={selectedNodeIds}
-          onNodeClick={onNodeClick}
-          forcedState={forcedState}
-          previewFontFamily={previewFontFamily}
-          previewTypographyTokenId={previewTypographyTokenId}
-          depth={depth + 1}
-        />
-      ))}
+      {widgetWrapped}
     </>
   );
 

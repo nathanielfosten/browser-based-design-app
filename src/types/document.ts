@@ -143,6 +143,74 @@ export interface MotionSpec {
   spring?: "snappy" | "smooth" | "bouncy";
 }
 
+export type PaperShaderKind =
+  | "mesh-gradient"
+  | "grain-gradient"
+  | "dithering"
+  | "dot-orbit"
+  | "dot-grid"
+  | "warp"
+  | "neuro-noise"
+  | "liquid-metal"
+  | "god-rays"
+  | "smoke-ring"
+  | "metaballs"
+  | "pulsing-border";
+
+export interface PaperShaderSpec {
+  kind: PaperShaderKind;
+  colors?: string[];
+  colorBack?: string;
+  colorFront?: string;
+  speed?: number;
+  scale?: number;
+  distortion?: number;
+  swirl?: number;
+  softness?: number;
+  intensity?: number;
+  noise?: number;
+  size?: number;
+  opacity?: number;
+}
+
+export interface VaulDrawerSpec {
+  kind: "vaul-drawer";
+  direction?: "bottom" | "right" | "left";
+  triggerLabel?: string;
+  title?: string;
+  description?: string;
+  dismissible?: boolean;
+  showHandle?: boolean;
+  defaultOpen?: boolean;
+}
+
+export interface EmblaCarouselSpec {
+  kind: "carousel";
+  slidesPerView?: number;
+  gap?: number;
+  loop?: boolean;
+  autoplay?: boolean;
+  autoplayDelayMs?: number;
+  showArrows?: boolean;
+  showDots?: boolean;
+  dragFree?: boolean;
+}
+
+export type InteractiveWidgetSpec = VaulDrawerSpec | EmblaCarouselSpec;
+
+export interface DialControlDef {
+  id: string;
+  label: string;
+  type: "number" | "color" | "boolean" | "select";
+  /** Dot-path target on this node: e.g. "shader.speed", "fx.cellSize", "styles.borderRadius", "stack.gap", "widget.slidesPerView" */
+  target: string;
+  min?: number;
+  max?: number;
+  step?: number;
+  unit?: string;
+  options?: string[];
+}
+
 export interface VariableAxes {
   wght?: number;
   wdth?: number;
@@ -266,8 +334,14 @@ export interface SceneNode {
   interaction?: PrototypeInteraction;
   /** Approved Studio FX interactive/animated canvas background layer */
   fx?: InteractiveFxSpec | null;
+  /** Approved Paper Shaders (@paper-design/shaders-react) WebGL GPU background */
+  shader?: PaperShaderSpec | null;
   /** Approved Motion (motion/react) spring physics, hover/tap & ambient animation */
   motion?: MotionSpec | null;
+  /** Approved Interactive Widget primitive (Vaul Drawer or Embla Carousel) */
+  widget?: InteractiveWidgetSpec | null;
+  /** DialKit live parameter definitions surfaced in the Right-Hand Sidebar */
+  dials?: DialControlDef[];
 }
 
 export interface NodeOverride {
@@ -491,8 +565,14 @@ export interface DirectNodePatch {
   stateStyles?: Partial<Record<Exclude<InteractiveState, "default">, Partial<StyleProps>>>;
   /** Attach or remove (null) an approved Studio FX interactive background layer */
   fx?: InteractiveFxSpec | null;
+  /** Attach or remove (null) an approved Paper Shader (@paper-design/shaders-react) */
+  shader?: PaperShaderSpec | null;
   /** Attach or remove (null) an approved Motion (motion/react) animation/interaction spec */
   motion?: MotionSpec | null;
+  /** Attach or remove (null) an approved Vaul Drawer or Embla Carousel widget */
+  widget?: InteractiveWidgetSpec | null;
+  /** Attach or update DialKit custom parameter definitions */
+  dials?: DialControlDef[];
 }
 
 export interface ProjectSummary {

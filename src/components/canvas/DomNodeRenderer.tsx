@@ -20,6 +20,9 @@ import {
 } from "@/lib/component-resolver";
 import { resolveMotionProps } from "@/lib/motion-runtime";
 import { InteractiveFxLayer } from "./InteractiveFxLayer";
+import { PaperShaderLayer } from "./PaperShaderLayer";
+import { VaulDrawerWidget } from "./VaulDrawerWidget";
+import { EmblaCarouselWidget } from "./EmblaCarouselWidget";
 
 export type CreationToolId =
   | "stack"
@@ -591,30 +594,43 @@ function InstanceSubtreeNode({
   }
 
   const instMotion = resolveMotionProps(mergedNode.motion);
-  const instStyle = mergedNode.fx ? { ...style, overflow: "hidden" as const } : style;
+  const instStyle =
+    mergedNode.fx || mergedNode.shader ? { ...style, overflow: "hidden" as const } : style;
+
+  const rawInstChildren = masterRaw.children.map((childMasterId) => (
+    <InstanceSubtreeNode
+      key={childMasterId}
+      masterNodeId={childMasterId}
+      instanceNode={instanceNode}
+      instanceSpec={instanceSpec}
+      isMasterRoot={false}
+      doc={doc}
+      page={page}
+      breakpoint={breakpoint}
+      parentDirection={childParentDirection}
+      forcedState="default"
+      previewFontFamily={previewFontFamily}
+      previewTypographyTokenId={previewTypographyTokenId}
+      readOnly={readOnly}
+      onNodePointerDown={onNodePointerDown}
+      onNodeHover={onNodeHover}
+    />
+  ));
+
+  const instWrapped =
+    mergedNode.widget?.kind === "vaul-drawer" ? (
+      <VaulDrawerWidget spec={mergedNode.widget}>{rawInstChildren}</VaulDrawerWidget>
+    ) : mergedNode.widget?.kind === "carousel" ? (
+      <EmblaCarouselWidget spec={mergedNode.widget}>{rawInstChildren}</EmblaCarouselWidget>
+    ) : (
+      rawInstChildren
+    );
 
   const instChildren = (
     <>
+      {mergedNode.shader && <PaperShaderLayer shader={mergedNode.shader} />}
       {mergedNode.fx && <InteractiveFxLayer fx={mergedNode.fx} />}
-      {masterRaw.children.map((childMasterId) => (
-        <InstanceSubtreeNode
-          key={childMasterId}
-          masterNodeId={childMasterId}
-          instanceNode={instanceNode}
-          instanceSpec={instanceSpec}
-          isMasterRoot={false}
-          doc={doc}
-          page={page}
-          breakpoint={breakpoint}
-          parentDirection={childParentDirection}
-          forcedState="default"
-          previewFontFamily={previewFontFamily}
-          previewTypographyTokenId={previewTypographyTokenId}
-          readOnly={readOnly}
-          onNodePointerDown={onNodePointerDown}
-          onNodeHover={onNodeHover}
-        />
-      ))}
+      {instWrapped}
     </>
   );
 
@@ -945,26 +961,39 @@ export const DomNodeRenderer: React.FC<DomNodeRendererProps> = ({
         : null;
 
   const motionProps = resolveMotionProps(node.motion);
-  const containerStyle = node.fx ? { ...style, overflow: "hidden" as const } : style;
+  const containerStyle =
+    node.fx || node.shader ? { ...style, overflow: "hidden" as const } : style;
+
+  const renderedKids = node.children.map((childId) => (
+    <DomNodeRenderer
+      key={childId}
+      nodeId={childId}
+      doc={doc}
+      page={page}
+      breakpoint={breakpoint}
+      parentDirection={nextParentDirection}
+      previewFontFamily={previewFontProp}
+      previewTypographyTokenId={previewTokenProp}
+      readOnly={readOnly}
+      onNodePointerDown={onNodePointerDown}
+      onNodeHover={onNodeHover}
+    />
+  ));
+
+  const widgetWrapped =
+    node.widget?.kind === "vaul-drawer" ? (
+      <VaulDrawerWidget spec={node.widget}>{renderedKids}</VaulDrawerWidget>
+    ) : node.widget?.kind === "carousel" ? (
+      <EmblaCarouselWidget spec={node.widget}>{renderedKids}</EmblaCarouselWidget>
+    ) : (
+      renderedKids
+    );
 
   const containerInner = (
     <>
+      {node.shader && <PaperShaderLayer shader={node.shader} />}
       {node.fx && <InteractiveFxLayer fx={node.fx} />}
-      {node.children.map((childId) => (
-        <DomNodeRenderer
-          key={childId}
-          nodeId={childId}
-          doc={doc}
-          page={page}
-          breakpoint={breakpoint}
-          parentDirection={nextParentDirection}
-          previewFontFamily={previewFontProp}
-          previewTypographyTokenId={previewTokenProp}
-          readOnly={readOnly}
-          onNodePointerDown={onNodePointerDown}
-          onNodeHover={onNodeHover}
-        />
-      ))}
+      {widgetWrapped}
     </>
   );
 

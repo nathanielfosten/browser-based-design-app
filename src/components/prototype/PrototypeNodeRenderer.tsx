@@ -13,6 +13,9 @@ import type {
 import { compileNodeToReactStyle } from "@/lib/css-compiler";
 import { resolveMotionProps } from "@/lib/motion-runtime";
 import { InteractiveFxLayer } from "@/components/canvas/InteractiveFxLayer";
+import { PaperShaderLayer } from "@/components/canvas/PaperShaderLayer";
+import { VaulDrawerWidget } from "@/components/canvas/VaulDrawerWidget";
+import { EmblaCarouselWidget } from "@/components/canvas/EmblaCarouselWidget";
 import { resolveNodeForBreakpoint } from "@/lib/breakpoint-resolver";
 import {
   getComponentVariantRootId,
@@ -208,24 +211,37 @@ export function PrototypeNodeRenderer({
   if (resolvedNode.type === "stack") {
     const nextDir = resolvedNode.stack?.direction ?? "col";
     const mp = resolveMotionProps(resolvedNode.motion);
-    const st = resolvedNode.fx ? { ...finalStyle, overflow: "hidden" as const } : finalStyle;
+    const st =
+      resolvedNode.fx || resolvedNode.shader
+        ? { ...finalStyle, overflow: "hidden" as const }
+        : finalStyle;
+    const rawKids = resolvedNode.children.map((cid) => (
+      <PrototypeNodeRenderer
+        key={cid}
+        nodeId={cid}
+        doc={doc}
+        page={page}
+        breakpoint={breakpoint}
+        parentDirection={nextDir}
+        onInteraction={onInteraction}
+        disableInteractions={disableInteractions}
+        highlightHotspots={highlightHotspots}
+        instanceContext={instanceContext}
+      />
+    ));
+    const wrappedKids =
+      resolvedNode.widget?.kind === "vaul-drawer" ? (
+        <VaulDrawerWidget spec={resolvedNode.widget}>{rawKids}</VaulDrawerWidget>
+      ) : resolvedNode.widget?.kind === "carousel" ? (
+        <EmblaCarouselWidget spec={resolvedNode.widget}>{rawKids}</EmblaCarouselWidget>
+      ) : (
+        rawKids
+      );
     const kids = (
       <>
+        {resolvedNode.shader && <PaperShaderLayer shader={resolvedNode.shader} />}
         {resolvedNode.fx && <InteractiveFxLayer fx={resolvedNode.fx} />}
-        {resolvedNode.children.map((cid) => (
-          <PrototypeNodeRenderer
-            key={cid}
-            nodeId={cid}
-            doc={doc}
-            page={page}
-            breakpoint={breakpoint}
-            parentDirection={nextDir}
-            onInteraction={onInteraction}
-            disableInteractions={disableInteractions}
-            highlightHotspots={highlightHotspots}
-            instanceContext={instanceContext}
-          />
-        ))}
+        {wrappedKids}
       </>
     );
     if (mp) {
@@ -255,9 +271,13 @@ export function PrototypeNodeRenderer({
   // -------------------------------------------------------------------------
   if (resolvedNode.type === "grid") {
     const mp = resolveMotionProps(resolvedNode.motion);
-    const st = resolvedNode.fx ? { ...finalStyle, overflow: "hidden" as const } : finalStyle;
+    const st =
+      resolvedNode.fx || resolvedNode.shader
+        ? { ...finalStyle, overflow: "hidden" as const }
+        : finalStyle;
     const kids = (
       <>
+        {resolvedNode.shader && <PaperShaderLayer shader={resolvedNode.shader} />}
         {resolvedNode.fx && <InteractiveFxLayer fx={resolvedNode.fx} />}
         {resolvedNode.children.map((cid) => (
           <PrototypeNodeRenderer

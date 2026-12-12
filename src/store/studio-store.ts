@@ -77,7 +77,7 @@ export interface StudioState {
   previewTypographyTokenId: string | null;
 
   // Panels & Modals
-  rightTab: "design" | "layers" | "prototype" | "tokens";
+  rightTab: "design" | "dials" | "layers" | "prototype" | "tokens";
   showComments: boolean;
   showGridOverlay: boolean;
   commandPaletteOpen: boolean;
@@ -132,7 +132,7 @@ export interface StudioState {
   setActiveCommentId: (id: string | null) => void;
   setAltPressed: (pressed: boolean) => void;
   setFontPreview: (fontFamily: string | null, typographyTokenId?: string | null) => void;
-  setRightTab: (tab: "design" | "layers" | "prototype" | "tokens") => void;
+  setRightTab: (tab: "design" | "dials" | "layers" | "prototype" | "tokens") => void;
   setShowComments: (show: boolean) => void;
   setModalOpen: (
     modal:
@@ -913,8 +913,17 @@ export const useStudioStore = create<StudioState>()(
             if (patch.fx !== undefined) {
               node.fx = patch.fx;
             }
+            if (patch.shader !== undefined) {
+              node.shader = patch.shader;
+            }
             if (patch.motion !== undefined) {
               node.motion = patch.motion;
+            }
+            if (patch.widget !== undefined) {
+              node.widget = patch.widget;
+            }
+            if (patch.dials !== undefined) {
+              node.dials = patch.dials;
             }
           }
         });

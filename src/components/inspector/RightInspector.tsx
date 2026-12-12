@@ -47,6 +47,7 @@ import { getComponentVariantRootId } from "@/lib/component-resolver";
 import { ensureGoogleFontLoaded } from "@/lib/google-fonts";
 import { TokenColorPicker } from "@/components/inspector/TokenColorPicker";
 import { FontExplorer } from "@/components/inspector/FontExplorer";
+import { DialKitPanel } from "@/components/inspector/DialKitPanel";
 
 export interface RightInspectorProps {
   layersSlot?: React.ReactNode;
@@ -344,29 +345,42 @@ export function RightInspector({
 
   return (
     <aside className="flex h-full w-[300px] shrink-0 flex-col border-l border-slate-900/10 bg-white text-slate-900 select-none">
-      {/* Top 4-Tab Bar: Design | Layers | Prototype | Tokens */}
-      <div className="flex h-10 shrink-0 items-center border-b border-slate-900/10 bg-white px-1.5">
+      {/* Top 5-Tab Bar: Design | Dials | Layers | Prototype | Tokens */}
+      <div className="flex h-10 shrink-0 items-center border-b border-slate-900/10 bg-white px-1">
         {(
           [
             { id: "design" as const, label: "Design" },
+            { id: "dials" as const, label: "Dials" },
             { id: "layers" as const, label: "Layers" },
-            { id: "prototype" as const, label: "Prototype" },
+            { id: "prototype" as const, label: "Proto" },
             { id: "tokens" as const, label: "Tokens" },
           ] as const
         ).map((tab) => {
           const active = rightTab === tab.id;
+          const hasLiveDials =
+            tab.id === "dials" &&
+            Boolean(
+              baseNode?.shader ||
+                baseNode?.fx ||
+                baseNode?.widget ||
+                baseNode?.motion ||
+                (baseNode?.dials && baseNode.dials.length > 0)
+            );
           return (
             <button
               key={tab.id}
               type="button"
               onClick={() => setRightTab(tab.id)}
-              className={`relative flex h-full flex-1 items-center justify-center text-[11px] font-semibold transition-colors cursor-pointer ${
+              className={`relative flex h-full flex-1 items-center justify-center gap-1 text-[10.5px] font-semibold transition-colors cursor-pointer ${
                 active ? "text-slate-900" : "text-slate-500 hover:text-slate-800"
               }`}
             >
               {tab.label}
+              {hasLiveDials && (
+                <span className="h-1.5 w-1.5 rounded-full bg-purple-600" />
+              )}
               {active && (
-                <span className="absolute bottom-0 left-2 right-2 h-[2px] rounded-full bg-indigo-600" />
+                <span className="absolute bottom-0 left-1.5 right-1.5 h-[2px] rounded-full bg-indigo-600" />
               )}
             </button>
           );
@@ -375,6 +389,11 @@ export function RightInspector({
 
       {/* Scrollable Inspector Body */}
       <div className="flex-1 overflow-y-auto flex flex-col">
+        {/* ══════════════════════════════════════════════════════════════════ */}
+        {/* DIALKIT LIVE PARAMETERS TAB                                       */}
+        {/* ══════════════════════════════════════════════════════════════════ */}
+        {rightTab === "dials" && <DialKitPanel />}
+
         {/* ══════════════════════════════════════════════════════════════════ */}
         {/* LAYERS & PAGES TAB                                                */}
         {/* ══════════════════════════════════════════════════════════════════ */}

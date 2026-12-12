@@ -1,0 +1,1083 @@
+import type {
+  AIExploration,
+  AIExplorationOption,
+  DesignTokens,
+  SceneNode,
+  SizingMode,
+  StyleProps,
+  TextStyleSpec,
+} from "@/types/document";
+import type { AIExplorationResult, AIVariationContext } from "@/lib/ai-variations";
+
+export interface RawAiNode {
+  type?: string;
+  name?: string;
+  // Stack / Grid layout props (accepted either flat or nested)
+  direction?: string;
+  columns?: number;
+  gap?: string | number;
+  rowGap?: string | number;
+  padding?: string | number | { top?: string | number; right?: string | number; bottom?: string | number; left?: string | number };
+  paddingTop?: string | number;
+  paddingRight?: string | number;
+  paddingBottom?: string | number;
+  paddingLeft?: string | number;
+  align?: string;
+  justify?: string;
+  wrap?: boolean;
+  stack?: Record<string, unknown>;
+  grid?: Record<string, unknown>;
+  // Sizing
+  width?: SizingMode | number | string;
+  height?: SizingMode | number | string;
+  maxWidth?: number;
+  minWidth?: number;
+  minHeight?: number;
+  sizing?: Record<string, unknown>;
+  // Styles (accepted flat or nested in styles)
+  styles?: Record<string, unknown>;
+  hoverStyles?: Record<string, unknown>;
+  activeStyles?: Record<string, unknown>;
+  background?: string;
+  backgroundGradient?: string;
+  color?: string;
+  opacity?: number;
+  borderRadius?: string | number;
+  borderColor?: string;
+  borderWidth?: number;
+  borderStyle?: "solid" | "dashed" | "dotted";
+  boxShadow?: string;
+  backdropBlur?: number;
+  overflow?: "visible" | "hidden" | "auto";
+  cursor?: string;
+  // Text
+  content?: string;
+  text?: string | { content?: string; style?: Record<string, unknown> };
+  fontFamily?: string;
+  fontSize?: number;
+  fontWeight?: number;
+  lineHeight?: number;
+  letterSpacing?: number;
+  textAlign?: "left" | "center" | "right";
+  textTransform?: "none" | "uppercase" | "lowercase" | "capitalize";
+  italic?: boolean;
+  typographyTokenId?: string;
+  // Vector
+  pathData?: string;
+  d?: string;
+  viewBox?: { width: number; height: number } | string;
+  fill?: string;
+  stroke?: string;
+  strokeWidth?: number;
+  shapeKind?: string;
+  vector?: Record<string, unknown>;
+  // Children
+  children?: RawAiNode[];
+}
+
+export interface FreeformVariationPayload {
+  label?: string;
+  directionName?: string;
+  subtitle?: string;
+  rationale?: string;
+  tree?: RawAiNode;
+  root?: RawAiNode;
+}
+
+export type FreeformLlmStudioTurn =
+  | {
+      kind: "reply";
+      message: string;
+    }
+  | {
+      kind: "variations";
+      summary: string;
+      variations: FreeformVariationPayload[];
+    };
+
+function uid(prefix: string): string {
+  return `${prefix}_${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function toCssLen(v: unknown, fallback = "0px"): string {
+  if (typeof v === "number" && Number.isFinite(v)) return `${v}px`;
+  if (typeof v === "string" && v.trim()) {
+    const s = v.trim();
+    if (/^\d+(\.\d+)?$/.test(s)) return `${s}px`;
+    return s;
+  }
+  return fallback;
+}
+
+function expandPadding(raw: RawAiNode): {
+  paddingTop: string;
+  paddingRight: string;
+  paddingBottom: string;
+  paddingLeft: string;
+} {
+  const src = (raw.stack ?? raw.grid ?? {}) as Record<string, unknown>;
+  let top = raw.paddingTop ?? src.paddingTop;
+  let right = raw.paddingRight ?? src.paddingRight;
+  let bottom = raw.paddingBottom ?? src.paddingBottom;
+  let left = raw.paddingLeft ?? src.paddingLeft;
+
+  const pad = raw.padding ?? src.padding;
+  if (pad !== undefined) {
+    if (typeof pad === "number") {
+      top ??= `${pad}px`;
+      right ??= `${pad}px`;
+      bottom ??= `${pad}px`;
+      left ??= `${pad}px`;
+    } else if (typeof pad === "string") {
+      const parts = pad.trim().split(/\s+/).filter(Boolean);
+      if (parts.length === 1) {
+        top ??= parts[0];
+        right ??= parts[0];
+        bottom ??= parts[0];
+        left ??= parts[0];
+      } else if (parts.length === 2) {
+        top ??= parts[0];
+        bottom ??= parts[0];
+        right ??= parts[1];
+        left ??= parts[1];
+      } else if (parts.length === 3) {
+        top ??= parts[0];
+        right ??= parts[1];
+        left ??= parts[1];
+        bottom ??= parts[2];
+      } else if (parts.length >= 4) {
+        top ??= parts[0];
+        right ??= parts[1];
+        bottom ??= parts[2];
+        left ??= parts[3];
+      }
+    } else if (typeof pad === "object" && pad !== null) {
+      const po = pad as Record<string, unknown>;
+      top ??= po.top as string | number | undefined;
+      right ??= po.right as string | number | undefined;
+      bottom ??= po.bottom as string | number | undefined;
+      left ??= po.left as string | number | undefined;
+    }
+  }
+
+  return {
+    paddingTop: toCssLen(top, "0px"),
+    paddingRight: toCssLen(right, "0px"),
+    paddingBottom: toCssLen(bottom, "0px"),
+    paddingLeft: toCssLen(left, "0px"),
+  };
+}
+
+function normalizeNodeType(raw: RawAiNode): "stack" | "grid" | "text" | "vector" {
+  const t = String(raw.type ?? "").toLowerCase().trim();
+  if (t === "grid") return "grid";
+  if (t === "vector" || t === "svg" || t === "icon" || t === "shape" || t === "path") {
+    return "vector";
+  }
+  if (
+    t === "text" ||
+    t === "p" ||
+    t === "span" ||
+    t === "h1" ||
+    t === "h2" ||
+    t === "h3" ||
+    t === "label" ||
+    t === "heading"
+  ) {
+    return "text";
+  }
+  if (
+    !t &&
+    (typeof raw.content === "string" || typeof raw.text === "string") &&
+    (!raw.children || raw.children.length === 0)
+  ) {
+    return "text";
+  }
+  if (!t && (raw.pathData || raw.d || raw.vector)) {
+    return "vector";
+  }
+  return "stack";
+}
+
+function normalizeAlign(val: unknown): "start" | "center" | "end" | "stretch" | "baseline" {
+  const s = String(val ?? "").toLowerCase();
+  if (s === "center") return "center";
+  if (s === "end" || s === "flex-end" || s === "right" || s === "bottom") return "end";
+  if (s === "stretch") return "stretch";
+  if (s === "baseline") return "baseline";
+  return "start";
+}
+
+function normalizeJustify(val: unknown): "start" | "center" | "end" | "between" | "around" {
+  const s = String(val ?? "").toLowerCase();
+  if (s === "center") return "center";
+  if (s === "end" || s === "flex-end" || s === "right") return "end";
+  if (s === "between" || s === "space-between") return "between";
+  if (s === "around" || s === "space-around") return "around";
+  return "start";
+}
+
+function parseSizingAxis(
+  val: unknown,
+  defaultMode: SizingMode
+): { mode: SizingMode; px?: number } {
+  if (typeof val === "number" && Number.isFinite(val) && val > 0) {
+    return { mode: "fixed", px: Math.round(val) };
+  }
+  if (typeof val === "string") {
+    const s = val.trim().toLowerCase();
+    if (s === "hug" || s === "fit" || s === "fit-content" || s === "auto") {
+      return { mode: "hug" };
+    }
+    if (s === "fill" || s === "100%" || s === "full" || s === "flex") {
+      return { mode: "fill" };
+    }
+    const pxMatch = s.match(/^(\d+(?:\.\d+)?)\s*px$/);
+    if (pxMatch) {
+      return { mode: "fixed", px: Math.round(Number(pxMatch[1])) };
+    }
+  }
+  return { mode: defaultMode };
+}
+
+function extractStyles(raw: RawAiNode): StyleProps {
+  const nested = (raw.styles && typeof raw.styles === "object" ? raw.styles : {}) as Record<
+    string,
+    unknown
+  >;
+  const pick = <T,>(k: keyof RawAiNode): T | undefined =>
+    (nested[k as string] ?? raw[k]) as T | undefined;
+
+  const out: StyleProps = {};
+  const bg = pick<string>("background") ?? (nested.backgroundColor as string | undefined);
+  if (typeof bg === "string" && bg.trim()) {
+    if (/gradient\(/i.test(bg)) {
+      out.backgroundGradient = bg.trim();
+    } else {
+      out.background = bg.trim();
+    }
+  }
+  const grad = pick<string>("backgroundGradient");
+  if (typeof grad === "string" && grad.trim()) out.backgroundGradient = grad.trim();
+
+  const color = pick<string>("color");
+  if (typeof color === "string" && color.trim()) out.color = color.trim();
+
+  const opacity = pick<number>("opacity");
+  if (typeof opacity === "number" && Number.isFinite(opacity)) {
+    out.opacity = Math.max(0, Math.min(1, opacity));
+  }
+
+  const radius = pick<string | number>("borderRadius");
+  if (radius !== undefined) out.borderRadius = toCssLen(radius, "0px");
+
+  const borderColor = pick<string>("borderColor");
+  if (typeof borderColor === "string" && borderColor.trim()) {
+    out.borderColor = borderColor.trim();
+  }
+  const borderWidth = pick<number>("borderWidth");
+  if (typeof borderWidth === "number" && Number.isFinite(borderWidth)) {
+    out.borderWidth = Math.max(0, Math.min(12, borderWidth));
+  } else if (out.borderColor && out.borderWidth === undefined) {
+    out.borderWidth = 1;
+  }
+
+  const borderStyle = pick<"solid" | "dashed" | "dotted">("borderStyle");
+  if (borderStyle === "solid" || borderStyle === "dashed" || borderStyle === "dotted") {
+    out.borderStyle = borderStyle;
+  }
+
+  const shadow = pick<string>("boxShadow");
+  if (typeof shadow === "string" && shadow.trim()) out.boxShadow = shadow.trim();
+
+  const blur = pick<number>("backdropBlur");
+  if (typeof blur === "number" && Number.isFinite(blur)) out.backdropBlur = blur;
+
+  const overflow = pick<"visible" | "hidden" | "auto">("overflow");
+  if (overflow === "visible" || overflow === "hidden") out.overflow = overflow;
+
+  const cursor = pick<string>("cursor");
+  if (typeof cursor === "string" && cursor.trim()) out.cursor = cursor.trim();
+
+  return out;
+}
+
+function hydrateNodeTree(
+  raw: RawAiNode,
+  parentId: string | null,
+  nodesOut: Record<string, SceneNode>,
+  prefix: string,
+  counter: { n: number },
+  tokens: DesignTokens,
+  depth = 0
+): string {
+  const id = `${prefix}_${counter.n++}`;
+  const type = normalizeNodeType(raw);
+  const styles = extractStyles(raw);
+
+  const sizingObj = (raw.sizing && typeof raw.sizing === "object" ? raw.sizing : {}) as Record<
+    string,
+    unknown
+  >;
+  const defaultWMode: SizingMode =
+    type === "text" || type === "vector" ? "hug" : depth === 0 ? "hug" : "fill";
+  const wParsed = parseSizingAxis(
+    raw.width ?? sizingObj.width ?? sizingObj.widthMode,
+    defaultWMode
+  );
+  const hParsed = parseSizingAxis(raw.height ?? sizingObj.height ?? sizingObj.heightMode, "hug");
+
+  const sizing: SceneNode["sizing"] = {
+    widthMode:
+      sizingObj.widthMode === "hug" ||
+      sizingObj.widthMode === "fill" ||
+      sizingObj.widthMode === "fixed"
+        ? sizingObj.widthMode
+        : wParsed.mode,
+    heightMode:
+      sizingObj.heightMode === "hug" ||
+      sizingObj.heightMode === "fill" ||
+      sizingObj.heightMode === "fixed"
+        ? sizingObj.heightMode
+        : hParsed.mode,
+    width: typeof sizingObj.width === "number" ? sizingObj.width : wParsed.px,
+    height: typeof sizingObj.height === "number" ? sizingObj.height : hParsed.px,
+    maxWidth:
+      typeof (raw.maxWidth ?? sizingObj.maxWidth) === "number"
+        ? Number(raw.maxWidth ?? sizingObj.maxWidth)
+        : undefined,
+    minWidth:
+      typeof (raw.minWidth ?? sizingObj.minWidth) === "number"
+        ? Number(raw.minWidth ?? sizingObj.minWidth)
+        : undefined,
+    minHeight:
+      typeof (raw.minHeight ?? sizingObj.minHeight) === "number"
+        ? Number(raw.minHeight ?? sizingObj.minHeight)
+        : undefined,
+  };
+
+  const stateStyles: SceneNode["stateStyles"] = {};
+  if (raw.hoverStyles && typeof raw.hoverStyles === "object") {
+    stateStyles.hover = extractStyles({ styles: raw.hoverStyles });
+  }
+  if (raw.activeStyles && typeof raw.activeStyles === "object") {
+    stateStyles.active = extractStyles({ styles: raw.activeStyles });
+  }
+
+  const base: SceneNode = {
+    id,
+    name: raw.name?.trim() || (type === "text" ? "Text" : type === "vector" ? "Icon" : "Container"),
+    type,
+    parentId,
+    children: [],
+    sizing,
+    positioning: { mode: "flow" },
+    styles,
+    ...(Object.keys(stateStyles).length > 0 ? { stateStyles } : {}),
+  };
+
+  if (type === "text") {
+    const textObj =
+      typeof raw.text === "object" && raw.text !== null ? raw.text : undefined;
+    const textStyleObj = (textObj?.style ?? {}) as Record<string, unknown>;
+    const content =
+      typeof raw.content === "string"
+        ? raw.content
+        : typeof raw.text === "string"
+          ? raw.text
+          : typeof textObj?.content === "string"
+            ? textObj.content
+            : "Label";
+
+    const validToken =
+      typeof (raw.typographyTokenId ?? textStyleObj.typographyTokenId) === "string" &&
+      tokens.typography.some(
+        (t) => t.id === (raw.typographyTokenId ?? textStyleObj.typographyTokenId)
+      )
+        ? String(raw.typographyTokenId ?? textStyleObj.typographyTokenId)
+        : undefined;
+
+    const textStyle: TextStyleSpec = {
+      typographyTokenId: validToken,
+      fontFamily:
+        typeof (raw.fontFamily ?? textStyleObj.fontFamily) === "string"
+          ? String(raw.fontFamily ?? textStyleObj.fontFamily)
+          : undefined,
+      fontSize:
+        typeof (raw.fontSize ?? textStyleObj.fontSize) === "number"
+          ? Number(raw.fontSize ?? textStyleObj.fontSize)
+          : validToken
+            ? undefined
+            : 15,
+      fontWeight:
+        typeof (raw.fontWeight ?? textStyleObj.fontWeight) === "number"
+          ? Number(raw.fontWeight ?? textStyleObj.fontWeight)
+          : undefined,
+      lineHeight:
+        typeof (raw.lineHeight ?? textStyleObj.lineHeight) === "number"
+          ? Number(raw.lineHeight ?? textStyleObj.lineHeight)
+          : undefined,
+      letterSpacing:
+        typeof (raw.letterSpacing ?? textStyleObj.letterSpacing) === "number"
+          ? Number(raw.letterSpacing ?? textStyleObj.letterSpacing)
+          : undefined,
+      textAlign: (raw.textAlign ?? textStyleObj.textAlign) as TextStyleSpec["textAlign"],
+      textTransform: (raw.textTransform ??
+        textStyleObj.textTransform) as TextStyleSpec["textTransform"],
+      italic:
+        typeof (raw.italic ?? textStyleObj.italic) === "boolean"
+          ? Boolean(raw.italic ?? textStyleObj.italic)
+          : undefined,
+    };
+
+    if (!base.styles.color) {
+      base.styles.color = "var(--color-text)";
+    }
+    base.text = { content, style: textStyle };
+    nodesOut[id] = base;
+    return id;
+  }
+
+  if (type === "vector") {
+    const vecObj = (raw.vector ?? {}) as Record<string, unknown>;
+    let vbW = 24;
+    let vbH = 24;
+    const rawVb = raw.viewBox ?? vecObj.viewBox;
+    if (typeof rawVb === "string") {
+      const nums = rawVb.trim().split(/\s+/).map(Number);
+      if (nums.length === 4 && nums[2] > 0 && nums[3] > 0) {
+        vbW = nums[2];
+        vbH = nums[3];
+      }
+    } else if (rawVb && typeof rawVb === "object") {
+      const vo = rawVb as { width?: number; height?: number };
+      if (vo.width) vbW = vo.width;
+      if (vo.height) vbH = vo.height;
+    }
+
+    const pathData =
+      String(raw.pathData ?? raw.d ?? vecObj.pathData ?? "").trim() ||
+      "M 5 12 H 19 M 13 6 L 19 12 L 13 18";
+
+    if (base.sizing.widthMode !== "fixed") {
+      base.sizing = { widthMode: "fixed", heightMode: "fixed", width: 18, height: 18 };
+    }
+    base.vector = {
+      shapeKind: "path",
+      viewBox: { width: vbW, height: vbH },
+      pathData,
+      fill: String(raw.fill ?? vecObj.fill ?? "none"),
+      stroke: String(raw.stroke ?? vecObj.stroke ?? "currentColor"),
+      strokeWidth:
+        typeof (raw.strokeWidth ?? vecObj.strokeWidth) === "number"
+          ? Number(raw.strokeWidth ?? vecObj.strokeWidth)
+          : 2,
+      strokeLinecap: "round",
+      strokeLinejoin: "round",
+    };
+    nodesOut[id] = base;
+    return id;
+  }
+
+  const pad = expandPadding(raw);
+
+  if (type === "grid") {
+    const gObj = (raw.grid ?? {}) as Record<string, unknown>;
+    const cols = Number(raw.columns ?? gObj.columns ?? 3);
+    base.grid = {
+      columns: Number.isFinite(cols) && cols >= 1 ? Math.min(6, Math.round(cols)) : 3,
+      gap: toCssLen(raw.gap ?? gObj.gap, "16px"),
+      rowGap: raw.rowGap || gObj.rowGap ? toCssLen(raw.rowGap ?? gObj.rowGap, "16px") : undefined,
+      ...pad,
+      align: normalizeAlign(raw.align ?? gObj.align ?? "stretch") === "baseline"
+        ? "stretch"
+        : (normalizeAlign(raw.align ?? gObj.align ?? "stretch") as
+            | "start"
+            | "center"
+            | "end"
+            | "stretch"),
+    };
+  } else {
+    const sObj = (raw.stack ?? {}) as Record<string, unknown>;
+    const rawDir = String(raw.direction ?? sObj.direction ?? "col").toLowerCase();
+    const direction: "row" | "col" =
+      rawDir === "row" || rawDir === "horizontal" || rawDir === "h" ? "row" : "col";
+    base.stack = {
+      direction,
+      gap: toCssLen(raw.gap ?? sObj.gap, "12px"),
+      ...pad,
+      align: normalizeAlign(raw.align ?? sObj.align ?? (direction === "row" ? "center" : "stretch")),
+      justify: normalizeJustify(raw.justify ?? sObj.justify ?? "start"),
+      wrap: Boolean(raw.wrap ?? sObj.wrap ?? false),
+    };
+  }
+
+  nodesOut[id] = base;
+
+  if (Array.isArray(raw.children) && depth < 10) {
+    for (const childRaw of raw.children.slice(0, 24)) {
+      if (!childRaw || typeof childRaw !== "object") continue;
+      const childId = hydrateNodeTree(
+        childRaw,
+        id,
+        nodesOut,
+        prefix,
+        counter,
+        tokens,
+        depth + 1
+      );
+      base.children.push(childId);
+    }
+  }
+
+  return id;
+}
+
+export function hydrateFreeformVariations(
+  variations: FreeformVariationPayload[],
+  summary: string,
+  prompt: string,
+  context: AIVariationContext,
+  providerLabel: string,
+  workflowMode: "build-component" | "edit-component" | "build-page"
+): AIExplorationResult {
+  const expId = uid("exp");
+  const allNodes: Record<string, SceneNode> = {};
+  const options: AIExplorationOption[] = [];
+
+  const validVars = variations
+    .filter((v) => v && (v.tree || v.root))
+    .slice(0, 3);
+
+  validVars.forEach((v, idx) => {
+    const letter = ["A", "B", "C"][idx] ?? String(idx + 1);
+    const tree = (v.tree ?? v.root)!;
+    const rootNodeId = hydrateNodeTree(
+      tree,
+      null,
+      allNodes,
+      `${expId}_${letter.toLowerCase()}`,
+      { n: 0 },
+      context.tokens,
+      0
+    );
+
+    const rawLabel = (v.label ?? v.directionName ?? `Direction ${letter}`)
+      .replace(/^Option\s+[A-C]:\s*/i, "")
+      .trim();
+
+    options.push({
+      id: `${expId}_opt_${letter.toLowerCase()}`,
+      label: `Option ${letter}: ${rawLabel}`,
+      subtitle: v.subtitle?.trim() || "Custom Auto Layout design",
+      rationale: v.rationale?.trim() || "Crafted specifically for your prompt.",
+      rootNodeId,
+    });
+  });
+
+  const exploration: AIExploration = {
+    id: expId,
+    prompt,
+    createdAt: new Date().toISOString(),
+    targetSpace: context.space,
+    targetPageId: context.pageId,
+    targetParentId: context.targetParentId,
+    replaceNodeId: context.replaceNodeId ?? null,
+    workflowMode,
+    options,
+    status: "active",
+  };
+
+  return {
+    assistantMessage: summary || "Created 3 distinct variations tailored to your prompt.",
+    provider: providerLabel,
+    exploration,
+    nodes: allNodes,
+  };
+}
+
+/**
+ * Tailored compact widget offline generator (Buttons, Inputs, Badges, Toggles, Modals, Toasts)
+ * so offline fallback NEVER turns "I want a button" into a 3-card landing section!
+ */
+export function generateOfflineCompactWidgetVariations(
+  prompt: string,
+  context: AIVariationContext,
+  workflowMode: "build-component" | "edit-component" | "build-page"
+): AIExplorationResult | null {
+  const lower = prompt.toLowerCase();
+
+  // 1. BUTTON
+  if (/\bbuttons?\b|\bcta\b/i.test(lower) && !/\b(?:page|section|hero|pricing|navbar|footer)\b/i.test(lower)) {
+    return hydrateFreeformVariations(
+      [
+        {
+          label: "Tactile Indigo Pill",
+          subtitle: "Soft glow + arrow affordance",
+          rationale: "Elevated primary CTA pill with high-contrast white label and crisp directional icon.",
+          tree: {
+            type: "stack",
+            name: "Primary Pill Button",
+            direction: "row",
+            gap: "10px",
+            padding: "13px 24px",
+            align: "center",
+            justify: "center",
+            width: "hug",
+            styles: {
+              background: "var(--color-accent)",
+              borderRadius: "999px",
+              boxShadow: "0 10px 24px rgba(79, 70, 229, 0.30)",
+              cursor: "pointer",
+            },
+            hoverStyles: { background: "var(--color-accent-hover)" },
+            children: [
+              {
+                type: "text",
+                name: "Label",
+                content: "Get Started",
+                fontFamily: "Inter",
+                fontSize: 14,
+                fontWeight: 600,
+                color: "#FFFFFF",
+              },
+              {
+                type: "vector",
+                name: "Arrow Icon",
+                pathData: "M 5 12 H 19 M 13 6 L 19 12 L 13 18",
+                stroke: "#FFFFFF",
+                strokeWidth: 2,
+                width: 16,
+                height: 16,
+              },
+            ],
+          },
+        },
+        {
+          label: "Swiss Brutalist Ink",
+          subtitle: "Sharp corners + offset shadow",
+          rationale: "Architectural high-contrast obsidian button with monospace tracking and crisp hard drop shadow.",
+          tree: {
+            type: "stack",
+            name: "Swiss Ink Button",
+            direction: "row",
+            gap: "12px",
+            padding: "13px 26px",
+            align: "center",
+            justify: "center",
+            width: "hug",
+            styles: {
+              background: "#0F172A",
+              borderRadius: "4px",
+              borderWidth: 1,
+              borderColor: "#0F172A",
+              boxShadow: "4px 4px 0px #4F46E5",
+              cursor: "pointer",
+            },
+            hoverStyles: { background: "#1E293B" },
+            children: [
+              {
+                type: "text",
+                name: "Label",
+                content: "LAUNCH STUDIO",
+                fontFamily: "JetBrains Mono",
+                fontSize: 12,
+                fontWeight: 600,
+                letterSpacing: 0.08,
+                color: "#FFFFFF",
+              },
+            ],
+          },
+        },
+        {
+          label: "Editorial Outline",
+          subtitle: "Hairline border + status dot",
+          rationale: "Understated light-surface button with live emerald dot accent and subtle tactile border.",
+          tree: {
+            type: "stack",
+            name: "Editorial Outline Button",
+            direction: "row",
+            gap: "10px",
+            padding: "12px 22px",
+            align: "center",
+            justify: "center",
+            width: "hug",
+            styles: {
+              background: "#FFFFFF",
+              borderRadius: "10px",
+              borderWidth: 1,
+              borderColor: "rgba(15, 23, 42, 0.16)",
+              boxShadow: "0 2px 6px rgba(15, 23, 42, 0.06)",
+              cursor: "pointer",
+            },
+            hoverStyles: {
+              background: "#F8FAFC",
+              borderColor: "rgba(79, 70, 229, 0.45)",
+            },
+            children: [
+              {
+                type: "vector",
+                name: "Status Dot",
+                pathData: "M 5 0 A 5 5 0 1 0 5 10 A 5 5 0 1 0 5 0 Z",
+                viewBox: { width: 10, height: 10 },
+                fill: "#059669",
+                stroke: "none",
+                strokeWidth: 0,
+                width: 8,
+                height: 8,
+              },
+              {
+                type: "text",
+                name: "Label",
+                content: "Book a Sprint",
+                fontFamily: "Space Grotesk",
+                fontSize: 14,
+                fontWeight: 600,
+                color: "#0F172A",
+              },
+            ],
+          },
+        },
+      ],
+      "Designed 3 standalone button directions: a tactile glowing indigo pill, a sharp Swiss brutalist ink button, and an understated editorial outline button.",
+      prompt,
+      context,
+      "Local Studio",
+      workflowMode
+    );
+  }
+
+  // 2. INPUT / SEARCH BAR
+  if (/\b(?:input|search\s*bar|search\s*box|text\s*field|field)\b/i.test(lower) && !/\bpage\b/i.test(lower)) {
+    return hydrateFreeformVariations(
+      [
+        {
+          label: "Command Search Bar",
+          subtitle: "Icon + placeholder + ⌘K badge",
+          rationale: "Linear-grade spotlight search input with keyboard hint chip.",
+          tree: {
+            type: "stack",
+            name: "Command Search Input",
+            direction: "row",
+            gap: "12px",
+            padding: "11px 14px",
+            align: "center",
+            justify: "between",
+            width: 360,
+            styles: {
+              background: "#FFFFFF",
+              borderRadius: "12px",
+              borderWidth: 1,
+              borderColor: "rgba(15, 23, 42, 0.14)",
+              boxShadow: "0 4px 16px rgba(15, 23, 42, 0.06)",
+            },
+            children: [
+              {
+                type: "stack",
+                name: "Left Group",
+                direction: "row",
+                gap: "10px",
+                align: "center",
+                width: "hug",
+                children: [
+                  {
+                    type: "vector",
+                    name: "Search Icon",
+                    pathData: "M 11 19 A 8 8 0 1 0 11 3 A 8 8 0 1 0 11 19 Z M 21 21 L 16.65 16.65",
+                    stroke: "#64748B",
+                    strokeWidth: 2,
+                    width: 16,
+                    height: 16,
+                  },
+                  {
+                    type: "text",
+                    name: "Placeholder",
+                    content: "Search components, tokens…",
+                    fontSize: 13,
+                    color: "#64748B",
+                  },
+                ],
+              },
+              {
+                type: "stack",
+                name: "Shortcut Chip",
+                direction: "row",
+                padding: "3px 7px",
+                width: "hug",
+                styles: {
+                  background: "#F1F5F9",
+                  borderRadius: "6px",
+                  borderWidth: 1,
+                  borderColor: "rgba(15, 23, 42, 0.08)",
+                },
+                children: [
+                  {
+                    type: "text",
+                    name: "Key",
+                    content: "⌘K",
+                    fontFamily: "JetBrains Mono",
+                    fontSize: 11,
+                    fontWeight: 600,
+                    color: "#475569",
+                  },
+                ],
+              },
+            ],
+          },
+        },
+        {
+          label: "Pill Capture Input",
+          subtitle: "Inline input + embedded CTA",
+          rationale: "Soft rounded pill well with an embedded high-contrast submit pill.",
+          tree: {
+            type: "stack",
+            name: "Pill Email Input",
+            direction: "row",
+            gap: "10px",
+            padding: "6px 6px 6px 18px",
+            align: "center",
+            justify: "between",
+            width: 390,
+            styles: {
+              background: "#F8FAFC",
+              borderRadius: "999px",
+              borderWidth: 1,
+              borderColor: "rgba(15, 23, 42, 0.12)",
+            },
+            children: [
+              {
+                type: "text",
+                name: "Placeholder",
+                content: "you@studio.design",
+                fontSize: 13,
+                color: "#64748B",
+              },
+              {
+                type: "stack",
+                name: "Submit Pill",
+                direction: "row",
+                padding: "9px 18px",
+                width: "hug",
+                styles: {
+                  background: "#0F172A",
+                  borderRadius: "999px",
+                  cursor: "pointer",
+                },
+                children: [
+                  {
+                    type: "text",
+                    name: "CTA",
+                    content: "Join Waitlist",
+                    fontSize: 12,
+                    fontWeight: 600,
+                    color: "#FFFFFF",
+                  },
+                ],
+              },
+            ],
+          },
+        },
+        {
+          label: "Labeled Editorial Field",
+          subtitle: "Stacked micro-label + focus ring",
+          rationale: "Precision form field with uppercase monospace label and indigo active focus outline.",
+          tree: {
+            type: "stack",
+            name: "Labeled Input Group",
+            direction: "col",
+            gap: "6px",
+            width: 340,
+            children: [
+              {
+                type: "text",
+                name: "Field Label",
+                content: "WORK EMAIL",
+                fontFamily: "JetBrains Mono",
+                fontSize: 11,
+                fontWeight: 600,
+                letterSpacing: 0.08,
+                color: "#475569",
+              },
+              {
+                type: "stack",
+                name: "Input Box",
+                direction: "row",
+                padding: "11px 14px",
+                width: "fill",
+                styles: {
+                  background: "#FFFFFF",
+                  borderRadius: "8px",
+                  borderWidth: 2,
+                  borderColor: "var(--color-accent)",
+                  boxShadow: "0 0 0 4px rgba(79, 70, 229, 0.10)",
+                },
+                children: [
+                  {
+                    type: "text",
+                    name: "Value",
+                    content: "elena@kinetic.studio",
+                    fontSize: 14,
+                    color: "#0F172A",
+                  },
+                ],
+              },
+            ],
+          },
+        },
+      ],
+      "Designed 3 standalone input components: a command search bar with ⌘K chip, a pill email capture input, and an editorial labeled form field.",
+      prompt,
+      context,
+      "Local Studio",
+      workflowMode
+    );
+  }
+
+  // 3. BADGE / PILL / TAG / TOAST
+  if (/\b(?:badge|tag|chip|pill|toast|notification)\b/i.test(lower) && !/\bpage\b/i.test(lower)) {
+    return hydrateFreeformVariations(
+      [
+        {
+          label: "Live Status Pill",
+          subtitle: "Tinted emerald + live dot",
+          rationale: "Compact high-legibility status badge.",
+          tree: {
+            type: "stack",
+            name: "Status Badge",
+            direction: "row",
+            gap: "8px",
+            padding: "6px 14px",
+            align: "center",
+            width: "hug",
+            styles: {
+              background: "rgba(5, 150, 105, 0.10)",
+              borderRadius: "999px",
+              borderWidth: 1,
+              borderColor: "rgba(5, 150, 105, 0.25)",
+            },
+            children: [
+              {
+                type: "vector",
+                name: "Dot",
+                pathData: "M 5 0 A 5 5 0 1 0 5 10 A 5 5 0 1 0 5 0 Z",
+                viewBox: { width: 10, height: 10 },
+                fill: "#059669",
+                stroke: "none",
+                strokeWidth: 0,
+                width: 7,
+                height: 7,
+              },
+              {
+                type: "text",
+                name: "Label",
+                content: "SYSTEM ONLINE",
+                fontFamily: "JetBrains Mono",
+                fontSize: 11,
+                fontWeight: 600,
+                letterSpacing: 0.06,
+                color: "#047857",
+              },
+            ],
+          },
+        },
+        {
+          label: "Obsidian Toast Bar",
+          subtitle: "High-contrast dark notification",
+          rationale: "Crisp dark floating toast with emerald check and subtle action.",
+          tree: {
+            type: "stack",
+            name: "Toast Notification",
+            direction: "row",
+            gap: "14px",
+            padding: "12px 18px",
+            align: "center",
+            width: "hug",
+            styles: {
+              background: "#0F172A",
+              borderRadius: "14px",
+              boxShadow: "0 16px 36px rgba(15, 23, 42, 0.25)",
+            },
+            children: [
+              {
+                type: "text",
+                name: "Message",
+                content: "Component synced to Design System",
+                fontSize: 13,
+                fontWeight: 500,
+                color: "#FFFFFF",
+              },
+              {
+                type: "text",
+                name: "Undo",
+                content: "Undo",
+                fontSize: 12,
+                fontWeight: 600,
+                color: "#818CF8",
+              },
+            ],
+          },
+        },
+        {
+          label: "Indigo Release Chip",
+          subtitle: "Two-part version + label pill",
+          rationale: "Announcement pill pairing a solid accent version tag with crisp copy.",
+          tree: {
+            type: "stack",
+            name: "Release Pill",
+            direction: "row",
+            gap: "8px",
+            padding: "4px 12px 4px 5px",
+            align: "center",
+            width: "hug",
+            styles: {
+              background: "#FFFFFF",
+              borderRadius: "999px",
+              borderWidth: 1,
+              borderColor: "rgba(15, 23, 42, 0.12)",
+              boxShadow: "0 2px 8px rgba(15, 23, 42, 0.05)",
+            },
+            children: [
+              {
+                type: "stack",
+                name: "Version Tag",
+                direction: "row",
+                padding: "3px 8px",
+                width: "hug",
+                styles: {
+                  background: "var(--color-accent)",
+                  borderRadius: "999px",
+                },
+                children: [
+                  {
+                    type: "text",
+                    name: "Ver",
+                    content: "v2.4",
+                    fontFamily: "JetBrains Mono",
+                    fontSize: 10,
+                    fontWeight: 700,
+                    color: "#FFFFFF",
+                  },
+                ],
+              },
+              {
+                type: "text",
+                name: "Copy",
+                content: "Variable Fonts & Booleans",
+                fontSize: 12,
+                fontWeight: 500,
+                color: "#0F172A",
+              },
+            ],
+          },
+        },
+      ],
+      "Designed 3 compact badge/notification directions: a live emerald status pill, a floating dark toast bar, and a two-part release chip.",
+      prompt,
+      context,
+      "Local Studio",
+      workflowMode
+    );
+  }
+
+  return null;
+}

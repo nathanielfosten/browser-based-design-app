@@ -224,9 +224,12 @@ export function OverviewSpace() {
   }, [doc.tokens, doc.nodes]);
 
   useEffect(() => {
-    const fams = doc.tokens.typography.map((t) => t.fontFamily);
-    ensureGoogleFontsLoaded(fams);
-  }, [doc.tokens.typography]);
+    const fams = new Set(doc.tokens.typography.map((t) => t.fontFamily));
+    for (const node of Object.values(doc.nodes)) {
+      if (node.text?.style.fontFamily) fams.add(node.text.style.fontFamily);
+    }
+    ensureGoogleFontsLoaded(Array.from(fams));
+  }, [doc.tokens.typography, doc.nodes]);
 
   useEffect(() => {
     if (isAddingPageHeader) {

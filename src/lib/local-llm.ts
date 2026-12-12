@@ -2,6 +2,10 @@ import {
   aiBlueprintSchema,
   type AIBlueprintResponse,
 } from "@/lib/ai-variations";
+import type {
+  FreeformLlmStudioTurn,
+  FreeformVariationPayload,
+} from "@/lib/freeform-ai-tree";
 
 export function defaultMlxOrigin(env: NodeJS.ProcessEnv = process.env): string {
   if (env.STUDIO_MLX_ORIGIN?.trim()) {
@@ -355,6 +359,76 @@ export function stripThinkingTags(raw: string): string {
     .trim();
 }
 
+function tryCloseTruncatedJson(input: string): string | null {
+  let inString = false;
+  let escape = false;
+  const stack: string[] = [];
+  let lastValidEnd = -1;
+
+  for (let i = 0; i < input.length; i++) {
+    const ch = input[i];
+    if (escape) {
+      escape = false;
+      continue;
+    }
+    if (ch === "\\" && inString) {
+      escape = true;
+      continue;
+    }
+    if (ch === '"') {
+      inString = !inString;
+      continue;
+    }
+    if (inString) continue;
+
+    if (ch === "{") stack.push("}");
+    else if (ch === "[") stack.push("]");
+    else if (ch === "}" || ch === "]") {
+      if (stack.length > 0 && stack[stack.length - 1] === ch) {
+        stack.pop();
+        lastValidEnd = i;
+        if (stack.length === 0) {
+          return input.slice(0, i + 1);
+        }
+      }
+    }
+  }
+
+  if (lastValidEnd > 0 && stack.length > 0) {
+    // Re-scan up to lastValidEnd to compute exact unclosed containers
+    const prefix = input.slice(0, lastValidEnd + 1);
+    const remStack: string[] = [];
+    let sInStr = false;
+    let sEsc = false;
+    for (let i = 0; i < prefix.length; i++) {
+      const ch = prefix[i];
+      if (sEsc) {
+        sEsc = false;
+        continue;
+      }
+      if (ch === "\\" && sInStr) {
+        sEsc = true;
+        continue;
+      }
+      if (ch === '"') {
+        sInStr = !sInStr;
+        continue;
+      }
+      if (sInStr) continue;
+      if (ch === "{") remStack.push("}");
+      else if (ch === "[") remStack.push("]");
+      else if (ch === "}" || ch === "]") {
+        if (remStack.length > 0 && remStack[remStack.length - 1] === ch) {
+          remStack.pop();
+        }
+      }
+    }
+    return prefix.replace(/,\s*$/, "") + remStack.reverse().join("");
+  }
+
+  return null;
+}
+
 export function extractJsonFromLlmOutput(raw: string): unknown {
   let cleaned = stripThinkingTags(raw);
 
@@ -364,12 +438,77 @@ export function extractJsonFromLlmOutput(raw: string): unknown {
   }
 
   const firstBrace = cleaned.indexOf("{");
-  const lastBrace = cleaned.lastIndexOf("}");
-  if (firstBrace !== -1 && lastBrace > firstBrace) {
-    cleaned = cleaned.slice(firstBrace, lastBrace + 1);
+  if (firstBrace !== -1) {
+    const lastBrace = cleaned.lastIndexOf("}");
+    cleaned =
+      lastBrace > firstBrace
+        ? cleaned.slice(firstBrace, lastBrace + 1)
+        : cleaned.slice(firstBrace);
   }
 
-  return JSON.parse(cleaned);
+  // Attempt 1: direct parse
+  try {
+    return JSON.parse(cleaned);
+  } catch {
+    // continue to repairs
+  }
+
+  // Attempt 2: strip trailing commas, escape literal control chars inside strings,
+  // and repair missing commas between adjacent objects/arrays outside strings
+  let inStr = false;
+  let esc = false;
+  let lastNonWs = "";
+  let repaired = "";
+  for (let i = 0; i < cleaned.length; i++) {
+    const ch = cleaned[i];
+    if (esc) {
+      repaired += ch;
+      esc = false;
+      continue;
+    }
+    if (ch === "\\" && inStr) {
+      repaired += ch;
+      esc = true;
+      continue;
+    }
+    if (ch === '"') {
+      if (!inStr && (lastNonWs === "}" || lastNonWs === "]" || lastNonWs === '"')) {
+        repaired += ",";
+      }
+      inStr = !inStr;
+      repaired += ch;
+      if (!inStr) lastNonWs = '"';
+      continue;
+    }
+    if (inStr) {
+      if (ch === "\n") repaired += "\\n";
+      else if (ch === "\r") repaired += "";
+      else if (ch === "\t") repaired += "\\t";
+      else repaired += ch;
+      continue;
+    }
+    if ((ch === "{" || ch === "[") && (lastNonWs === "}" || lastNonWs === "]")) {
+      repaired += ",";
+    }
+    repaired += ch;
+    if (!/\s/.test(ch)) {
+      lastNonWs = ch;
+    }
+  }
+  repaired = repaired.replace(/,\s*([}\]])/g, "$1");
+  try {
+    return JSON.parse(repaired);
+  } catch {
+    // continue to balanced truncation recovery
+  }
+
+  // Attempt 3: close truncated or unbalanced JSON cleanly
+  const closed = tryCloseTruncatedJson(repaired);
+  if (closed) {
+    return JSON.parse(closed.replace(/,\s*([}\]])/g, "$1"));
+  }
+
+  return JSON.parse(repaired);
 }
 
 const VALID_STYLES = ["editorial", "minimal", "bold"] as const;
@@ -681,6 +820,180 @@ export async function callLocalQwenChatReply(params: {
       throw new Error("Local MLX Qwen returned an empty conversational reply");
     }
     return cleaned;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Unified, freeform Qwen 4 MLX design-director turn!
+ * Qwen decides whether to converse/respond to feedback (`kind: "reply"`) OR author
+ * 3 genuinely creative, structurally distinct recursive HTML/CSS Auto-Layout trees (`kind: "variations"`).
+ */
+export async function callLocalQwenFreeformTurn(params: {
+  baseUrl: string;
+  modelId: string;
+  apiKey?: string;
+  systemPrompt: string;
+  userPrompt: string;
+  history?: LocalChatHistoryEntry[];
+  forceBuild?: boolean;
+  timeoutMs?: number;
+}): Promise<FreeformLlmStudioTurn> {
+  const baseUrl = normalizeBaseUrl(params.baseUrl);
+  const endpoint = `${baseUrl}/chat/completions`;
+  const isMlx = baseUrl.includes(":8089");
+
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+  };
+  const effectiveKey = params.apiKey?.trim() || (isMlx ? "local-mlx" : "");
+  if (effectiveKey) {
+    headers.Authorization = `Bearer ${effectiveKey}`;
+  }
+
+  const sanitizedHistory = (params.history ?? [])
+    .filter(
+      (entry): entry is LocalChatHistoryEntry =>
+        (entry.role === "user" || entry.role === "assistant") &&
+        typeof entry.content === "string" &&
+        entry.content.trim().length > 0
+    )
+    .slice(-8)
+    .map((entry) => ({
+      role: entry.role,
+      content: entry.content.trim().slice(0, 600),
+    }));
+
+  const exampleButton = JSON.stringify({
+    kind: "variations",
+    summary: "Three genuinely different button styles.",
+    variations: [
+      {
+        label: "Tactile Pill",
+        subtitle: "Soft shadow + arrow icon",
+        rationale: "High-craft primary action pill.",
+        tree: {
+          type: "stack",
+          name: "Button",
+          direction: "row",
+          gap: "8px",
+          padding: "12px 24px",
+          align: "center",
+          justify: "center",
+          width: "hug",
+          styles: {
+            background: "var(--color-accent)",
+            borderRadius: "999px",
+            boxShadow: "0 8px 20px rgba(79,70,229,0.28)",
+            cursor: "pointer",
+          },
+          hoverStyles: { background: "var(--color-accent-hover)" },
+          children: [
+            {
+              type: "text",
+              name: "Label",
+              content: "Get Started",
+              fontSize: 14,
+              fontWeight: 600,
+              color: "#FFFFFF",
+            },
+          ],
+        },
+      },
+    ],
+  });
+
+  const contract = [
+    params.systemPrompt,
+    "",
+    "OUTPUT CONTRACT — Return ONLY a single raw JSON object (no markdown fences, no commentary outside JSON):",
+    params.forceBuild
+      ? 'Always return {"kind":"variations","summary":"...","variations":[...3 objects...]}'
+      : [
+          '1. If the user is giving feedback, critiquing, rejecting options (e.g. "I don\'t like any of your options", "too generic", "no"), asking a question, or conversing: return {"kind":"reply","message":"Your concise, direct, helpful response"} — DO NOT generate variations!',
+          '2. If the user is asking to design/build/create a component, widget, or page section: return {"kind":"variations","summary":"1-2 crisp sentences","variations":[...EXACTLY 3 genuinely distinct objects...]}',
+        ].join("\n"),
+    "",
+    "CRITICAL DESIGN RULES FOR VARIATIONS:",
+    "- MATCH THE EXACT SCALE & SCOPE OF WHAT WAS ASKED: If asked for a button -> build 3 SINGLE STANDALONE BUTTONS (width: \"hug\", 2–4 nodes each), NEVER a 3-card landing section! If asked for a search input -> build 3 standalone inputs (width: 340–400)! If asked for a badge/toast/toggle/avatar -> build 3 compact standalone widgets (width: \"hug\" or fixed 280–420px)! Only use width: \"fill\" for full-width page sections, heroes, navbars, pricing tables, or bento grids.",
+    "- BE GENUINELY CREATIVE & STRUCTURALLY DIVERSE across the 3 variations: each option must have a truly distinct visual personality and geometry (e.g., tactile pill vs sharp brutalist offset-shadow vs hairline editorial vs dark obsidian contrast vs split asymmetric vs oversized typographic poster). Vary fontFamily (Inter, Instrument Serif, Space Grotesk, Playfair Display, JetBrains Mono, Plus Jakarta Sans), borderRadius, borders, shadows, colors, and hoverStyles. NEVER repeat the same 3-card template!",
+    "- KEEP JSON COMPACT & VALID: Use crisp, realistic copy (never lorem ipsum). Keep trees clean and purposeful (2–6 nodes per compact widget, 6–16 nodes per larger section).",
+    "- Every node in `tree` has `type`: \"stack\" | \"grid\" | \"text\" | \"vector\". Stacks use `direction` (\"row\"|\"col\"), `gap`, `padding`, `align`, `justify`, `width` (\"hug\"|\"fill\"|number), `styles`, `hoverStyles`, `children`. Grids use `columns`, `gap`, `padding`, `width`, `styles`, `children`. Text nodes use `content`, `fontFamily`, `fontSize`, `fontWeight`, `letterSpacing`, `lineHeight`, `color`. Vector nodes use `pathData`, `viewBox`, `fill`, `stroke`, `strokeWidth`, `width`, `height`.",
+    `Compact example: ${exampleButton}`,
+  ].join("\n");
+
+  const messages: Array<{ role: "system" | "user" | "assistant"; content: string }> = [
+    { role: "system", content: contract },
+    ...sanitizedHistory,
+    { role: "user", content: params.userPrompt },
+  ];
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), params.timeoutMs ?? 150_000);
+  try {
+    const res = await fetch(endpoint, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        model: params.modelId,
+        messages,
+        temperature: 0.55,
+        top_p: 0.9,
+        max_tokens: 5200,
+        stream: false,
+        enable_thinking: false,
+      }),
+      signal: controller.signal,
+    });
+    if (!res.ok) {
+      const errText = await res.text().catch(() => "");
+      throw new Error(`HTTP ${res.status}: ${errText.slice(0, 240)}`);
+    }
+    const data = (await res.json()) as {
+      choices?: Array<{ message?: { content?: string } }>;
+    };
+    const raw = data.choices?.[0]?.message?.content ?? "";
+    if (!raw.trim()) {
+      throw new Error("Local MLX Qwen returned an empty response");
+    }
+
+    // Try JSON extraction; if model replied in natural prose (conversational), treat cleanly as a reply!
+    try {
+      const parsed = extractJsonFromLlmOutput(raw) as Record<string, unknown>;
+      if (parsed?.kind === "reply" || (typeof parsed?.message === "string" && !Array.isArray(parsed?.variations))) {
+        return {
+          kind: "reply",
+          message: String(parsed.message ?? parsed.summary ?? stripThinkingTags(raw)),
+        };
+      }
+      const rawVars = Array.isArray(parsed?.variations)
+        ? (parsed.variations as FreeformVariationPayload[])
+        : [];
+      const usableVars = rawVars.filter((v) => v && (v.tree || v.root));
+      if (usableVars.length > 0) {
+        return {
+          kind: "variations",
+          summary: String(
+            parsed.summary ?? "Designed 3 genuinely distinct variations tailored to your prompt."
+          ),
+          variations: usableVars,
+        };
+      }
+    } catch (parseErr) {
+      const textOnly = stripThinkingTags(raw);
+      const looksLikeJson =
+        /^\s*[{[]/.test(textOnly) ||
+        /"variations"\s*:/.test(textOnly) ||
+        /"kind"\s*:\s*"variations"/.test(textOnly);
+      if (textOnly && !params.forceBuild && !looksLikeJson) {
+        return { kind: "reply", message: textOnly };
+      }
+      const detail = parseErr instanceof Error ? parseErr.message : String(parseErr);
+      throw new Error(`Invalid variation tree JSON: ${detail}`);
+    }
+
+    throw new Error("Model JSON contained no valid component trees");
   } finally {
     clearTimeout(timer);
   }

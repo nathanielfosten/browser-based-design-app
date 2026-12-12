@@ -1,9 +1,10 @@
 "use client";
 
-import React, { useLayoutEffect, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Check, Component, Layers, RotateCcw, Sparkles } from "lucide-react";
 import { useStudioStore } from "@/store/studio-store";
 import { DomNodeRenderer } from "./DomNodeRenderer";
+import { ensureGoogleFontsLoaded } from "@/lib/google-fonts";
 import type { DesignDocument, PageDefinition } from "@/types/document";
 
 const OPTION_LETTERS = ["Option A", "Option B", "Option C", "Option D"];
@@ -17,15 +18,26 @@ interface ScaledVariationPreviewProps {
   page?: PageDefinition;
 }
 
+function isCompactComponentNode(node: DesignDocument["nodes"][string] | undefined): boolean {
+  if (!node) return false;
+  if (node.sizing.widthMode === "hug") return true;
+  if (node.sizing.widthMode === "fixed" && (node.sizing.width ?? 1000) <= 460) return true;
+  if (node.sizing.maxWidth !== undefined && node.sizing.maxWidth <= 460) return true;
+  return false;
+}
+
 const ScaledVariationPreview: React.FC<ScaledVariationPreviewProps> = ({
   nodeId,
   doc,
   page,
 }) => {
   const innerRef = useRef<HTMLDivElement | null>(null);
+  const rootNode = doc.nodes[nodeId];
+  const isCompact = isCompactComponentNode(rootNode);
   const [scaledHeight, setScaledHeight] = useState(240);
 
   useLayoutEffect(() => {
+    if (isCompact) return;
     const el = innerRef.current;
     if (!el) return;
 
@@ -50,7 +62,29 @@ const ScaledVariationPreview: React.FC<ScaledVariationPreviewProps> = ({
       if (rafId !== null) cancelAnimationFrame(rafId);
       ro.disconnect();
     };
-  }, [doc, nodeId]);
+  }, [doc, nodeId, isCompact]);
+
+  // Compact widgets (buttons, badges, inputs, toggles, toasts): render at crisp 1:1 native scale!
+  if (isCompact) {
+    return (
+      <div
+        className="studio-doc-root pointer-events-none relative mx-auto flex min-h-[172px] w-full items-center justify-center overflow-hidden rounded-xl border border-slate-900/10 bg-white p-7 select-none"
+        style={{
+          backgroundImage:
+            "radial-gradient(rgba(15, 23, 42, 0.08) 1px, transparent 1px)",
+          backgroundSize: "14px 14px",
+        }}
+      >
+        <DomNodeRenderer
+          nodeId={nodeId}
+          doc={doc}
+          page={page}
+          breakpoint="desktop"
+          readOnly={true}
+        />
+      </div>
+    );
+  }
 
   return (
     <div
@@ -104,6 +138,33 @@ export const ExplorationStrip: React.FC<ExplorationStripProps> = ({
         : "pages";
     return expSpace === filterSpace;
   });
+
+  // Load any custom Google Fonts authored by AI inside active exploration nodes
+  useEffect(() => {
+    if (activeExplorations.length === 0) return;
+    const families = new Set<string>();
+    const collect = (nodeId: string, seen = new Set<string>()) => {
+      if (seen.has(nodeId)) return;
+      seen.add(nodeId);
+      const node = doc.nodes[nodeId];
+      if (!node) return;
+      if (node.text?.style.fontFamily) {
+        families.add(node.text.style.fontFamily);
+      }
+      for (const childId of node.children) {
+        collect(childId, seen);
+      }
+    };
+    for (const exp of activeExplorations) {
+      for (const opt of exp.options) {
+        collect(opt.rootNodeId);
+      }
+    }
+    if (families.size > 0) {
+      ensureGoogleFontsLoaded(Array.from(families));
+    }
+  }, [activeExplorations, doc.nodes]);
+
   if (activeExplorations.length === 0) return null;
 
   return (
@@ -205,12 +266,16 @@ export const ExplorationStrip: React.FC<ExplorationStripProps> = ({
             >
               {exp.options.map((opt, idx) => {
                 const optionBadge = OPTION_LETTERS[idx] ?? `Option ${idx + 1}`;
-                const hasRoot = Boolean(doc.nodes[opt.rootNodeId]);
+                const rootNode = doc.nodes[opt.rootNodeId];
+                const hasRoot = Boolean(rootNode);
+                const isCompact = isCompactComponentNode(rootNode);
 
                 return (
                   <div
                     key={opt.id}
-                    className={`group flex w-[500px] shrink-0 flex-col overflow-hidden rounded-2xl border border-slate-900/12 bg-white shadow-[0_14px_38px_rgba(15,23,42,0.10)] transition-all ${
+                    className={`group flex shrink-0 flex-col overflow-hidden rounded-2xl border border-slate-900/12 bg-white shadow-[0_14px_38px_rgba(15,23,42,0.10)] transition-all ${
+                      isCompact ? "w-[344px]" : "w-[500px]"
+                    } ${
                       isComponentTarget
                         ? "hover:border-purple-500/45 hover:shadow-[0_18px_46px_rgba(147,51,234,0.12)]"
                         : "hover:border-indigo-500/45 hover:shadow-[0_18px_46px_rgba(79,70,229,0.12)]"
@@ -277,7 +342,7 @@ export const ExplorationStrip: React.FC<ExplorationStripProps> = ({
                         {opt.rationale}
                       </p>
                       <span className="shrink-0 font-mono text-[9px] tracking-wider text-slate-400 uppercase">
-                        1040px · Auto Layout
+                        {isCompact ? "1:1 · Auto Layout" : "1040px · Auto Layout"}
                       </span>
                     </div>
                   </div>

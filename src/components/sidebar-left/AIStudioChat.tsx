@@ -28,11 +28,11 @@ type AIChatApiResponse =
 
 const PROMPTS_BY_WORKFLOW: Record<ActiveChatWorkflow, string[]> = {
   "build-component": [
+    "Primary CTA button",
+    "Dark notification toast with undo",
+    "Command search bar",
     "Testimonial bento grid",
     "3-tier pricing card",
-    "Editorial hero banner",
-    "Feature spotlight",
-    "Newsletter CTA bar",
   ],
   "build-page": [
     "SaaS landing hero section",
@@ -172,9 +172,11 @@ export function AIStudioChat() {
       setBusyLabel(
         effectiveMode === "ask"
           ? "Answering from live studio context…"
-          : workflow === "build-page"
-            ? `Building for ${currentPage?.name ?? "Page"} (3 options)…`
-            : "Designing 3 component variations…"
+          : effectiveMode === "create"
+            ? workflow === "build-page"
+              ? `Building for ${currentPage?.name ?? "Page"} (3 options)…`
+              : "Designing 3 component variations…"
+            : "Thinking…"
       );
       setIsAiGenerating(true);
 

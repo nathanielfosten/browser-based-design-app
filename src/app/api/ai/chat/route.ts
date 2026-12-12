@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { generateObject, generateText } from "ai";
+import { generateText } from "ai";
 import { createAnthropic } from "@ai-sdk/anthropic";
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { createOpenAI } from "@ai-sdk/openai";
@@ -13,17 +13,21 @@ import type {
 import { createDefaultTokens } from "@/data/starter-project";
 import { resolveTextStyle } from "@/lib/css-compiler";
 import {
-  aiBlueprintSchema,
   generateLocalThreeVariations,
-  hydrateAiBlueprintToNodes,
   type AIVariationContext,
 } from "@/lib/ai-variations";
 import {
-  callLocalQwenBlueprint,
+  generateOfflineCompactWidgetVariations,
+  hydrateFreeformVariations,
+  type FreeformVariationPayload,
+} from "@/lib/freeform-ai-tree";
+import {
   callLocalQwenChatReply,
+  callLocalQwenFreeformTurn,
   DEFAULT_MLX_BASE_URL,
   DEFAULT_MLX_MODEL_ID,
   discoverLocalEndpoints,
+  extractJsonFromLlmOutput,
   stripThinkingTags,
 } from "@/lib/local-llm";
 
@@ -69,7 +73,8 @@ type ResolvedProvider =
   | { kind: "local"; label: "Local Studio" };
 
 /**
- * Classifies a chat prompt as conversational Q&A ("reply") vs. 3-variation generation ("variations").
+ * Classifies a chat prompt as conversational Q&A / critique / feedback ("reply")
+ * vs. 3-variation visual generation ("variations").
  */
 function detectIntent(
   prompt: string,
@@ -81,13 +86,28 @@ function detectIntent(
   const trimmed = prompt.trim();
   const lower = trimmed.toLowerCase();
 
-  // Explicit build / generation verbs take precedence over conversational phrasing
+  // Feedback, rejection, critique, or dissatisfaction MUST be handled conversationally
+  // — NEVER turned into a component titled "I don't like any of your options"!
+  const isFeedbackOrRejection =
+    /\b(?:i\s+don'?t\s+like|don'?t\s+like|dont\s+like|dislike|hate\s+(?:these|them|this|all|it)|none\s+of\s+(?:these|them|those|your|the)|not\s+what\s+i|not\s+(?:good|great|quite|working|right)|doesn'?t\s+(?:look|work|fit)|doesnt\s+(?:look|work|fit)|looks?\s+(?:bad|ugly|generic|boring|plain|weird|off|broken|the\s+same)|too\s+(?:generic|boring|plain|busy|big|much|cluttered|similar)|all\s+(?:look\s+)?the\s+same|same\s+(?:three|3|layout|design|thing|template)|these\s+(?:are|look)\s+(?:bad|ugly|generic|boring|the\s+same|awful|terrible)|you\s+(?:gave|made|keep\s+making)\s+me|that'?s\s+not|this\s+isn'?t|start\s+over|scrap\s+(?:these|them|all|this)|never\s*mind|cancel|forget\s+it)\b/.test(
+      lower
+    ) ||
+    /^(?:no|nope|nah|meh|bad|ugly|boring|wrong|stop|terrible|awful|no\s+thanks|not\s+really)\b[.!]?$/.test(
+      lower
+    );
+
+  // Explicit build / generation verbs (only when NOT rejecting previous output)
   const hasExplicitBuildVerb =
     /\b(?:create|build|generate|redesign)\b/.test(lower) ||
     /\b(?:make|add)\s+(?:a|an|me|us|some|new)\b/.test(lower) ||
+    /\b(?:i\s+want|i\s+need|give\s+me|show\s+me)\s+(?:a|an|some|3|three)\b/.test(lower) ||
     /(?:^|(?:please|can you|could you|help me|let's|lets)\s+)design\s+(?!tokens?\b|system\b|critique\b|review\b|audit\b|language\b)/.test(
       lower
     );
+
+  if (isFeedbackOrRejection && !hasExplicitBuildVerb) {
+    return "reply";
+  }
 
   if (hasExplicitBuildVerb) {
     return "variations";
@@ -101,7 +121,7 @@ function detectIntent(
     /\b(?:why |how |what |where |when |can you explain|could you explain|tell me|do you|is there|are they|are there|review |critique |audit |help me understand|what's wrong|whats wrong|explain my|explain the|explain this)\b/.test(
       lower
     ) ||
-    /^(?:thanks|thank you|thx|hello|hi|hey|yo|good morning|good afternoon|good evening|ok|okay|got it|cool|nice|awesome)\b/.test(
+    /^(?:thanks|thank you|thx|hello|hi|hey|yo|good morning|good afternoon|good evening|ok|okay|got it|cool|nice|awesome|wait|hmm|ugh)\b/.test(
       lower
     );
 
@@ -276,6 +296,14 @@ function buildLocalStudioReply(
   const lower = prompt.toLowerCase();
   const sel = context.selectedNode;
   const suffix = offlineHint ? `\n\n*(${offlineHint})*` : "";
+
+  if (
+    /\b(?:don'?t like|dont like|none of|generic|same|boring|ugly|not what|wrong|scrap|start over|dislike|hate)\b/.test(
+      lower
+    )
+  ) {
+    return `Heard — let's ditch those options. Tell me the exact aesthetic, structure, or component you want instead (e.g. *a sharp monochrome button with an icon*, *a compact dark toast with an undo link*, or *an asymmetric editorial quote card*) and I'll generate 3 completely different directions.${suffix}`;
+  }
 
   if (/\b(?:font|typeface|typography|text style|family|weight)\b/.test(lower)) {
     if (sel?.text) {
@@ -516,13 +544,13 @@ export async function POST(req: Request) {
       const studioSnapshot = buildStudioContextSummary(context, pageName);
       const chatSystemPrompt = [
         "You are a Principal Design Director & Frontend Architect embedded in an HTML/CSS-native Auto Layout design studio.",
-        "The user is asking a conversational question, critique, or explanation — NOT asking you to generate canvas nodes.",
-        "Give a crisp, direct, genuinely helpful answer grounded strictly in the live studio context below.",
+        "The user is giving feedback, critiquing options, asking a question, or conversing — NOT asking you to stamp out canvas nodes right now.",
+        "Give a crisp, direct, grounded, genuinely helpful response.",
         "Guidelines:",
+        "- If the user rejected or disliked previous options, acknowledge it concisely without being defensive, and ask 1–2 sharp steering questions or propose 3 contrasting creative directions they can pick from.",
         "- Be concise (2–5 sentences or tight bullet points) with clear formatting (**bold** key terms, `code` for CSS vars/props).",
         "- Reference exact token names, font families, CSS properties, Auto Layout rules, or components from the studio snapshot when relevant.",
-        "- Do NOT output JSON blueprints or pretend you edited the canvas.",
-        "- If they want visual options later, briefly note they can switch to Create mode or ask you to build it.",
+        "- Do NOT output JSON or pretend you edited the canvas.",
         "",
         "LIVE STUDIO SNAPSHOT:",
         studioSnapshot,
@@ -582,7 +610,7 @@ export async function POST(req: Request) {
         });
       } catch (chatErr) {
         console.warn(
-          `[Atelier AI Chat] Provider ${resolved.label} failed for conversational reply, using Local Studio reply:`,
+          `[Studio AI Chat] Provider ${resolved.label} failed for conversational reply, using Local Studio reply:`,
           chatErr
         );
         const offlineHint =
@@ -606,7 +634,8 @@ export async function POST(req: Request) {
     }
 
     // -------------------------------------------------------------------------
-    // Branch 2: Design Generation -> 3 Side-by-Side Component-First Variations
+    // Branch 2: Design Generation -> Freeform Recursive Auto-Layout Variations
+    //           (with live model ability to still return conversational "reply"!)
     // -------------------------------------------------------------------------
     const decision = resolveWorkflowDecision(
       prompt,
@@ -620,6 +649,15 @@ export async function POST(req: Request) {
       space: decision.targetSpace,
     };
 
+    const recentHistory = (body.recentHistory ?? [])
+      .filter(
+        (m): m is ChatHistoryItem =>
+          (m.role === "user" || m.role === "assistant") &&
+          typeof m.content === "string" &&
+          m.content.trim().length > 0
+      )
+      .slice(-8);
+
     const decorateExploration = <T extends { exploration: import("@/types/document").AIExploration }>(
       res: T
     ): T => ({
@@ -632,10 +670,21 @@ export async function POST(req: Request) {
       },
     });
 
-    if (resolved.kind === "local") {
-      const localResult = decorateExploration(
-        generateLocalThreeVariations(prompt, generationContext)
+    const buildOfflineVariations = (providerLabel = "Local Studio") => {
+      const compact = generateOfflineCompactWidgetVariations(
+        prompt,
+        generationContext,
+        decision.workflowMode
       );
+      if (compact) {
+        return decorateExploration({ ...compact, provider: providerLabel });
+      }
+      const fallbackSection = generateLocalThreeVariations(prompt, generationContext);
+      return decorateExploration({ ...fallbackSection, provider: providerLabel });
+    };
+
+    if (resolved.kind === "local") {
+      const localResult = buildOfflineVariations("Local Studio");
       return NextResponse.json({ kind: "variations" as const, ...localResult });
     }
 
@@ -651,17 +700,15 @@ export async function POST(req: Request) {
 
     const targetDirective =
       decision.workflowMode === "edit-component"
-        ? `ACTION: Edit existing Master Component "${body.activeComponentName ?? "Component"}". Produce 3 refined variations of this component while preserving its core purpose and token bindings.`
+        ? `ACTION: Edit existing Master Component "${body.activeComponentName ?? "Component"}". Produce 3 refined variations while preserving its core purpose and token bindings.`
         : decision.workflowMode === "build-component"
-          ? "ACTION: Build a new Reusable Component for the Components Library. Design 3 distinct, self-contained component variations bound to active design tokens."
-          : `ACTION: Build a Page Module for "${pageName ?? generationContext.pageId}" (auto-saved as a reusable component and placed live on the page). Design 3 distinct Auto Layout variations.`;
+          ? "ACTION: Build a new Reusable Component for the Components Library. Match the exact element scale requested (a single button = 3 standalone buttons; an input = 3 standalone inputs; a badge/toast = 3 compact widgets; a card/section = 3 structured layouts)."
+          : `ACTION: Build a Page Module for "${pageName ?? generationContext.pageId}" (auto-saved as a reusable component and placed live on the page). Design 3 genuinely distinct Auto Layout variations.`;
 
     const systemPrompt = [
-      "You are a Principal Design Director & Frontend Architect.",
-      "Your mandate: ALWAYS produce exactly 3 visually distinct, studio-grade UI layout variations (Option A: editorial, Option B: minimal, Option C: bold).",
+      "You are an avant-garde Principal Design Director & Frontend Architect.",
+      "You have complete layout freedom using recursive HTML/CSS Auto Layout (`stack`, `grid`, `text`, `vector`).",
       targetDirective,
-      "All copy should feel crisp, authentic, product-ready (never lorem ipsum), and tailored specifically to the user's request.",
-      "Vary layoutMode across the 3 variations (e.g. grid-3, grid-2, split, centered, bento, strip) so the designer has genuinely different architectural choices to compare side by side.",
       selectionInfo,
       "Active Design System Tokens:",
       tokenSummary,
@@ -669,20 +716,38 @@ export async function POST(req: Request) {
 
     try {
       if (resolved.kind === "local-qwen") {
-        const blueprint = await callLocalQwenBlueprint({
+        const turn = await callLocalQwenFreeformTurn({
           baseUrl: resolved.baseUrl,
           modelId: resolved.modelId,
           apiKey: resolved.apiKey,
           systemPrompt,
-          userPrompt: `Design 3 distinct art-directed variations for: "${prompt}"`,
+          userPrompt: prompt,
+          history: recentHistory,
+          forceBuild: mode === "create",
         });
 
+        if (turn.kind === "reply") {
+          return NextResponse.json({
+            kind: "reply" as const,
+            assistantMessage: turn.message,
+            provider: resolved.label,
+          });
+        }
+
         const hydrated = decorateExploration(
-          hydrateAiBlueprintToNodes(blueprint, prompt, generationContext, resolved.label)
+          hydrateFreeformVariations(
+            turn.variations,
+            turn.summary,
+            prompt,
+            generationContext,
+            resolved.label,
+            decision.workflowMode
+          )
         );
         return NextResponse.json({ kind: "variations" as const, ...hydrated });
       }
 
+      // Cloud providers (Anthropic / Google / OpenAI) use the same freeform recursive tree contract
       const model =
         resolved.kind === "anthropic"
           ? createAnthropic({ apiKey: resolved.apiKey })(resolved.modelId)
@@ -690,40 +755,93 @@ export async function POST(req: Request) {
             ? createGoogleGenerativeAI({ apiKey: resolved.apiKey })(resolved.modelId)
             : createOpenAI({ apiKey: resolved.apiKey })(resolved.modelId);
 
-      const { object } = await generateObject({
+      const cloudContract = [
+        systemPrompt,
+        "",
+        "Return ONLY raw JSON (no markdown fences):",
+        mode === "create"
+          ? '{"kind":"variations","summary":"...","variations":[{"label":"...","subtitle":"...","rationale":"...","tree":{...}}, ...3 total]}'
+          : 'Either {"kind":"reply","message":"..."} for feedback/questions, OR {"kind":"variations","summary":"...","variations":[...3 genuinely distinct recursive Auto-Layout trees...]} for design requests.',
+        'Match the exact scale requested: a button -> 3 standalone buttons (width: "hug"); an input -> 3 standalone inputs; a toast/badge -> 3 compact widgets; sections -> width: "fill". Make all 3 variations structurally and aesthetically distinct.',
+      ].join("\n");
+
+      const { text } = await generateText({
         model,
-        schema: aiBlueprintSchema,
-        system: systemPrompt,
-        prompt: `Design 3 distinct art-directed variations for: "${prompt}"`,
+        system: cloudContract,
+        messages: [
+          ...recentHistory.map((m) => ({
+            role: m.role,
+            content: m.content,
+          })),
+          { role: "user", content: prompt },
+        ],
       });
 
-      const hydrated = decorateExploration(
-        hydrateAiBlueprintToNodes(object, prompt, generationContext, resolved.label)
-      );
+      const parsed = extractJsonFromLlmOutput(text) as Record<string, unknown>;
+      if (
+        parsed?.kind === "reply" ||
+        (typeof parsed?.message === "string" && !Array.isArray(parsed?.variations))
+      ) {
+        return NextResponse.json({
+          kind: "reply" as const,
+          assistantMessage: String(parsed.message ?? stripThinkingTags(text)),
+          provider: resolved.label,
+        });
+      }
 
+      const rawVars = Array.isArray(parsed?.variations)
+        ? (parsed.variations as FreeformVariationPayload[]).filter((v) => v && (v.tree || v.root))
+        : [];
+      if (rawVars.length === 0) {
+        throw new Error("Cloud model returned no valid variation trees");
+      }
+
+      const hydrated = decorateExploration(
+        hydrateFreeformVariations(
+          rawVars,
+          String(parsed.summary ?? "Designed 3 distinct variations tailored to your prompt."),
+          prompt,
+          generationContext,
+          resolved.label,
+          decision.workflowMode
+        )
+      );
       return NextResponse.json({ kind: "variations" as const, ...hydrated });
     } catch (llmError) {
       console.warn(
-        `[Atelier AI] Provider ${resolved.label} failed, falling back to Local Studio Engine:`,
+        `[Studio AI] Provider ${resolved.label} failed, falling back to Local Studio Engine:`,
         llmError
       );
-      const fallback = decorateExploration(
-        generateLocalThreeVariations(prompt, generationContext)
-      );
-      const isQwenOffline = resolved.kind === "local-qwen";
+      const errMsg = llmError instanceof Error ? llmError.message : String(llmError);
+      const isAbort = llmError instanceof Error && llmError.name === "AbortError";
+      const isNetwork = /fetch failed|ECONNREFUSED|ENOTFOUND|network/i.test(errMsg);
+      const isQwen = resolved.kind === "local-qwen";
+
+      const fallbackProvider = isQwen
+        ? isNetwork
+          ? "Local Studio (Qwen Offline)"
+          : "Local Studio (Qwen Fallback)"
+        : "Local Studio (Fallback)";
+
+      const fallback = buildOfflineVariations(fallbackProvider);
+      const hint = isQwen
+        ? isNetwork
+          ? `Local Qwen server at \`${resolved.baseUrl}\` didn't respond — check that your Apple Silicon MLX server on :8089 is running.`
+          : isAbort
+            ? `Local MLX Qwen timed out before finishing — showing Local Studio fallback.`
+            : `Local MLX Qwen returned an unexpected format (${errMsg.slice(0, 90)}) — showing Local Studio fallback.`
+        : null;
+
       return NextResponse.json({
         kind: "variations" as const,
         ...fallback,
-        provider: isQwenOffline
-          ? "Local Studio (Qwen Offline)"
-          : "Local Studio (Fallback)",
-        assistantMessage: isQwenOffline
-          ? `${fallback.assistantMessage}\n\n*(Local Qwen server at \`${resolved.baseUrl}\` didn't respond — check that your Apple Silicon MLX server on :8089 is running.)*`
+        assistantMessage: hint
+          ? `${fallback.assistantMessage}\n\n*(${hint})*`
           : fallback.assistantMessage,
       });
     }
   } catch (err) {
-    console.error("[Atelier AI] Unexpected error:", err);
+    console.error("[Studio AI] Unexpected error:", err);
     return NextResponse.json(
       {
         kind: "reply" as const,

@@ -16,6 +16,8 @@ import { useStudioStore } from "@/store/studio-store";
 import type { AIProviderSettings } from "@/types/document";
 import {
   DEFAULT_LMSTUDIO_BASE_URL,
+  DEFAULT_MLX_BASE_URL,
+  DEFAULT_MLX_MODEL_ID,
   DEFAULT_OLLAMA_BASE_URL,
   INSTALLED_QWEN_PRESETS,
   type LocalDiscoveryResult,
@@ -29,9 +31,9 @@ const PROVIDERS: Array<{
 }> = [
   {
     id: "local-qwen",
-    name: "Local Qwen (Ollama / LM Studio)",
-    desc: "Auto-detects your local Ollama (:11434) or LM Studio (:1234) Qwen server",
-    modelPlaceholder: "qwen3.6:latest",
+    name: "Local MLX · Qwen 4 (Apple Silicon)",
+    desc: "Connects to your native Apple Metal MLX server (:8089), Ollama (:11434), or LM Studio (:1234)",
+    modelPlaceholder: "qwen4-35b-a3b",
   },
   {
     id: "auto",
@@ -75,7 +77,7 @@ export function AISettingsModal() {
   const [provider, setProvider] = useState<AIProviderSettings["provider"]>(aiSettings.provider);
   const [model, setModel] = useState(aiSettings.model);
   const [apiKey, setApiKey] = useState(aiSettings.apiKey);
-  const [baseUrl, setBaseUrl] = useState(aiSettings.baseUrl || DEFAULT_OLLAMA_BASE_URL);
+  const [baseUrl, setBaseUrl] = useState(aiSettings.baseUrl || DEFAULT_MLX_BASE_URL);
   const [showKey, setShowKey] = useState(false);
 
   const [probing, setProbing] = useState(false);
@@ -102,7 +104,7 @@ export function AISettingsModal() {
       setProvider(aiSettings.provider);
       setModel(aiSettings.model);
       setApiKey(aiSettings.apiKey);
-      setBaseUrl(aiSettings.baseUrl || DEFAULT_OLLAMA_BASE_URL);
+      setBaseUrl(aiSettings.baseUrl || DEFAULT_MLX_BASE_URL);
       setShowKey(false);
       void probeLocalServers(aiSettings.baseUrl);
     }
@@ -133,7 +135,7 @@ export function AISettingsModal() {
       provider,
       model: model.trim(),
       apiKey: apiKey.trim(),
-      baseUrl: baseUrl.trim() || DEFAULT_OLLAMA_BASE_URL,
+      baseUrl: baseUrl.trim() || DEFAULT_MLX_BASE_URL,
     });
     setModalOpen("aiSettingsOpen", false);
     showToast(
@@ -258,17 +260,29 @@ export function AISettingsModal() {
                   type="text"
                   value={baseUrl}
                   onChange={(e) => setBaseUrl(e.target.value)}
-                  placeholder="http://127.0.0.1:11434/v1"
+                  placeholder="http://127.0.0.1:8089/v1"
                   className="w-full px-3 py-2 rounded-lg bg-[#0b0c0f] border border-white/[0.10] focus:border-[#5e72ff]/60 text-[12px] font-mono text-[#f2f4f8] placeholder-[#666e7e] focus:outline-none"
                 />
                 <div className="flex flex-wrap gap-1.5">
                   <button
                     type="button"
                     onClick={() => {
+                      setBaseUrl(DEFAULT_MLX_BASE_URL);
+                      setModel(DEFAULT_MLX_MODEL_ID);
+                    }}
+                    className={`rounded-md border px-2 py-0.5 font-mono text-[10px] cursor-pointer transition-colors ${
+                      baseUrl.includes("8089")
+                        ? "border-emerald-500/50 bg-emerald-500/15 text-emerald-200"
+                        : "border-white/[0.08] bg-[#181b23] text-[#9aa2b1] hover:text-white"
+                    }`}
+                  >
+                    Apple MLX (:8089)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
                       setBaseUrl(DEFAULT_OLLAMA_BASE_URL);
-                      if (!model || model.includes("lmstudio-community")) {
-                        setModel("qwen3.6:latest");
-                      }
+                      setModel("qwen3.6:latest");
                     }}
                     className={`rounded-md border px-2 py-0.5 font-mono text-[10px] cursor-pointer transition-colors ${
                       baseUrl.includes("11434")
@@ -282,9 +296,7 @@ export function AISettingsModal() {
                     type="button"
                     onClick={() => {
                       setBaseUrl(DEFAULT_LMSTUDIO_BASE_URL);
-                      if (!model || model === "qwen3.6:latest") {
-                        setModel("lmstudio-community/Qwen3-Coder-Next-MLX-4bit");
-                      }
+                      setModel("lmstudio-community/Qwen3-Coder-Next-MLX-4bit");
                     }}
                     className={`rounded-md border px-2 py-0.5 font-mono text-[10px] cursor-pointer transition-colors ${
                       baseUrl.includes("1234")

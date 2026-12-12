@@ -19,7 +19,8 @@ import {
 } from "@/lib/ai-variations";
 import {
   callLocalQwenBlueprint,
-  DEFAULT_OLLAMA_BASE_URL,
+  DEFAULT_MLX_BASE_URL,
+  DEFAULT_MLX_MODEL_ID,
   discoverLocalEndpoints,
 } from "@/lib/local-llm";
 
@@ -57,7 +58,10 @@ async function resolveProvider(
   const byokKey = settings?.apiKey?.trim() ?? "";
   const modelOverride = settings?.model?.trim() ?? "";
   const baseUrlOverride =
-    settings?.baseUrl?.trim() || process.env.LOCAL_LLM_BASE_URL?.trim() || "";
+    settings?.baseUrl?.trim() ||
+    process.env.STUDIO_MLX_ORIGIN?.trim() ||
+    process.env.LOCAL_LLM_BASE_URL?.trim() ||
+    "";
   const envLocalModel = process.env.LOCAL_LLM_MODEL?.trim() || "";
 
   if (pref === "local") {
@@ -65,29 +69,28 @@ async function resolveProvider(
   }
 
   if (pref === "local-qwen") {
-    // Probe preferred endpoint + Ollama (:11434) + LM Studio (:1234) so whichever Qwen server is up works immediately
+    // Probe Apple Silicon Local MLX (:8089) first, then preferred URL / Ollama (:11434) / LM Studio (:1234)
     const discovery = await discoverLocalEndpoints(
-      baseUrlOverride || DEFAULT_OLLAMA_BASE_URL,
-      modelOverride || envLocalModel || "qwen3.6:latest"
+      baseUrlOverride || DEFAULT_MLX_BASE_URL,
+      modelOverride || envLocalModel || DEFAULT_MLX_MODEL_ID
     );
     if (discovery.best) {
-      const shortName = discovery.best.model.split("/").pop() ?? discovery.best.model;
       return {
         kind: "local-qwen",
         baseUrl: discovery.best.baseUrl,
         modelId: discovery.best.model,
-        apiKey: byokKey,
-        label: `Qwen (${shortName})`,
+        apiKey: byokKey || (discovery.best.runtime === "mlx" ? "local-mlx" : ""),
+        label: discovery.best.displayLabel,
       };
     }
-    const targetModel = modelOverride || envLocalModel || "qwen3.6:latest";
+    const targetModel = modelOverride || envLocalModel || DEFAULT_MLX_MODEL_ID;
     const shortName = targetModel.split("/").pop() ?? targetModel;
     return {
       kind: "local-qwen",
-      baseUrl: baseUrlOverride || DEFAULT_OLLAMA_BASE_URL,
+      baseUrl: baseUrlOverride || DEFAULT_MLX_BASE_URL,
       modelId: targetModel,
-      apiKey: byokKey,
-      label: `Qwen (${shortName})`,
+      apiKey: byokKey || "local-mlx",
+      label: `Qwen MLX (${shortName})`,
     };
   }
 
@@ -182,19 +185,18 @@ async function resolveProvider(
     };
   }
 
-  // Check if local Ollama or LM Studio Qwen is running
+  // Check if Apple Silicon Local MLX (:8089), Ollama, or LM Studio Qwen is running
   const discovery = await discoverLocalEndpoints(
     baseUrlOverride || undefined,
     modelOverride || envLocalModel || undefined
   );
   if (discovery.best) {
-    const shortName = discovery.best.model.split("/").pop() ?? discovery.best.model;
     return {
       kind: "local-qwen",
       baseUrl: discovery.best.baseUrl,
       modelId: discovery.best.model,
-      apiKey: byokKey,
-      label: `Qwen (${shortName})`,
+      apiKey: byokKey || (discovery.best.runtime === "mlx" ? "local-mlx" : ""),
+      label: discovery.best.displayLabel,
     };
   }
 
@@ -300,7 +302,7 @@ export async function POST(req: Request) {
           ? "Local Studio (Qwen Offline)"
           : "Local Studio (Fallback)",
         assistantMessage: isQwenOffline
-          ? `${fallback.assistantMessage}\n\n*(Local Qwen server at \`${resolved.baseUrl}\` wasn't reachable — start Ollama or LM Studio to generate live with ${resolved.modelId}.)*`
+          ? `${fallback.assistantMessage}\n\n*(Local Qwen server at \`${resolved.baseUrl}\` didn't respond — check that your Apple Silicon MLX server on :8089 is running.)*`
           : fallback.assistantMessage,
       });
     }

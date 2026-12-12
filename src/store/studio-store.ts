@@ -293,9 +293,9 @@ const initialDoc = createStarterProject();
 
 const DEFAULT_AI_SETTINGS: AIProviderSettings = {
   provider: "local-qwen",
-  model: "qwen3.6:latest",
-  apiKey: "",
-  baseUrl: "http://127.0.0.1:11434/v1",
+  model: "qwen4-35b-a3b",
+  apiKey: "local-mlx",
+  baseUrl: "http://127.0.0.1:8089/v1",
 };
 
 function loadSavedAiSettings(): AIProviderSettings {

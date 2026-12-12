@@ -27,8 +27,8 @@ function formatProviderBadge(
   model?: string
 ): { label: string; isExternal: boolean } {
   if (provider === "local-qwen") {
-    const short = (model?.trim() || "qwen3.6").split("/").pop() ?? "qwen3.6";
-    return { label: `Qwen · ${short.replace(/:latest$/, "")}`, isExternal: true };
+    const short = (model?.trim() || "qwen4-35b-a3b").split("/").pop() ?? "qwen4-35b-a3b";
+    return { label: `MLX · ${short.replace(/:latest$/, "")}`, isExternal: true };
   }
   if (provider === "local") return { label: "Local Studio", isExternal: false };
   if (provider === "anthropic") return { label: "Claude", isExternal: true };

@@ -291,17 +291,30 @@ function isDescendant(
 
 const initialDoc = createStarterProject();
 
+const DEFAULT_AI_SETTINGS: AIProviderSettings = {
+  provider: "local-qwen",
+  model: "qwen3.6:latest",
+  apiKey: "",
+  baseUrl: "http://127.0.0.1:11434/v1",
+};
+
 function loadSavedAiSettings(): AIProviderSettings {
   if (typeof window === "undefined") {
-    return { provider: "auto", model: "", apiKey: "" };
+    return { ...DEFAULT_AI_SETTINGS };
   }
   try {
     const raw = window.localStorage.getItem("atelier_ai_settings");
-    if (raw) return JSON.parse(raw) as AIProviderSettings;
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<AIProviderSettings>;
+      return {
+        ...DEFAULT_AI_SETTINGS,
+        ...parsed,
+      };
+    }
   } catch {
     // ignore
   }
-  return { provider: "auto", model: "", apiKey: "" };
+  return { ...DEFAULT_AI_SETTINGS };
 }
 
 export const useStudioStore = create<StudioState>()(

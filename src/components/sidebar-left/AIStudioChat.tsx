@@ -21,7 +21,15 @@ const STARTER_PROMPTS = [
   "Newsletter CTA banner",
 ];
 
-function formatProviderBadge(provider: string, apiKey: string): { label: string; isExternal: boolean } {
+function formatProviderBadge(
+  provider: string,
+  apiKey: string,
+  model?: string
+): { label: string; isExternal: boolean } {
+  if (provider === "local-qwen") {
+    const short = (model?.trim() || "qwen3.6").split("/").pop() ?? "qwen3.6";
+    return { label: `Qwen · ${short.replace(/:latest$/, "")}`, isExternal: true };
+  }
   if (provider === "local") return { label: "Local Studio", isExternal: false };
   if (provider === "anthropic") return { label: "Claude", isExternal: true };
   if (provider === "google") return { label: "Gemini", isExternal: true };
@@ -31,7 +39,7 @@ function formatProviderBadge(provider: string, apiKey: string): { label: string;
     if (apiKey.startsWith("AIza")) return { label: "Gemini", isExternal: true };
     return { label: "OpenAI", isExternal: true };
   }
-  return { label: "Local Studio", isExternal: false };
+  return { label: "Auto · Local Qwen", isExternal: false };
 }
 
 export function AIStudioChat() {
@@ -60,7 +68,11 @@ export function AIStudioChat() {
   const primarySelectedId = selectedNodeIds[0] ?? null;
   const selectedNode = primarySelectedId ? doc.nodes[primarySelectedId] ?? null : null;
 
-  const providerBadge = formatProviderBadge(aiSettings.provider, aiSettings.apiKey);
+  const providerBadge = formatProviderBadge(
+    aiSettings.provider,
+    aiSettings.apiKey,
+    aiSettings.model
+  );
 
   const colorCount = doc.tokens.colors.length;
   const typeCount = doc.tokens.typography.length;

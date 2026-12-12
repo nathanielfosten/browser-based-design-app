@@ -383,9 +383,10 @@ export interface DesignDocument {
 }
 
 export interface AIProviderSettings {
-  provider: "auto" | "anthropic" | "google" | "openai" | "local";
+  provider: "auto" | "local-qwen" | "anthropic" | "google" | "openai" | "local";
   model: string;
   apiKey: string;
+  baseUrl?: string;
 }
 
 export interface ProjectSummary {

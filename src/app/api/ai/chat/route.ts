@@ -17,6 +17,11 @@ import {
   hydrateAiBlueprintToNodes,
   type AIVariationContext,
 } from "@/lib/ai-variations";
+import {
+  callLocalQwenBlueprint,
+  DEFAULT_OLLAMA_BASE_URL,
+  discoverLocalEndpoints,
+} from "@/lib/local-llm";
 
 interface ChatRequestBody {
   prompt?: string;
@@ -33,18 +38,57 @@ interface ChatRequestBody {
 }
 
 type ResolvedProvider =
+  | {
+      kind: "local-qwen";
+      baseUrl: string;
+      modelId: string;
+      apiKey: string;
+      label: string;
+    }
   | { kind: "anthropic"; apiKey: string; modelId: string; label: string }
   | { kind: "google"; apiKey: string; modelId: string; label: string }
   | { kind: "openai"; apiKey: string; modelId: string; label: string }
   | { kind: "local"; label: "Local Studio" };
 
-function resolveProvider(settings?: Partial<AIProviderSettings>): ResolvedProvider {
+async function resolveProvider(
+  settings?: Partial<AIProviderSettings>
+): Promise<ResolvedProvider> {
   const pref = settings?.provider ?? "auto";
   const byokKey = settings?.apiKey?.trim() ?? "";
   const modelOverride = settings?.model?.trim() ?? "";
+  const baseUrlOverride =
+    settings?.baseUrl?.trim() || process.env.LOCAL_LLM_BASE_URL?.trim() || "";
+  const envLocalModel = process.env.LOCAL_LLM_MODEL?.trim() || "";
 
   if (pref === "local") {
     return { kind: "local", label: "Local Studio" };
+  }
+
+  if (pref === "local-qwen") {
+    // Probe preferred endpoint + Ollama (:11434) + LM Studio (:1234) so whichever Qwen server is up works immediately
+    const discovery = await discoverLocalEndpoints(
+      baseUrlOverride || DEFAULT_OLLAMA_BASE_URL,
+      modelOverride || envLocalModel || "qwen3.6:latest"
+    );
+    if (discovery.best) {
+      const shortName = discovery.best.model.split("/").pop() ?? discovery.best.model;
+      return {
+        kind: "local-qwen",
+        baseUrl: discovery.best.baseUrl,
+        modelId: discovery.best.model,
+        apiKey: byokKey,
+        label: `Qwen (${shortName})`,
+      };
+    }
+    const targetModel = modelOverride || envLocalModel || "qwen3.6:latest";
+    const shortName = targetModel.split("/").pop() ?? targetModel;
+    return {
+      kind: "local-qwen",
+      baseUrl: baseUrlOverride || DEFAULT_OLLAMA_BASE_URL,
+      modelId: targetModel,
+      apiKey: byokKey,
+      label: `Qwen (${shortName})`,
+    };
   }
 
   const envAnthropic = process.env.ANTHROPIC_API_KEY?.trim() ?? "";
@@ -87,7 +131,7 @@ function resolveProvider(settings?: Partial<AIProviderSettings>): ResolvedProvid
     }
   }
 
-  // Auto mode: detect BYOK key prefix first, then check .env.local keys in priority order
+  // Auto mode: detect BYOK key prefix -> cloud env keys -> running local Qwen -> Local Studio fallback
   if (byokKey) {
     if (byokKey.startsWith("sk-ant-")) {
       return {
@@ -138,6 +182,22 @@ function resolveProvider(settings?: Partial<AIProviderSettings>): ResolvedProvid
     };
   }
 
+  // Check if local Ollama or LM Studio Qwen is running
+  const discovery = await discoverLocalEndpoints(
+    baseUrlOverride || undefined,
+    modelOverride || envLocalModel || undefined
+  );
+  if (discovery.best) {
+    const shortName = discovery.best.model.split("/").pop() ?? discovery.best.model;
+    return {
+      kind: "local-qwen",
+      baseUrl: discovery.best.baseUrl,
+      modelId: discovery.best.model,
+      apiKey: byokKey,
+      label: `Qwen (${shortName})`,
+    };
+  }
+
   return { kind: "local", label: "Local Studio" };
 }
 
@@ -159,40 +219,58 @@ export async function POST(req: Request) {
       components: body.context?.components ?? {},
     };
 
-    const resolved = resolveProvider(body.aiSettings);
+    const resolved = await resolveProvider(body.aiSettings);
 
     if (resolved.kind === "local") {
       const localResult = generateLocalThreeVariations(prompt, context);
       return NextResponse.json(localResult);
     }
 
+    const tokenSummary = [
+      `Colors: ${context.tokens.colors.map((c) => `${c.name}(${c.cssVar}=${c.value})`).join(", ")}`,
+      `Typography: ${context.tokens.typography.map((t) => `${t.name}(${t.fontFamily} ${t.fontSize}px)`).join(", ")}`,
+      `Components: ${Object.values(context.components ?? {}).map((c) => c.name).join(", ") || "None"}`,
+    ].join("\n");
+
+    const selectionInfo = context.selectedNode
+      ? `Currently selected layer: "${context.selectedNode.name}" (${context.selectedNode.type}).`
+      : `Active space: ${context.space}, Page: ${context.pageId}.`;
+
+    const systemPrompt = [
+      "You are Atelier's Principal Design Director & Frontend Architect.",
+      "Your mandate: ALWAYS produce exactly 3 visually distinct, studio-grade UI layout variations (Option A: editorial, Option B: minimal, Option C: bold).",
+      "All copy should feel crisp, authentic, product-ready (never lorem ipsum), and tailored specifically to the user's request.",
+      "Vary layoutMode across the 3 variations (e.g. grid-3, grid-2, split, centered, bento, strip) so the designer has genuinely different architectural choices to compare side by side.",
+      selectionInfo,
+      "Active Design System Tokens:",
+      tokenSummary,
+    ].join("\n");
+
     try {
+      if (resolved.kind === "local-qwen") {
+        const blueprint = await callLocalQwenBlueprint({
+          baseUrl: resolved.baseUrl,
+          modelId: resolved.modelId,
+          apiKey: resolved.apiKey,
+          systemPrompt,
+          userPrompt: `Design 3 distinct art-directed variations for: "${prompt}"`,
+        });
+
+        const hydrated = hydrateAiBlueprintToNodes(
+          blueprint,
+          prompt,
+          context,
+          resolved.label
+        );
+        return NextResponse.json(hydrated);
+      }
+
       const model =
         resolved.kind === "anthropic"
           ? createAnthropic({ apiKey: resolved.apiKey })(resolved.modelId)
           : resolved.kind === "google"
             ? createGoogleGenerativeAI({ apiKey: resolved.apiKey })(resolved.modelId)
             : createOpenAI({ apiKey: resolved.apiKey })(resolved.modelId);
-
-      const tokenSummary = [
-        `Colors: ${context.tokens.colors.map((c) => `${c.name}(${c.cssVar}=${c.value})`).join(", ")}`,
-        `Typography: ${context.tokens.typography.map((t) => `${t.name}(${t.fontFamily} ${t.fontSize}px)`).join(", ")}`,
-        `Components: ${Object.values(context.components ?? {}).map((c) => c.name).join(", ") || "None"}`,
-      ].join("\n");
-
-      const selectionInfo = context.selectedNode
-        ? `Currently selected layer: "${context.selectedNode.name}" (${context.selectedNode.type}).`
-        : `Active space: ${context.space}, Page: ${context.pageId}.`;
-
-      const systemPrompt = [
-        "You are Atelier's Principal Design Director & Frontend Architect.",
-        "Your mandate: ALWAYS produce exactly 3 visually distinct, studio-grade UI layout variations (Option A: editorial, Option B: minimal, Option C: bold).",
-        "All copy should feel crisp, authentic, product-ready (never lorem ipsum), and tailored specifically to the user's request.",
-        "Vary layoutMode across the 3 variations (e.g. grid-3, grid-2, split, centered, bento, strip) so the designer has genuinely different architectural choices to compare side by side.",
-        selectionInfo,
-        "Active Design System Tokens:",
-        tokenSummary,
-      ].join("\n");
 
       const { object } = await generateObject({
         model,
@@ -215,9 +293,15 @@ export async function POST(req: Request) {
         llmError
       );
       const fallback = generateLocalThreeVariations(prompt, context);
+      const isQwenOffline = resolved.kind === "local-qwen";
       return NextResponse.json({
         ...fallback,
-        provider: "Local Studio (Fallback)",
+        provider: isQwenOffline
+          ? "Local Studio (Qwen Offline)"
+          : "Local Studio (Fallback)",
+        assistantMessage: isQwenOffline
+          ? `${fallback.assistantMessage}\n\n*(Local Qwen server at \`${resolved.baseUrl}\` wasn't reachable — start Ollama or LM Studio to generate live with ${resolved.modelId}.)*`
+          : fallback.assistantMessage,
       });
     }
   } catch (err) {

@@ -1,4 +1,4 @@
-import paper from "paper/dist/paper-core";
+import type paper from "paper";
 import type { BezierPoint, VectorShapeKind, VectorSpec } from "@/types/document";
 
 function round2(n: number): number {
@@ -566,9 +566,13 @@ export function normalizePointsToViewBox(
 let cachedPaperScope: paper.PaperScope | null = null;
 
 function getHeadlessPaperScope(): paper.PaperScope | null {
+  if (typeof window === "undefined") return null;
   if (cachedPaperScope) return cachedPaperScope;
   try {
-    const scope = new paper.PaperScope();
+    // Load paper-core strictly on the client to avoid SSR JSDOM evaluation
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const paperMod = require("paper/dist/paper-core") as typeof paper;
+    const scope = new paperMod.PaperScope();
     scope.setup(new scope.Size(1000, 1000));
     cachedPaperScope = scope;
     return scope;

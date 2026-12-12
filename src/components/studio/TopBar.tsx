@@ -174,7 +174,7 @@ export function TopBar() {
   return (
     <header className="h-[46px] shrink-0 bg-[#12141a] border-b border-white/[0.08] px-2.5 flex items-center justify-between gap-2 select-none z-40">
       {/* LEFT: Atelier Monogram + Project Switcher + Space Switcher */}
-      <div className="flex items-center gap-2 min-w-0">
+      <div className="flex items-center gap-1.5 min-w-0 shrink-0">
         {/* Atelier Monogram */}
         <div
           className="w-7 h-7 rounded-lg bg-[#181b23] border border-white/[0.1] flex items-center justify-center shrink-0"
@@ -190,7 +190,7 @@ export function TopBar() {
           <button
             type="button"
             onClick={() => setProjectMenuOpen((v) => !v)}
-            className="flex items-center gap-1.5 px-2 py-1 rounded-md hover:bg-white/[0.06] text-[12px] font-medium text-[#f2f4f8] max-w-[180px] transition-colors cursor-pointer"
+            className="flex items-center gap-1 px-1.5 py-1 rounded-md hover:bg-white/[0.06] text-[11.5px] font-medium text-[#f2f4f8] max-w-[126px] xl:max-w-[180px] transition-colors cursor-pointer"
           >
             <span className="truncate">{doc.name}</span>
             {isSaving && (
@@ -311,7 +311,7 @@ export function TopBar() {
         <div className="h-4 w-[1px] bg-white/[0.08] mx-0.5" />
 
         {/* Space Switcher Segmented Pill */}
-        <div className="flex items-center p-0.5 rounded-lg bg-[#0b0c0f] border border-white/[0.07]">
+        <div className="flex items-center p-0.5 rounded-lg bg-[#0b0c0f] border border-white/[0.07] shrink-0">
           {spaces.map((sp) => {
             const isActive = activeSpace === sp.id;
             return (
@@ -319,7 +319,7 @@ export function TopBar() {
                 key={sp.id}
                 type="button"
                 onClick={() => setActiveSpace(sp.id)}
-                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer ${
+                className={`flex items-center gap-1.5 px-2 py-1 rounded-md text-[11px] font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                   isActive
                     ? "bg-[#181b23] text-white ring-1 ring-white/[0.08]"
                     : "text-[#8b93a5] hover:text-[#e4e8f0]"
@@ -344,7 +344,7 @@ export function TopBar() {
       </div>
 
       {/* CENTER: Figma-Standard Tool Rail */}
-      <div className="flex items-center gap-0.5 px-1.5 py-1 rounded-lg bg-[#0b0c0f] border border-white/[0.08]">
+      <div className="flex items-center gap-0.5 px-1 py-1 rounded-lg bg-[#0b0c0f] border border-white/[0.08] shrink-0">
         {renderToolBtn("select", "Select", "V", <MousePointer2 className="w-3.5 h-3.5" />)}
         {renderToolBtn("hand", "Hand / Pan", "H", <Hand className="w-3.5 h-3.5" />)}
 
@@ -534,10 +534,13 @@ export function TopBar() {
         <button
           type="button"
           onClick={() => void handleSharePrototype()}
-          className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#181b23] hover:bg-[#202430] border border-white/[0.10] text-[11px] font-medium text-[#e4e8f0] transition-colors cursor-pointer"
+          title="Copy & Open Shareable Client Prototype"
+          className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#181b23] hover:bg-[#202430] border border-white/[0.10] text-[11px] font-medium text-[#e4e8f0] whitespace-nowrap shrink-0 transition-colors cursor-pointer"
         >
           <Share2 className="w-3.5 h-3.5 text-[#9aa2b1]" />
-          <span>Share Prototype</span>
+          <span>
+            Share<span className="hidden 2xl:inline"> Prototype</span>
+          </span>
         </button>
 
         {/* Export Code */}
@@ -545,10 +548,12 @@ export function TopBar() {
           type="button"
           onClick={() => setModalOpen("exportDrawerOpen", true)}
           title="Export Production Code (⌘E)"
-          className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#5e72ff] hover:bg-[#4e61f0] text-[11px] font-medium text-white shadow-sm transition-colors cursor-pointer"
+          className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#5e72ff] hover:bg-[#4e61f0] text-[11px] font-medium text-white shadow-sm whitespace-nowrap shrink-0 transition-colors cursor-pointer"
         >
           <Code2 className="w-3.5 h-3.5" />
-          <span>Export Code</span>
+          <span>
+            Export<span className="hidden 2xl:inline"> Code</span>
+          </span>
         </button>
 
         {/* Shortcut Cheatsheet (?) */}

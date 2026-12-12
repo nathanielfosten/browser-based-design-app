@@ -479,7 +479,7 @@ export function ComponentsSpace() {
       <style dangerouslySetInnerHTML={{ __html: compiledCss }} />
 
       {/* ── LEFT INNER RAIL: COMPONENT LIBRARY ─────────────────────────── */}
-      <aside className="flex h-full w-[240px] shrink-0 flex-col border-r border-white/[0.08] bg-[#12141a]">
+      <aside className="flex h-full w-[184px] xl:w-[224px] shrink-0 flex-col border-r border-white/[0.08] bg-[#12141a]">
         <div className="flex h-12 shrink-0 items-center justify-between border-b border-white/[0.08] px-3.5">
           <div className="flex items-center gap-2">
             <Component className="h-3.5 w-3.5 text-[#a855f7]" />
@@ -687,31 +687,32 @@ export function ComponentsSpace() {
             )}
 
             {/* Live Variant Matrix Canvas */}
-            <div className="flex-1 overflow-auto p-8 studio-canvas-grid">
-              <div className="studio-doc-root mx-auto max-w-[1160px] space-y-6">
+            <div className="flex-1 overflow-auto p-4 xl:p-7 studio-canvas-grid">
+              <div className="studio-doc-root mx-auto max-w-[1160px] space-y-4">
                 {/* Helper Hint */}
-                <div className="flex items-center justify-between rounded-xl border border-white/[0.08] bg-[#12141a]/90 px-4 py-2.5 text-[11px] text-[#9aa2b1] backdrop-blur">
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/[0.08] bg-[#12141a]/90 px-3.5 py-2 text-[11px] text-[#9aa2b1] backdrop-blur">
                   <span className="flex items-center gap-2">
-                    <MousePointerClick className="h-3.5 w-3.5 text-[#a855f7]" />
-                    Click any variant tile or inner text layer to dial its CSS properties
-                    in the Right Inspector — updates propagate immediately to all{" "}
-                    <strong className="font-semibold text-[#f2f4f8]">
-                      {activeInstanceCount}
-                    </strong>{" "}
-                    instances.
+                    <MousePointerClick className="h-3.5 w-3.5 shrink-0 text-[#a855f7]" />
+                    <span>
+                      Click any variant tile to dial its CSS properties — propagates live to{" "}
+                      <strong className="font-semibold text-[#f2f4f8]">
+                        {activeInstanceCount}
+                      </strong>{" "}
+                      instances.
+                    </span>
                   </span>
-                  <span className="font-mono text-[10px] text-[#666e7e]">
-                    Live :hover / :active / :focus enabled
+                  <span className="font-mono text-[10px] text-[#666e7e] whitespace-nowrap">
+                    Live :hover / :active / :focus
                   </span>
                 </div>
 
                 {/* 2-AXIS MATRIX (e.g. Button: Variant x Size) */}
                 {axisRow && axisCol ? (
-                  <div className="overflow-x-auto rounded-2xl border border-[#a855f7]/30 bg-[#12141a]/92 p-6 shadow-[0_24px_70px_rgba(0,0,0,0.55)]">
+                  <div className="overflow-x-auto rounded-2xl border border-[#a855f7]/30 bg-[#12141a]/92 p-4 xl:p-6 shadow-[0_24px_70px_rgba(0,0,0,0.55)]">
                     <div
-                      className="grid gap-4"
+                      className="grid gap-3"
                       style={{
-                        gridTemplateColumns: `130px repeat(${axisCol.options.length}, minmax(200px, 1fr))`,
+                        gridTemplateColumns: `80px repeat(${axisCol.options.length}, minmax(118px, 1fr))`,
                       }}
                     >
                       {/* Top-Left Corner Axis Label */}

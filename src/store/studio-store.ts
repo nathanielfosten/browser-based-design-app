@@ -527,8 +527,18 @@ export const useStudioStore = create<StudioState>()(
       setActiveSpace: (space) =>
         set((s) => {
           s.activeSpace = space;
+          s.activeInteractiveState = "default";
           s.editingTextNodeId = null;
           s.editingVectorNodeId = null;
+          if (space === "components") {
+            const compId = s.activeComponentId ?? Object.keys(s.doc.components)[0] ?? null;
+            s.activeComponentId = compId;
+            const comp = compId ? s.doc.components[compId] : null;
+            if (comp) {
+              const masterRoot = getComponentVariantRootId(comp, comp.defaultVariant);
+              if (masterRoot) s.selectedNodeIds = [masterRoot];
+            }
+          }
         }),
 
       setActivePageId: (pageId) =>

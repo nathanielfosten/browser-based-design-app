@@ -2231,12 +2231,14 @@ export function RightInspector({
             <Layers className="h-3 w-3 shrink-0 text-[#5e72ff]" />
             <span className="truncate font-mono">{resolvedNode.id}</span>
           </span>
-          <span className="font-mono tabular-nums">
-            {resolveTokenDisplayValue(effectiveStyles.background, doc.tokens)
-              ? effectiveStyles.background?.startsWith("var(")
-                ? "TOKEN"
-                : "CSS"
-              : "FLOW"}
+          <span
+            className={`font-mono tabular-nums ${
+              resolvedNode.positioning.mode !== "flow"
+                ? "text-[#f59e0b]"
+                : "text-[#848c9d]"
+            }`}
+          >
+            {resolvedNode.positioning.mode.toUpperCase()}
           </span>
         </div>
       )}

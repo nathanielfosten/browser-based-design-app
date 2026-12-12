@@ -278,7 +278,17 @@ export function AIStudioChat() {
                     : "bg-[#181b23] border border-white/[0.08] text-[#dce1ec]"
                 }`}
               >
-                <p className="whitespace-pre-wrap break-words">{msg.content}</p>
+                <p className="whitespace-pre-wrap break-words">
+                  {msg.content.split(/(\*\*[^*]+\*\*)/g).map((part, i) =>
+                    part.startsWith("**") && part.endsWith("**") ? (
+                      <strong key={i} className="font-semibold text-white">
+                        {part.slice(2, -2)}
+                      </strong>
+                    ) : (
+                      <React.Fragment key={i}>{part}</React.Fragment>
+                    )
+                  )}
+                </p>
 
                 {/* Attached Exploration Action Card */}
                 {msg.explorationId && (

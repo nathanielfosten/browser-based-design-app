@@ -1,11 +1,67 @@
 "use client";
 
-import React from "react";
+import React, { useLayoutEffect, useRef, useState } from "react";
 import { Check, Layers, RotateCcw, Sparkles } from "lucide-react";
 import { useStudioStore } from "@/store/studio-store";
 import { DomNodeRenderer } from "./DomNodeRenderer";
+import type { DesignDocument, PageDefinition } from "@/types/document";
 
 const OPTION_LETTERS = ["Option A", "Option B", "Option C", "Option D"];
+const DESKTOP_PREVIEW_WIDTH = 1080;
+const CARD_PREVIEW_WIDTH = 492;
+const PREVIEW_SCALE = CARD_PREVIEW_WIDTH / DESKTOP_PREVIEW_WIDTH;
+
+interface ScaledVariationPreviewProps {
+  nodeId: string;
+  doc: DesignDocument;
+  page?: PageDefinition;
+}
+
+const ScaledVariationPreview: React.FC<ScaledVariationPreviewProps> = ({
+  nodeId,
+  doc,
+  page,
+}) => {
+  const innerRef = useRef<HTMLDivElement | null>(null);
+  const [scaledHeight, setScaledHeight] = useState(280);
+
+  useLayoutEffect(() => {
+    const el = innerRef.current;
+    if (!el) return;
+    const measure = () => {
+      const naturalH = el.scrollHeight || 560;
+      setScaledHeight(Math.max(180, Math.min(460, Math.ceil(naturalH * PREVIEW_SCALE))));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [doc, nodeId]);
+
+  return (
+    <div
+      className="studio-doc-root relative w-full overflow-x-hidden overflow-y-auto rounded-lg border border-white/[0.06] bg-[#0b0c10]"
+      style={{ height: `${scaledHeight}px` }}
+    >
+      <div
+        ref={innerRef}
+        style={{
+          width: `${DESKTOP_PREVIEW_WIDTH}px`,
+          transform: `scale(${PREVIEW_SCALE})`,
+          transformOrigin: "top left",
+        }}
+      >
+        <DomNodeRenderer
+          nodeId={nodeId}
+          doc={doc}
+          page={page}
+          breakpoint="desktop"
+          readOnly={true}
+        />
+      </div>
+    </div>
+  );
+};
 
 export const ExplorationStrip: React.FC = () => {
   const doc = useStudioStore((s) => s.doc);
@@ -77,8 +133,8 @@ export const ExplorationStrip: React.FC = () => {
               </div>
             </div>
 
-            {/* Side-by-Side Variation Cards */}
-            <div className="flex items-stretch gap-5">
+            {/* Side-by-Side Desktop-Proportioned Variation Cards */}
+            <div className="flex items-start gap-5">
               {exp.options.map((opt, idx) => {
                 const optionBadge = OPTION_LETTERS[idx] ?? `Option ${idx + 1}`;
                 const hasRoot = Boolean(doc.nodes[opt.rootNodeId]);
@@ -86,55 +142,23 @@ export const ExplorationStrip: React.FC = () => {
                 return (
                   <div
                     key={opt.id}
-                    className="group flex w-[440px] shrink-0 flex-col overflow-hidden rounded-xl border border-white/[0.08] bg-[#161922] transition-all hover:border-[#5e72ff]/45 hover:shadow-[0_0_0_1px_rgba(94,114,255,0.22)]"
+                    className="group flex w-[516px] shrink-0 flex-col overflow-hidden rounded-xl border border-white/[0.08] bg-[#161922] transition-all hover:border-[#5e72ff]/45 hover:shadow-[0_0_0_1px_rgba(94,114,255,0.22)]"
                   >
-                    {/* Option Header */}
-                    <div className="flex items-start justify-between gap-2 border-b border-white/[0.06] bg-[#181b23]/80 px-3.5 py-2.5">
+                    {/* Option Header with immediate 1-click Pick Winner */}
+                    <div className="flex items-center justify-between gap-2 border-b border-white/[0.06] bg-[#181b23]/90 px-3.5 py-2.5">
                       <div className="min-w-0">
                         <div className="flex items-center gap-2">
-                          <span className="rounded bg-[#5e72ff]/18 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#a5b4fc]">
+                          <span className="rounded bg-[#5e72ff]/18 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#a5b4fc] whitespace-nowrap">
                             {optionBadge}
                           </span>
                           <span className="truncate text-[12px] font-semibold text-[#f2f4f8]">
                             {opt.label}
                           </span>
                         </div>
-                        <p className="mt-1 truncate text-[11px] text-[#9aa2b1]">
+                        <p className="mt-0.5 truncate text-[11px] text-[#9aa2b1]">
                           {opt.subtitle}
                         </p>
                       </div>
-                      <span
-                        className="shrink-0 rounded-full border border-white/[0.08] bg-white/[0.03] px-2 py-0.5 text-[10px] font-medium text-[#9aa2b1]"
-                        title={opt.rationale}
-                      >
-                        Direction {idx + 1}
-                      </span>
-                    </div>
-
-                    {/* Live Rendered DOM Preview */}
-                    <div className="studio-doc-root relative flex-1 overflow-hidden bg-[#0b0c10] p-3">
-                      {hasRoot ? (
-                        <div className="w-full overflow-hidden rounded-lg border border-white/[0.06]">
-                          <DomNodeRenderer
-                            nodeId={opt.rootNodeId}
-                            doc={doc}
-                            page={targetPage}
-                            breakpoint="desktop"
-                            readOnly={true}
-                          />
-                        </div>
-                      ) : (
-                        <div className="flex h-36 items-center justify-center rounded-lg border border-dashed border-white/[0.08] text-[11px] text-[#666e7e]">
-                          Preview node unavailable
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Card Footer with Rationale & Pick Winner CTA */}
-                    <div className="flex items-center justify-between gap-3 border-t border-white/[0.06] bg-[#141720] px-3.5 py-2.5">
-                      <p className="line-clamp-2 text-[11px] leading-snug text-[#9aa2b1]">
-                        {opt.rationale}
-                      </p>
                       <button
                         type="button"
                         onClick={() => pickExplorationWinner(exp.id, opt.id)}
@@ -143,6 +167,31 @@ export const ExplorationStrip: React.FC = () => {
                         <Check className="h-3.5 w-3.5" />
                         Pick Winner
                       </button>
+                    </div>
+
+                    {/* Desktop-Proportioned Live DOM Preview (1080px scaled cleanly to 492px) */}
+                    <div className="p-3 bg-[#0b0c10]">
+                      {hasRoot ? (
+                        <ScaledVariationPreview
+                          nodeId={opt.rootNodeId}
+                          doc={doc}
+                          page={targetPage}
+                        />
+                      ) : (
+                        <div className="flex h-36 items-center justify-center rounded-lg border border-dashed border-white/[0.08] text-[11px] text-[#666e7e]">
+                          Preview node unavailable
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Card Footer with Rationale */}
+                    <div className="flex items-center justify-between gap-3 border-t border-white/[0.06] bg-[#141720] px-3.5 py-2">
+                      <p className="line-clamp-2 text-[11px] leading-snug text-[#9aa2b1]">
+                        {opt.rationale}
+                      </p>
+                      <span className="shrink-0 font-mono text-[9px] uppercase tracking-wider text-[#666e7e]">
+                        1080px · Auto Layout
+                      </span>
                     </div>
                   </div>
                 );

@@ -11,7 +11,7 @@ export function LeftSidebar() {
   const setLeftTab = useStudioStore((s) => s.setLeftTab);
 
   return (
-    <aside className="w-[320px] shrink-0 h-full bg-[#12141a] border-r border-white/[0.08] flex flex-col select-none">
+    <aside className="w-[276px] xl:w-[320px] shrink-0 h-full bg-[#12141a] border-r border-white/[0.08] flex flex-col select-none">
       {/* Top Segmented Switcher */}
       <div className="p-2 border-b border-white/[0.08]">
         <div className="grid grid-cols-2 gap-1 p-0.5 rounded-lg bg-[#0b0c0f] border border-white/[0.07]">

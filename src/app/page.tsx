@@ -10,6 +10,7 @@ import { CommandPalette } from "@/components/studio/CommandPalette";
 import { ShortcutCheatsheet } from "@/components/studio/ShortcutCheatsheet";
 import { AISettingsModal } from "@/components/studio/AISettingsModal";
 import { LeftSidebar } from "@/components/sidebar-left/LeftSidebar";
+import { LayersTree } from "@/components/sidebar-left/LayersTree";
 import { InfiniteCanvas } from "@/components/canvas/InfiniteCanvas";
 import {
   CommentPinsOverlay,
@@ -110,9 +111,10 @@ export default function AtelierStudioPage() {
           )}
         </main>
 
-        {/* Right Inspector: Figma/Paper Dials, Font Explorer, Vectors & Prototype */}
+        {/* Right Inspector: Design Dials, Layers/Pages, Prototype & Tokens */}
         {activeSpace !== "tokens" && (
           <RightInspector
+            layersSlot={<LayersTree />}
             vectorDialsSlot={<VectorDials />}
             prototypeDialsSlot={<PrototypeDials />}
           />

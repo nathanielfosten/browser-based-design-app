@@ -64,10 +64,12 @@ export function LayersTree() {
   const toggleSelectNodeId = useStudioStore((s) => s.toggleSelectNodeId);
   const updateNode = useStudioStore((s) => s.updateNode);
   const moveNodeInFlow = useStudioStore((s) => s.moveNodeInFlow);
+  const instantiateComponent = useStudioStore((s) => s.instantiateComponent);
 
   const [pagesOpen, setPagesOpen] = useState(true);
   const [addingPage, setAddingPage] = useState(false);
   const [newPageName, setNewPageName] = useState("");
+  const [insertCompOpen, setInsertCompOpen] = useState(false);
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [draggedId, setDraggedId] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<{
@@ -402,12 +404,57 @@ export function LayersTree() {
       </div>
 
       {/* Hierarchical Layers Tree */}
-      <div className="flex items-center justify-between px-3 py-2 border-b border-slate-900/[0.07] bg-[#FAFBFD]">
+      <div className="flex items-center justify-between gap-2 px-3 py-2 border-b border-slate-900/[0.07] bg-[#FAFBFD]">
         <span className="text-[10px] font-semibold uppercase tracking-wider text-[#4B5563] truncate">
           {treeHeaderLabel}
         </span>
-        <span className="text-[9px] text-[#9CA3AF] shrink-0">Drag to reorder</span>
+        {activeSpace === "pages" && Object.keys(doc.components).length > 0 ? (
+          <button
+            type="button"
+            onClick={() => setInsertCompOpen((v) => !v)}
+            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border border-purple-200 bg-purple-50 text-[9.5px] font-semibold text-purple-700 hover:bg-purple-100 transition-colors cursor-pointer shrink-0"
+            title="Insert a reusable component instance onto this page"
+          >
+            <Plus className="w-2.5 h-2.5" />
+            <span>Insert Component</span>
+          </button>
+        ) : (
+          <span className="text-[9px] text-[#9CA3AF] shrink-0">Drag to reorder</span>
+        )}
       </div>
+
+      {insertCompOpen && activeSpace === "pages" && (
+        <div className="px-2.5 py-2 border-b border-purple-200/70 bg-purple-50/40 space-y-1">
+          <div className="flex items-center justify-between">
+            <span className="text-[9.5px] font-semibold uppercase tracking-wider text-purple-700">
+              Insert from Components Library
+            </span>
+            <button
+              type="button"
+              onClick={() => setInsertCompOpen(false)}
+              className="text-[10px] text-slate-500 hover:text-slate-900 cursor-pointer"
+            >
+              Done
+            </button>
+          </div>
+          <div className="flex flex-wrap gap-1 pt-0.5">
+            {Object.values(doc.components).map((comp) => (
+              <button
+                key={comp.id}
+                type="button"
+                onClick={() => {
+                  instantiateComponent(comp.id);
+                  setInsertCompOpen(false);
+                }}
+                className="inline-flex items-center gap-1 rounded-md border border-purple-200 bg-white px-2 py-1 text-[10.5px] font-medium text-slate-800 hover:border-purple-400 hover:bg-purple-50 hover:text-purple-800 transition-colors cursor-pointer"
+              >
+                <Diamond className="w-2.5 h-2.5 text-purple-600" />
+                <span>{comp.name}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       <div className="flex-1 overflow-y-auto py-1.5 min-h-0">
         {treeRootId ? (

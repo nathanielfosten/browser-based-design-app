@@ -115,19 +115,22 @@ function resolveEffectiveTargetSpace(
   contextSpace: StudioSpace,
   targetKind?: AITargetKind
 ): StudioSpace {
-  const asksForFullPageOrSection =
-    /\b(?:page|section|landing|hero|banner|footer|navbar|navigation|header|showcase|strip|grid|bento|layout|dashboard|testimonial|pricing section)\b/i.test(
+  // 1. If the user explicitly asked for a "component", ALWAYS target the Components Library!
+  const explicitlyMentionsComponent = /\bcomponents?\b/i.test(prompt);
+  if (explicitlyMentionsComponent) return "components";
+
+  // 2. If the user explicitly selected Component target or is currently in Components space -> Components!
+  if (targetKind === "component") return "components";
+  if (contextSpace === "components") return "components";
+
+  // 3. UI widget prompts (button, badge, card, modal, input, etc.) without mentioning "page" -> Components!
+  const explicitlyMentionsPage = /\b(?:page|landing page|homepage|website)\b/i.test(prompt);
+  const asksForWidget =
+    /\b(?:button|badge|card|modal|dialog|input|chip|pill|avatar|dropdown|tabs|toast|tooltip|accordion|toggle|switch)\b/i.test(
       prompt
     );
-  const asksForReusableComponent =
-    /\bcomponent\b|\bbutton\b|\bbadge\b|\bcard\b|\bmodal\b|\binput\b|\bchip\b|\bavatar\b/i.test(
-      prompt
-    ) && !asksForFullPageOrSection;
+  if (asksForWidget && !explicitlyMentionsPage) return "components";
 
-  if (targetKind === "component") return "components";
-  if (asksForReusableComponent) return "components";
-  if (targetKind === "page") return "pages";
-  if (contextSpace === "components") return "components";
   return "pages";
 }
 

@@ -658,8 +658,10 @@ export const InfiniteCanvas: React.FC<InfiniteCanvasProps> = ({
           willChange: "transform",
         }}
       >
-        {/* Active AI 2-3 Variation Comparison Strip */}
-        {doc.explorations.length > 0 && <ExplorationStrip />}
+        {/* Active AI 2-3 Variation Comparison Strip (Pages only) */}
+        {doc.explorations.some((e) => e.status === "active" && e.targetSpace !== "components") && (
+          <ExplorationStrip filterSpace="pages" />
+        )}
 
         {/* 3 Cascading Responsive Breakpoint Artboards Side-by-Side */}
         {activePage ? (

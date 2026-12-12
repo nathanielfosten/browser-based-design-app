@@ -208,20 +208,25 @@ export function useStudioShortcuts() {
       // Everything below is ignored while typing inside inputs / textareas / contentEditable
       if (inEditable) return;
 
-      // Alt+1 / Alt+2 / Alt+3: Left sidebar tabs (use e.code since macOS Option changes e.key)
+      // Alt+1 / Alt+2 / Alt+3 / Alt+4: Right inspector tabs (Design / Layers / Prototype / Tokens)
       if (alt && !meta && !shift && code === "Digit1") {
         e.preventDefault();
-        store.setLeftTab("ai");
+        store.setRightTab("design");
         return;
       }
       if (alt && !meta && !shift && code === "Digit2") {
         e.preventDefault();
-        store.setLeftTab("pages");
+        store.setRightTab("layers");
         return;
       }
       if (alt && !meta && !shift && code === "Digit3") {
         e.preventDefault();
-        store.setLeftTab("components");
+        store.setRightTab("prototype");
+        return;
+      }
+      if (alt && !meta && !shift && code === "Digit4") {
+        e.preventDefault();
+        store.setRightTab("tokens");
         return;
       }
 

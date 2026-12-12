@@ -81,13 +81,26 @@ const ScaledVariationPreview: React.FC<ScaledVariationPreviewProps> = ({
   );
 };
 
-export const ExplorationStrip: React.FC = () => {
+export interface ExplorationStripProps {
+  filterSpace?: "pages" | "components";
+  layout?: "row" | "stack";
+}
+
+export const ExplorationStrip: React.FC<ExplorationStripProps> = ({
+  filterSpace,
+  layout = "row",
+}) => {
   const doc = useStudioStore((s) => s.doc);
   const pickExplorationWinner = useStudioStore((s) => s.pickExplorationWinner);
   const keepAllExplorationOptions = useStudioStore((s) => s.keepAllExplorationOptions);
   const revertExploration = useStudioStore((s) => s.revertExploration);
 
-  const activeExplorations = doc.explorations.filter((e) => e.status === "active");
+  const activeExplorations = doc.explorations.filter((e) => {
+    if (e.status !== "active") return false;
+    if (!filterSpace) return true;
+    const expSpace = e.targetSpace === "components" ? "components" : "pages";
+    return expSpace === filterSpace;
+  });
   if (activeExplorations.length === 0) return null;
 
   return (
@@ -101,8 +114,10 @@ export const ExplorationStrip: React.FC = () => {
           <section
             key={exp.id}
             data-exploration-strip={exp.id}
-            className="rounded-2xl border border-slate-900/12 bg-white/95 p-5 shadow-[0_18px_50px_rgba(15,23,42,0.10)] backdrop-blur-xl"
-            style={{ width: "fit-content" }}
+            className={`rounded-2xl border bg-white/95 p-5 shadow-[0_18px_50px_rgba(15,23,42,0.10)] backdrop-blur-xl ${
+              isComponentTarget ? "border-purple-500/25" : "border-slate-900/12"
+            } ${layout === "stack" ? "w-full max-w-[1120px] mx-auto" : ""}`}
+            style={layout === "row" ? { width: "fit-content" } : undefined}
           >
             {/* Strip Header */}
             <div className="mb-4 flex flex-wrap items-center justify-between gap-4 border-b border-slate-900/10 pb-3.5">
@@ -176,8 +191,14 @@ export const ExplorationStrip: React.FC = () => {
               </div>
             </div>
 
-            {/* Side-by-Side Non-Scrollable Desktop-Proportioned Variation Cards */}
-            <div className="flex items-start gap-5">
+            {/* Side-by-Side (Canvas) or Clean Wrapping Grid (Components Space) */}
+            <div
+              className={
+                layout === "stack"
+                  ? "flex flex-wrap items-start justify-center gap-5"
+                  : "flex items-start gap-5"
+              }
+            >
               {exp.options.map((opt, idx) => {
                 const optionBadge = OPTION_LETTERS[idx] ?? `Option ${idx + 1}`;
                 const hasRoot = Boolean(doc.nodes[opt.rootNodeId]);
@@ -212,19 +233,61 @@ export const ExplorationStrip: React.FC = () => {
                           {opt.subtitle}
                         </p>
                       </div>
-                      <button
-                        type="button"
-                        onPointerDown={(e) => e.stopPropagation()}
-                        onClick={() => pickExplorationWinner(exp.id, opt.id)}
-                        className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-[11px] font-semibold text-white transition-all active:scale-[0.98] ${
-                          isComponentTarget
-                            ? "bg-[#9333ea] shadow-[0_4px_14px_rgba(147,51,234,0.28)] hover:bg-[#7e22ce]"
-                            : "bg-[#4f46e5] shadow-[0_4px_14px_rgba(79,70,229,0.28)] hover:bg-[#4338ca]"
-                        }`}
-                      >
-                        <Check className="h-3.5 w-3.5" />
-                        {isComponentTarget ? "Save Component" : "Pick Winner"}
-                      </button>
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        {isComponentTarget ? (
+                          <>
+                            <button
+                              type="button"
+                              onPointerDown={(e) => e.stopPropagation()}
+                              onClick={() =>
+                                pickExplorationWinner(exp.id, opt.id, {
+                                  insertInstanceOnPage: true,
+                                })
+                              }
+                              title="Save as reusable Master Component AND insert a live Instance on your active Page"
+                              className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-purple-200 bg-white px-2.5 py-1.5 text-[10.5px] font-semibold text-purple-700 transition-all hover:bg-purple-50 active:scale-[0.98]"
+                            >
+                              + Place on Page
+                            </button>
+                            <button
+                              type="button"
+                              onPointerDown={(e) => e.stopPropagation()}
+                              onClick={() => pickExplorationWinner(exp.id, opt.id)}
+                              className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg bg-[#9333ea] px-3 py-1.5 text-[11px] font-semibold text-white shadow-[0_4px_14px_rgba(147,51,234,0.28)] transition-all hover:bg-[#7e22ce] active:scale-[0.98]"
+                            >
+                              <Check className="h-3.5 w-3.5" />
+                              Save Component
+                            </button>
+                          </>
+                        ) : (
+                          <>
+                            <button
+                              type="button"
+                              onPointerDown={(e) => e.stopPropagation()}
+                              onClick={() =>
+                                pickExplorationWinner(exp.id, opt.id, {
+                                  saveAsComponent: true,
+                                  insertInstanceOnPage: true,
+                                })
+                              }
+                              title="Promote to reusable Master Component in Components Library AND place a live Instance on this Page"
+                              className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-purple-200 bg-white px-2.5 py-1.5 text-[10.5px] font-semibold text-purple-700 transition-all hover:bg-purple-50 active:scale-[0.98]"
+                            >
+                              <Component className="h-3 w-3" />
+                              As Component
+                            </button>
+                            <button
+                              type="button"
+                              onPointerDown={(e) => e.stopPropagation()}
+                              onClick={() => pickExplorationWinner(exp.id, opt.id)}
+                              className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg bg-[#4f46e5] px-3 py-1.5 text-[11px] font-semibold text-white shadow-[0_4px_14px_rgba(79,70,229,0.28)] transition-all hover:bg-[#4338ca] active:scale-[0.98]"
+                            >
+                              <Check className="h-3.5 w-3.5" />
+                              Add to Page
+                            </button>
+                          </>
+                        )}
+                      </div>
                     </div>
 
                     {/* Desktop-Proportioned Live DOM Preview (1040px scaled cleanly to 476px, zero scrollbars) */}

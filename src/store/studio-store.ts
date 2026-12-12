@@ -75,8 +75,7 @@ export interface StudioState {
   previewTypographyTokenId: string | null;
 
   // Panels & Modals
-  leftTab: "ai" | "pages" | "components";
-  rightTab: "design" | "prototype" | "tokens";
+  rightTab: "design" | "layers" | "prototype" | "tokens";
   showComments: boolean;
   showGridOverlay: boolean;
   commandPaletteOpen: boolean;
@@ -126,8 +125,7 @@ export interface StudioState {
   setActiveCommentId: (id: string | null) => void;
   setAltPressed: (pressed: boolean) => void;
   setFontPreview: (fontFamily: string | null, typographyTokenId?: string | null) => void;
-  setLeftTab: (tab: "ai" | "pages" | "components") => void;
-  setRightTab: (tab: "design" | "prototype" | "tokens") => void;
+  setRightTab: (tab: "design" | "layers" | "prototype" | "tokens") => void;
   setShowComments: (show: boolean) => void;
   setModalOpen: (
     modal:
@@ -234,7 +232,11 @@ export interface StudioState {
     newNodes: Record<string, SceneNode>,
     newComponents?: Record<string, ComponentDefinition>
   ) => void;
-  pickExplorationWinner: (explorationId: string, optionId: string) => void;
+  pickExplorationWinner: (
+    explorationId: string,
+    optionId: string,
+    options?: { insertInstanceOnPage?: boolean; saveAsComponent?: boolean }
+  ) => void;
   keepAllExplorationOptions: (explorationId: string) => void;
   revertExploration: (explorationId: string) => void;
 
@@ -362,7 +364,6 @@ export const useStudioStore = create<StudioState>()(
       previewFontFamily: null,
       previewTypographyTokenId: null,
 
-      leftTab: "ai",
       rightTab: "design",
       showComments: true,
       showGridOverlay: false,
@@ -669,11 +670,6 @@ export const useStudioStore = create<StudioState>()(
         set((s) => {
           s.previewFontFamily = fontFamily;
           s.previewTypographyTokenId = typographyTokenId;
-        }),
-
-      setLeftTab: (tab) =>
-        set((s) => {
-          s.leftTab = tab;
         }),
 
       setRightTab: (tab) =>
@@ -1576,7 +1572,8 @@ export const useStudioStore = create<StudioState>()(
         scheduleSave();
       },
 
-      pickExplorationWinner: (explorationId, optionId) => {
+      pickExplorationWinner: (explorationId, optionId, options) => {
+        let toastMsg = "Committed winning AI variation to page";
         set((s) => {
           const exp = s.doc.explorations.find((e) => e.id === explorationId);
           if (!exp) return;
@@ -1595,15 +1592,19 @@ export const useStudioStore = create<StudioState>()(
             }
           }
 
-          // If exploration targeted the Components Library, promote winner into a real reusable Component!
-          if (exp.targetSpace === "components") {
+          const shouldSaveAsComponent =
+            exp.targetSpace === "components" || Boolean(options?.saveAsComponent);
+
+          // Promote winner into a real reusable Master Component in doc.components!
+          if (shouldSaveAsComponent) {
             const winnerNode = s.doc.nodes[winner.rootNodeId];
             if (winnerNode) {
               winnerNode.parentId = null;
               const compId = winner.componentId || makeId("cmp");
-              const compName = winner.label.replace(/^Option [A-C]:\s*/i, "").trim() || "AI Component";
+              const compName =
+                winner.label.replace(/^Option [A-C]:\s*/i, "").trim() || "AI Component";
 
-              // Expose first 2 text nodes as editable props
+              // Expose up to 3 text nodes as editable component props
               const props: ComponentDefinition["props"] = [];
               const walk = (nid: string) => {
                 const n = s.doc.nodes[nid];
@@ -1634,8 +1635,48 @@ export const useStudioStore = create<StudioState>()(
                 props,
               };
               s.activeComponentId = compId;
-              s.activeSpace = "components";
-              s.selectedNodeIds = [winner.rootNodeId];
+
+              if (options?.insertInstanceOnPage) {
+                const page =
+                  s.doc.pages.find((p) => p.id === exp.targetPageId) ?? s.doc.pages[0];
+                const targetParentId =
+                  exp.targetParentId && s.doc.nodes[exp.targetParentId]
+                    ? exp.targetParentId
+                    : page?.rootNodeId;
+
+                if (targetParentId && s.doc.nodes[targetParentId]) {
+                  const instId = makeId("inst");
+                  s.doc.nodes[instId] = {
+                    id: instId,
+                    name: compName,
+                    type: "instance",
+                    parentId: targetParentId,
+                    children: [],
+                    sizing: { widthMode: "fill", heightMode: "hug" },
+                    positioning: { mode: "flow" },
+                    styles: {},
+                    instance: {
+                      componentId: compId,
+                      variantSelection: { Variant: "Default" },
+                      propOverrides: {},
+                      nodeOverrides: {},
+                      slotChildren: {},
+                    },
+                  };
+                  s.doc.nodes[targetParentId].children.push(instId);
+                  s.activeSpace = "pages";
+                  s.selectedNodeIds = [instId];
+                  toastMsg = `Saved "${compName}" to Components & placed live instance on page`;
+                } else {
+                  s.activeSpace = "components";
+                  s.selectedNodeIds = [winner.rootNodeId];
+                  toastMsg = `Saved "${compName}" to Components Library`;
+                }
+              } else {
+                s.activeSpace = "components";
+                s.selectedNodeIds = [winner.rootNodeId];
+                toastMsg = `Saved "${compName}" to Components Library`;
+              }
             }
             s.doc.explorations = s.doc.explorations.filter((e) => e.id !== explorationId);
             return;
@@ -1666,7 +1707,7 @@ export const useStudioStore = create<StudioState>()(
           s.selectedNodeIds = [winner.rootNodeId];
         });
         scheduleSave();
-        get().showToast("Committed winning AI variation to canvas");
+        get().showToast(toastMsg);
       },
 
       keepAllExplorationOptions: (explorationId) => {

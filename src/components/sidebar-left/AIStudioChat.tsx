@@ -266,24 +266,25 @@ export function AIStudioChat({
         return;
       }
 
-      // Design variations branch: register exploration + display side-by-side strip on canvas
+      // Design variations branch: register exploration + display side-by-side strip in its true space!
+      const isComponentExp = data.exploration.targetSpace === "components";
       if (data.exploration && data.nodes) {
-        if (activeSpace !== "pages") {
+        const destinationSpace = isComponentExp ? "components" : "pages";
+        if (activeSpace !== destinationSpace) {
           skipNextSpaceSyncRef.current = true;
-          setActiveSpace("pages");
+          setActiveSpace(destinationSpace);
         }
         registerExploration(data.exploration, data.nodes, data.components);
       }
 
-      const isComponentExp = data.exploration.targetSpace === "components";
       addChatMessage({
         id: `msg_${Math.random().toString(36).slice(2, 9)}`,
         role: "assistant",
         content:
           data.assistantMessage ||
           (isComponentExp
-            ? "Generated 3 reusable component directions. Pick a winner to promote it into your Components Library."
-            : "Generated 3 token-bound Auto Layout variations for side-by-side comparison."),
+            ? "Generated 3 reusable component directions in your Components workspace. Click **Save Component** (or **Save & Place on Page**) to add the winner to your Components Library."
+            : "Generated 3 token-bound Auto Layout page variations for side-by-side comparison."),
         createdAt: new Date().toISOString(),
         explorationId: data.exploration?.id,
         provider: data.provider || providerBadge.label,
@@ -291,8 +292,8 @@ export function AIStudioChat({
 
       showToast(
         isComponentExp
-          ? "Generated 3 component variations on canvas"
-          : "Generated 3 variations on canvas"
+          ? "Generated 3 component variations in Components"
+          : "Generated 3 page variations on canvas"
       );
     } catch {
       addChatMessage({
@@ -491,11 +492,17 @@ export function AIStudioChat({
                           <button
                             type="button"
                             onClick={() => {
-                              setActiveSpace("pages");
+                              const target =
+                                activeExp.targetSpace === "components" ? "components" : "pages";
+                              setActiveSpace(target);
                               if (activeExp.options[0]) {
                                 setSelectedNodeIds([activeExp.options[0].rootNodeId]);
                               }
-                              showToast("Focused 3 AI variations on canvas");
+                              showToast(
+                                target === "components"
+                                  ? "Focused 3 AI component variations in Components"
+                                  : "Focused 3 AI variations on Pages canvas"
+                              );
                             }}
                             className={`inline-flex items-center gap-1.5 text-[11px] font-medium transition-colors cursor-pointer ${
                               isComponentExp

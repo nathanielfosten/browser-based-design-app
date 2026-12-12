@@ -46,7 +46,7 @@ export function CommandPalette() {
   const setActiveSpace = useStudioStore((s) => s.setActiveSpace);
   const setActivePageId = useStudioStore((s) => s.setActivePageId);
   const setActiveTool = useStudioStore((s) => s.setActiveTool);
-  const setLeftTab = useStudioStore((s) => s.setLeftTab);
+  const setRightTab = useStudioStore((s) => s.setRightTab);
   const instantiateComponent = useStudioStore((s) => s.instantiateComponent);
   const toggleAbsolutePosition = useStudioStore((s) => s.toggleAbsolutePosition);
   const wrapSelectionInStack = useStudioStore((s) => s.wrapSelectionInStack);
@@ -207,28 +207,28 @@ export function CommandPalette() {
         run: () => setModalOpen("aiSettingsOpen", true),
       },
       {
-        id: "open-ai-tab",
+        id: "open-design-tab",
         group: "Studio",
-        label: "Focus AI Studio Panel",
+        label: "Right Inspector: Design Dials",
         shortcut: "⌥1",
         icon: <Sparkles className="w-3.5 h-3.5 text-indigo-600" />,
-        run: () => setLeftTab("ai"),
+        run: () => setRightTab("design"),
       },
       {
         id: "open-layers-tab",
         group: "Studio",
-        label: "Focus Layers & Pages Panel",
+        label: "Right Inspector: Layers & Pages",
         shortcut: "⌥2",
         icon: <LayoutTemplate className="w-3.5 h-3.5 text-slate-500" />,
-        run: () => setLeftTab("pages"),
+        run: () => setRightTab("layers"),
       },
       {
-        id: "open-components-tab",
+        id: "open-prototype-tab",
         group: "Studio",
-        label: "Focus Components Panel",
+        label: "Right Inspector: Prototype",
         shortcut: "⌥3",
-        icon: <Diamond className="w-3.5 h-3.5 text-purple-600" />,
-        run: () => setLeftTab("components"),
+        icon: <Share2 className="w-3.5 h-3.5 text-purple-600" />,
+        run: () => setRightTab("prototype"),
       },
       {
         id: "open-shortcuts",
@@ -355,7 +355,7 @@ export function CommandPalette() {
     setActiveSpace,
     setActivePageId,
     setActiveTool,
-    setLeftTab,
+    setRightTab,
     instantiateComponent,
     toggleAbsolutePosition,
     wrapSelectionInStack,

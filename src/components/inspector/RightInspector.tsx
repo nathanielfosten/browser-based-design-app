@@ -49,6 +49,7 @@ import { TokenColorPicker } from "@/components/inspector/TokenColorPicker";
 import { FontExplorer } from "@/components/inspector/FontExplorer";
 
 export interface RightInspectorProps {
+  layersSlot?: React.ReactNode;
   vectorDialsSlot?: React.ReactNode;
   prototypeDialsSlot?: React.ReactNode;
 }
@@ -117,6 +118,7 @@ function parsePxNumber(val: string | undefined): number {
 }
 
 export function RightInspector({
+  layersSlot,
   vectorDialsSlot,
   prototypeDialsSlot,
 }: RightInspectorProps) {
@@ -342,11 +344,12 @@ export function RightInspector({
 
   return (
     <aside className="flex h-full w-[300px] shrink-0 flex-col border-l border-slate-900/10 bg-white text-slate-900 select-none">
-      {/* Top 3-Tab Bar */}
-      <div className="flex h-10 shrink-0 items-center border-b border-slate-900/10 bg-white px-2">
+      {/* Top 4-Tab Bar: Design | Layers | Prototype | Tokens */}
+      <div className="flex h-10 shrink-0 items-center border-b border-slate-900/10 bg-white px-1.5">
         {(
           [
             { id: "design" as const, label: "Design" },
+            { id: "layers" as const, label: "Layers" },
             { id: "prototype" as const, label: "Prototype" },
             { id: "tokens" as const, label: "Tokens" },
           ] as const
@@ -357,13 +360,13 @@ export function RightInspector({
               key={tab.id}
               type="button"
               onClick={() => setRightTab(tab.id)}
-              className={`relative flex h-full flex-1 items-center justify-center text-[11px] font-semibold transition-colors ${
+              className={`relative flex h-full flex-1 items-center justify-center text-[11px] font-semibold transition-colors cursor-pointer ${
                 active ? "text-slate-900" : "text-slate-500 hover:text-slate-800"
               }`}
             >
               {tab.label}
               {active && (
-                <span className="absolute bottom-0 left-3 right-3 h-[2px] rounded-full bg-indigo-600" />
+                <span className="absolute bottom-0 left-2 right-2 h-[2px] rounded-full bg-indigo-600" />
               )}
             </button>
           );
@@ -371,7 +374,15 @@ export function RightInspector({
       </div>
 
       {/* Scrollable Inspector Body */}
-      <div className="flex-1 overflow-y-auto">
+      <div className="flex-1 overflow-y-auto flex flex-col">
+        {/* ══════════════════════════════════════════════════════════════════ */}
+        {/* LAYERS & PAGES TAB                                                */}
+        {/* ══════════════════════════════════════════════════════════════════ */}
+        {rightTab === "layers" && (
+          <div className="flex-1 flex flex-col min-h-0">
+            {layersSlot}
+          </div>
+        )}
         {/* ══════════════════════════════════════════════════════════════════ */}
         {/* DESIGN TAB                                                        */}
         {/* ══════════════════════════════════════════════════════════════════ */}

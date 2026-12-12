@@ -28,6 +28,7 @@ import {
   serializeVariantKey,
 } from "@/lib/component-resolver";
 import { ensureGoogleFontsLoaded } from "@/lib/google-fonts";
+import { ExplorationStrip } from "@/components/canvas/ExplorationStrip";
 
 const CATEGORY_ORDER = ["Actions", "Indicators", "Surfaces", "Data", "Custom"];
 
@@ -473,39 +474,34 @@ export function ComponentsSpace() {
   // Determine matrix structure (2-axis table vs 1-axis responsive grid)
   const axisRow = activeComponent?.variantAxes[0] ?? null;
   const axisCol = activeComponent?.variantAxes[1] ?? null;
+  const hasComponentExplorations = doc.explorations.some(
+    (e) => e.status === "active" && e.targetSpace === "components"
+  );
 
   return (
-    <div className="flex h-full flex-1 overflow-hidden bg-[#ECEAF4] text-slate-900">
+    <div className="flex h-full flex-1 flex-col overflow-hidden bg-[#ECEAF4] text-slate-900">
       <style dangerouslySetInnerHTML={{ __html: compiledCss }} />
 
-      {/* ── LEFT INNER RAIL: COMPONENT LIBRARY (shown on wide screens; Left Sidebar has dedicated Components tab) ── */}
-      <aside className="hidden 2xl:flex h-full w-[220px] shrink-0 flex-col border-r border-slate-900/10 bg-white">
-        <div className="flex h-12 shrink-0 items-center justify-between border-b border-slate-900/10 px-3.5">
-          <div className="flex items-center gap-2">
-            <Component className="h-3.5 w-3.5 text-purple-600" />
-            <span className="text-[12px] font-semibold text-slate-900">Components</span>
-            <span className="rounded border border-purple-200 bg-purple-50 px-1.5 py-0.5 font-mono text-[9px] font-semibold text-purple-700">
+      {/* ── CLEAN HORIZONTAL COMPONENT LIBRARY STRIP (No redundant sidebar!) ── */}
+      <div className="flex shrink-0 items-center justify-between gap-3 border-b border-purple-500/15 bg-white px-4 py-2">
+        <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto">
+          <span className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-purple-200 bg-purple-50 px-2 py-1 font-mono text-[10px] font-semibold uppercase tracking-[0.06em] text-purple-700">
+            <Component className="h-3 w-3 text-purple-600" />
+            Components
+            <span className="rounded bg-white/80 px-1 text-[9px] tabular-nums text-purple-800">
               {componentList.length}
             </span>
-          </div>
-          <button
-            type="button"
-            onClick={handleCreateNewComponent}
-            title="New Component"
-            className="inline-flex h-7 items-center gap-1 rounded-md border border-purple-200 bg-purple-50 px-2 text-[10px] font-semibold text-purple-700 transition-colors hover:bg-purple-100"
-          >
-            <Plus className="h-3 w-3" />
-            New
-          </button>
-        </div>
+          </span>
 
-        <div className="flex-1 space-y-4 overflow-y-auto p-3">
-          {groupedComponents.map(([category, comps]) => (
-            <div key={category} className="space-y-1">
-              <div className="px-2 text-[9px] font-semibold uppercase tracking-[0.1em] text-slate-400">
-                {category}
-              </div>
-              {comps.map((comp) => {
+          <div className="h-4 w-[1px] shrink-0 bg-slate-900/10" />
+
+          {componentList.length === 0 ? (
+            <span className="text-[11px] text-slate-400">
+              No saved components yet — prompt the AI chat on the left or click + New
+            </span>
+          ) : (
+            <div className="flex items-center gap-1.5">
+              {componentList.map((comp) => {
                 const isSelected = activeComponent?.id === comp.id;
                 const count = getAllComponentInstances(doc, comp.id).length;
                 const variantCount = Object.keys(comp.variants).length;
@@ -518,73 +514,79 @@ export function ComponentsSpace() {
                       const rootId = getComponentVariantRootId(comp, comp.defaultVariant);
                       if (rootId) setSelectedNodeIds([rootId]);
                     }}
-                    className={`flex w-full items-center justify-between gap-2 rounded-lg border px-2.5 py-2 text-left transition-all ${
+                    className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-medium transition-all ${
                       isSelected
-                        ? "border-purple-300 bg-purple-50 text-purple-950 shadow-xs"
-                        : "border-transparent bg-transparent text-slate-700 hover:border-slate-900/8 hover:bg-[#F4F5F8]"
+                        ? "border-purple-400 bg-purple-50 text-purple-900 shadow-xs"
+                        : "border-slate-900/10 bg-[#F7F8FA] text-slate-700 hover:border-purple-300 hover:bg-purple-50/40 hover:text-slate-900"
                     }`}
                   >
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1.5">
-                        <Component
-                          className={`h-3 w-3 shrink-0 ${
-                            isSelected ? "text-purple-600" : "text-purple-500/75"
-                          }`}
-                        />
-                        <span className="truncate text-[12px] font-medium">
-                          {comp.name}
-                        </span>
-                      </div>
-                      <div className="mt-0.5 pl-4.5 font-mono text-[9px] text-slate-500">
-                        {variantCount} variant{variantCount === 1 ? "" : "s"}
-                      </div>
-                    </div>
-                    <span className="shrink-0 rounded-full border border-slate-900/10 bg-white px-1.5 py-0.5 font-mono text-[9px] tabular-nums text-slate-600">
-                      {count}×
+                    <Component
+                      className={`h-3 w-3 shrink-0 ${
+                        isSelected ? "text-purple-600" : "text-purple-500/70"
+                      }`}
+                    />
+                    <span>{comp.name}</span>
+                    <span className="font-mono text-[9.5px] text-slate-400">
+                      {variantCount}v
                     </span>
+                    {count > 0 && (
+                      <span className="rounded-full bg-white px-1.5 py-0.2 font-mono text-[9px] tabular-nums text-purple-700 ring-1 ring-purple-200">
+                        {count}×
+                      </span>
+                    )}
                   </button>
                 );
               })}
             </div>
-          ))}
+          )}
         </div>
 
-        <div className="border-t border-slate-900/8 p-3">
-          <button
-            type="button"
-            onClick={handleCreateNewComponent}
-            className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-purple-300 bg-purple-50/40 py-2 text-[11px] font-semibold text-purple-700 transition-colors hover:border-purple-400 hover:bg-purple-50"
-          >
-            <SquarePlus className="h-3.5 w-3.5 text-purple-600" />
-            New Component
-          </button>
-        </div>
-      </aside>
+        <button
+          type="button"
+          onClick={handleCreateNewComponent}
+          className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-md border border-purple-200 bg-purple-50 px-2.5 text-[11px] font-semibold text-purple-700 transition-colors hover:bg-purple-100"
+        >
+          <Plus className="h-3.5 w-3.5" />
+          New Component
+        </button>
+      </div>
 
-      {/* ── MAIN STAGE: LIVE INTERACTIVE VARIANT MATRIX ────────────────── */}
+      {/* ── MAIN STAGE: AI COMPONENT EXPLORATIONS + LIVE VARIANT MATRIX ── */}
       <div className="flex flex-1 flex-col overflow-hidden">
         {!activeComponent ? (
-          <div className="flex flex-1 flex-col items-center justify-center p-10 text-center">
-            <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl border border-purple-200 bg-white shadow-sm">
-              <Component className="h-6 w-6 text-purple-600" />
-            </div>
-            <h2 className="text-[14px] font-semibold text-slate-900">No Components Yet</h2>
-            <p className="mt-1 max-w-sm text-[12px] text-slate-600">
-              Create a reusable Master Component here or promote any frame on your canvas
-              with ⌘⌥K.
-            </p>
+          <div
+            className="flex-1 overflow-auto p-6"
+            style={{
+              backgroundColor: "#ECEAF4",
+              backgroundImage:
+                "radial-gradient(rgba(126, 34, 206, 0.13) 1px, transparent 1px)",
+              backgroundSize: "20px 20px",
+            }}
+          >
+            {hasComponentExplorations ? (
+              <div className="pb-8">
+                <ExplorationStrip filterSpace="components" layout="stack" />
+              </div>
+            ) : (
+              <div className="flex h-full min-h-[380px] flex-col items-center justify-center p-10 text-center">
+                <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl border border-purple-200 bg-white shadow-sm">
+                  <Component className="h-6 w-6 text-purple-600" />
+                </div>
+                <h2 className="text-[14px] font-semibold text-slate-900">No Components Yet</h2>
+                <p className="mt-1 max-w-md text-[12px] text-slate-600">
+                  Ask the AI chat on the left to create a reusable component (e.g.{" "}
+                  <span className="font-medium text-purple-700">&ldquo;Create a pricing card component&rdquo;</span>
+                  ), click <strong>+ New Component</strong> above, or promote any frame with ⌘⌥K.
+                </p>
+              </div>
+            )}
           </div>
         ) : (
           <>
             {/* Top Toolbar for Selected Component */}
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-purple-500/15 bg-white px-5 py-3">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-purple-500/15 bg-white/95 px-5 py-2.5">
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
-                  {/* Unmistakable Workspace Identity Badge */}
-                  <span className="inline-flex items-center gap-1.5 rounded-md border border-purple-200 bg-purple-50 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-[0.06em] text-purple-700">
-                    <Component className="h-3 w-3 text-purple-600" />
-                    COMPONENT LIBRARY · Master Components
-                  </span>
                   <span className="text-[13px] font-semibold tracking-tight text-slate-900">
                     {activeComponent.name}
                   </span>
@@ -597,7 +599,7 @@ export function ComponentsSpace() {
                       .join(" × ")}
                   </span>
                 </div>
-                <p className="mt-1 text-[11px] text-slate-500">
+                <p className="mt-0.5 text-[11px] text-slate-500">
                   {activeComponent.description}
                 </p>
               </div>
@@ -702,6 +704,12 @@ export function ComponentsSpace() {
                 backgroundSize: "20px 20px",
               }}
             >
+              {hasComponentExplorations && (
+                <div className="mb-6">
+                  <ExplorationStrip filterSpace="components" layout="stack" />
+                </div>
+              )}
+
               <div className="studio-doc-root mx-auto max-w-[1160px] space-y-4">
                 {/* Helper Hint */}
                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-purple-500/20 bg-white/92 px-3.5 py-2 text-[11px] text-slate-600 shadow-xs backdrop-blur">
@@ -801,60 +809,83 @@ export function ComponentsSpace() {
                     </div>
                   </div>
                 ) : (
-                  /* 1-AXIS VARIANT GRID (e.g. Badge, Feature Card, Metric Tile) */
-                  <div className="rounded-2xl border border-purple-500/25 bg-white p-6 shadow-lg">
-                    <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
-                      {Object.entries(activeComponent.variants).map(
-                        ([variantKey, rootId]) => {
-                          const isTileSelected = selectedNodeIds.includes(rootId);
-                          const displayLabel = variantKey
-                            .split("|")
-                            .map((seg) => seg.split("=")[1] ?? seg)
-                            .join(" · ");
+                  /* 1-AXIS VARIANT GRID (e.g. Badge, Feature Card, Metric Tile, AI Components) */
+                  (() => {
+                    const variantEntries = Object.entries(activeComponent.variants);
+                    const hasFullWidthRoot = variantEntries.some(
+                      ([, rid]) => doc.nodes[rid]?.sizing.widthMode === "fill"
+                    );
+                    const gridClass =
+                      variantEntries.length <= 1 || hasFullWidthRoot
+                        ? "grid grid-cols-1 gap-5"
+                        : variantEntries.length === 2
+                          ? "grid grid-cols-1 gap-5 lg:grid-cols-2"
+                          : "grid grid-cols-1 gap-5 lg:grid-cols-2 2xl:grid-cols-3";
 
-                          return (
-                            <div
-                              key={variantKey}
-                              onClick={() => setSelectedNodeIds([rootId])}
-                              className={`flex cursor-pointer flex-col overflow-hidden rounded-xl border transition-all ${
-                                isTileSelected
-                                  ? "border-purple-500 bg-purple-50/60 shadow-[0_0_0_1px_rgba(147,51,234,0.35)]"
-                                  : "border-slate-900/10 bg-[#F7F8FA] hover:border-purple-300"
-                              }`}
-                            >
-                              <div className="flex items-center justify-between border-b border-slate-900/8 bg-white px-3.5 py-2">
-                                <span className="font-mono text-[10px] font-semibold text-purple-700">
-                                  {displayLabel}
-                                </span>
-                                <span className="font-mono text-[9px] text-slate-400">
-                                  {variantKey}
-                                </span>
-                              </div>
+                    return (
+                      <div className="rounded-2xl border border-purple-500/25 bg-white p-5 shadow-lg">
+                        <div className={gridClass}>
+                          {variantEntries.map(([variantKey, rootId]) => {
+                            const isTileSelected = selectedNodeIds.includes(rootId);
+                            const rootNode = doc.nodes[rootId];
+                            const isFillWidth = rootNode?.sizing.widthMode === "fill";
+                            const displayLabel = variantKey
+                              .split("|")
+                              .map((seg) => seg.split("=")[1] ?? seg)
+                              .join(" · ");
 
-                              <div className="flex flex-1 items-center justify-center p-6">
-                                {doc.nodes[rootId] ? (
-                                  <MasterNodeView
-                                    nodeId={rootId}
-                                    doc={doc}
-                                    parentDirection="col"
-                                    selectedNodeIds={selectedNodeIds}
-                                    onSelectNode={(id) => setSelectedNodeIds([id])}
-                                    forcedState={activeInteractiveState}
-                                    previewFontFamily={previewFontFamily}
-                                    previewTypographyTokenId={previewTypographyTokenId}
-                                  />
-                                ) : (
-                                  <span className="font-mono text-[10px] text-slate-400">
-                                    Missing root node
+                            return (
+                              <div
+                                key={variantKey}
+                                onClick={() => setSelectedNodeIds([rootId])}
+                                className={`flex cursor-pointer flex-col overflow-hidden rounded-xl border transition-all ${
+                                  isTileSelected
+                                    ? "border-purple-500 bg-purple-50/60 shadow-[0_0_0_1px_rgba(147,51,234,0.35)]"
+                                    : "border-slate-900/10 bg-[#F7F8FA] hover:border-purple-300"
+                                }`}
+                              >
+                                <div className="flex items-center justify-between border-b border-slate-900/8 bg-white px-3.5 py-2">
+                                  <span className="font-mono text-[10px] font-semibold text-purple-700">
+                                    {displayLabel}
                                   </span>
-                                )}
+                                  <span className="font-mono text-[9px] text-slate-400">
+                                    {variantKey}
+                                  </span>
+                                </div>
+
+                                <div
+                                  className={`flex flex-1 p-5 overflow-x-auto ${
+                                    isFillWidth
+                                      ? "flex-col items-stretch justify-start"
+                                      : "items-center justify-center"
+                                  }`}
+                                >
+                                  {rootNode ? (
+                                    <div className={isFillWidth ? "w-full min-w-0" : ""}>
+                                      <MasterNodeView
+                                        nodeId={rootId}
+                                        doc={doc}
+                                        parentDirection="col"
+                                        selectedNodeIds={selectedNodeIds}
+                                        onSelectNode={(id) => setSelectedNodeIds([id])}
+                                        forcedState={activeInteractiveState}
+                                        previewFontFamily={previewFontFamily}
+                                        previewTypographyTokenId={previewTypographyTokenId}
+                                      />
+                                    </div>
+                                  ) : (
+                                    <span className="font-mono text-[10px] text-slate-400">
+                                      Missing root node
+                                    </span>
+                                  )}
+                                </div>
                               </div>
-                            </div>
-                          );
-                        }
-                      )}
-                    </div>
-                  </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  })()
                 )}
 
                 {/* Exposed Component Props Summary Card */}

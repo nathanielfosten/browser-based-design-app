@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { motion } from "motion/react";
 import {
   AlertTriangle,
   Check,
@@ -42,6 +43,8 @@ import {
   serializeVariantKey,
 } from "@/lib/component-resolver";
 import { ensureGoogleFontsLoaded } from "@/lib/google-fonts";
+import { resolveMotionProps } from "@/lib/motion-runtime";
+import { InteractiveFxLayer } from "@/components/canvas/InteractiveFxLayer";
 
 type EditInteractionMode = "annotate" | "select";
 
@@ -383,13 +386,16 @@ function MasterNodeView({
         ? "grid"
         : null;
 
-  return (
-    <div
-      data-master-node-id={node.id}
-      data-state-source={node.id}
-      onClick={handleClick}
-      style={{ ...reactStyle, ...selectionStyle }}
-    >
+  const motionProps = resolveMotionProps(node.motion);
+  const containerStyle: React.CSSProperties = {
+    ...reactStyle,
+    ...selectionStyle,
+    ...(node.fx ? { overflow: "hidden" } : {}),
+  };
+
+  const innerContent = (
+    <>
+      {node.fx && <InteractiveFxLayer fx={node.fx} />}
       {node.children.map((childId) => (
         <MasterNodeView
           key={childId}
@@ -404,6 +410,35 @@ function MasterNodeView({
           depth={depth + 1}
         />
       ))}
+    </>
+  );
+
+  if (motionProps) {
+    return (
+      <motion.div
+        data-master-node-id={node.id}
+        data-state-source={node.id}
+        onClick={handleClick}
+        style={containerStyle}
+        initial={motionProps.initial}
+        animate={motionProps.animate}
+        whileHover={motionProps.whileHover}
+        whileTap={motionProps.whileTap}
+        transition={motionProps.transition}
+      >
+        {innerContent}
+      </motion.div>
+    );
+  }
+
+  return (
+    <div
+      data-master-node-id={node.id}
+      data-state-source={node.id}
+      onClick={handleClick}
+      style={containerStyle}
+    >
+      {innerContent}
     </div>
   );
 }

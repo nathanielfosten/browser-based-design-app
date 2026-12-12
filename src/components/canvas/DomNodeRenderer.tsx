@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef } from "react";
+import { motion } from "motion/react";
 import type {
   BreakpointKey,
   DesignDocument,
@@ -17,6 +18,8 @@ import {
   getComponentVariantRootId,
   resolveMasterNodeForInstance,
 } from "@/lib/component-resolver";
+import { resolveMotionProps } from "@/lib/motion-runtime";
+import { InteractiveFxLayer } from "./InteractiveFxLayer";
 
 export type CreationToolId =
   | "stack"
@@ -587,8 +590,12 @@ function InstanceSubtreeNode({
     }
   }
 
-  return (
-    <div {...dataAttrs} style={style} {...eventHandlers}>
+  const instMotion = resolveMotionProps(mergedNode.motion);
+  const instStyle = mergedNode.fx ? { ...style, overflow: "hidden" as const } : style;
+
+  const instChildren = (
+    <>
+      {mergedNode.fx && <InteractiveFxLayer fx={mergedNode.fx} />}
       {masterRaw.children.map((childMasterId) => (
         <InstanceSubtreeNode
           key={childMasterId}
@@ -608,6 +615,29 @@ function InstanceSubtreeNode({
           onNodeHover={onNodeHover}
         />
       ))}
+    </>
+  );
+
+  if (instMotion) {
+    return (
+      <motion.div
+        {...dataAttrs}
+        style={instStyle}
+        {...eventHandlers}
+        initial={instMotion.initial}
+        animate={instMotion.animate}
+        whileHover={instMotion.whileHover}
+        whileTap={instMotion.whileTap}
+        transition={instMotion.transition}
+      >
+        {instChildren}
+      </motion.div>
+    );
+  }
+
+  return (
+    <div {...dataAttrs} style={instStyle} {...eventHandlers}>
+      {instChildren}
     </div>
   );
 }
@@ -914,18 +944,12 @@ export const DomNodeRenderer: React.FC<DomNodeRendererProps> = ({
         ? "grid"
         : null;
 
-  return (
-    <div
-      data-node-id={node.id}
-      data-breakpoint={breakpoint}
-      data-state-source={node.id}
-      data-container-type={node.type}
-      style={style}
-      onClick={handleClick}
-      onDoubleClick={handleDoubleClick}
-      onPointerDown={handlePointerDown}
-      onMouseOver={handleMouseOver}
-    >
+  const motionProps = resolveMotionProps(node.motion);
+  const containerStyle = node.fx ? { ...style, overflow: "hidden" as const } : style;
+
+  const containerInner = (
+    <>
+      {node.fx && <InteractiveFxLayer fx={node.fx} />}
       {node.children.map((childId) => (
         <DomNodeRenderer
           key={childId}
@@ -941,6 +965,45 @@ export const DomNodeRenderer: React.FC<DomNodeRendererProps> = ({
           onNodeHover={onNodeHover}
         />
       ))}
+    </>
+  );
+
+  if (motionProps) {
+    return (
+      <motion.div
+        data-node-id={node.id}
+        data-breakpoint={breakpoint}
+        data-state-source={node.id}
+        data-container-type={node.type}
+        style={containerStyle}
+        onClick={handleClick}
+        onDoubleClick={handleDoubleClick}
+        onPointerDown={handlePointerDown}
+        onMouseOver={handleMouseOver}
+        initial={motionProps.initial}
+        animate={motionProps.animate}
+        whileHover={motionProps.whileHover}
+        whileTap={motionProps.whileTap}
+        transition={motionProps.transition}
+      >
+        {containerInner}
+      </motion.div>
+    );
+  }
+
+  return (
+    <div
+      data-node-id={node.id}
+      data-breakpoint={breakpoint}
+      data-state-source={node.id}
+      data-container-type={node.type}
+      style={containerStyle}
+      onClick={handleClick}
+      onDoubleClick={handleDoubleClick}
+      onPointerDown={handlePointerDown}
+      onMouseOver={handleMouseOver}
+    >
+      {containerInner}
     </div>
   );
 };

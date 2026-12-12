@@ -97,6 +97,50 @@ export interface StyleProps {
   overflow?: "visible" | "hidden" | "auto";
   cursor?: string;
   transition?: string;
+  transform?: string;
+}
+
+export type InteractiveFxKind =
+  | "pixel-grid"
+  | "dot-matrix"
+  | "spotlight"
+  | "gradient-mesh"
+  | "grid-ripple"
+  | "particles";
+
+export interface InteractiveFxSpec {
+  kind: InteractiveFxKind;
+  /** Primary FX color (supports hex or CSS var like var(--color-accent)) */
+  color?: string;
+  /** Optional secondary color for gradients / dual-tone trails */
+  secondaryColor?: string;
+  /** Cell / spacing size in px (e.g. 16–28 for pixel-grid / dot-matrix) */
+  cellSize?: number;
+  /** Visual intensity 0.1..1.0 (default 0.8) */
+  intensity?: number;
+  /** Animation speed multiplier 0.2..3.0 (default 1.0) */
+  speed?: number;
+  /** Whether the surface tracks and reacts to cursor hover/movement (default true) */
+  interactive?: boolean;
+}
+
+export type MotionPresetKind =
+  | "none"
+  | "fade-up"
+  | "scale-in"
+  | "float"
+  | "pulse"
+  | "shimmer";
+
+export type MotionHoverKind = "none" | "lift" | "scale" | "glow" | "tilt";
+export type MotionTapKind = "none" | "press" | "bounce";
+
+export interface MotionSpec {
+  preset?: MotionPresetKind;
+  hoverEffect?: MotionHoverKind;
+  tapEffect?: MotionTapKind;
+  duration?: number;
+  spring?: "snappy" | "smooth" | "bouncy";
 }
 
 export interface VariableAxes {
@@ -220,6 +264,10 @@ export interface SceneNode {
   };
   boundPropKey?: string;
   interaction?: PrototypeInteraction;
+  /** Approved Studio FX interactive/animated canvas background layer */
+  fx?: InteractiveFxSpec | null;
+  /** Approved Motion (motion/react) spring physics, hover/tap & ambient animation */
+  motion?: MotionSpec | null;
 }
 
 export interface NodeOverride {
@@ -439,6 +487,12 @@ export interface DirectNodePatch {
   };
   /** Patch propOverrides on an existing nested Component Instance */
   instancePropOverrides?: Record<string, string | boolean>;
+  /** Patch interactive state styles (:hover / :active / :focus) */
+  stateStyles?: Partial<Record<Exclude<InteractiveState, "default">, Partial<StyleProps>>>;
+  /** Attach or remove (null) an approved Studio FX interactive background layer */
+  fx?: InteractiveFxSpec | null;
+  /** Attach or remove (null) an approved Motion (motion/react) animation/interaction spec */
+  motion?: MotionSpec | null;
 }
 
 export interface ProjectSummary {

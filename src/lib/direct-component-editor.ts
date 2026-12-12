@@ -10,6 +10,11 @@ import {
   formatComponentCatalogForPrompt,
   type ComponentCatalogEntry,
 } from "@/lib/freeform-ai-tree";
+import {
+  formatApprovedLibrariesForPrompt,
+  sanitizeFxSpec,
+  sanitizeMotionSpec,
+} from "@/lib/approved-libraries";
 
 export interface AnnotationEditItem {
   id: string;
@@ -512,10 +517,151 @@ export function parseDeterministicDirectPatches(
     changes.push("hidden layer");
   }
 
+  // Sizing fast-path ("extend the full height", "fill height", "stretch", "full width", "hug")
+  const mainSizing: Partial<SceneNode["sizing"]> = {};
+  if (
+    /\b(?:full\s+height|extend(?:\s+the)?\s+(?:full\s+)?height|fill\s+(?:the\s+)?height|stretch(?:\s+to)?(?:\s+full)?\s+height|match\s+(?:sibling\s+)?height|100%\s+height|stretch\s+vertically)\b/i.test(
+      lower
+    )
+  ) {
+    mainSizing.heightMode = "fill";
+    changes.push("height → fill (stretch)");
+    // Also ensure parent flex row uses align: "stretch" if present
+    if (node.parentId && subtreeNodes[node.parentId]?.stack?.direction === "row") {
+      patches.push({
+        nodeId: node.parentId,
+        stack: { align: "stretch" },
+      });
+    }
+  } else if (/\b(?:hug\s+height|fit\s+height|auto\s+height)\b/i.test(lower)) {
+    mainSizing.heightMode = "hug";
+    changes.push("height → hug");
+  }
+
+  if (
+    /\b(?:full\s+width|extend(?:\s+the)?\s+(?:full\s+)?width|fill\s+(?:the\s+)?width|100%\s+width|stretch\s+horizontally)\b/i.test(
+      lower
+    )
+  ) {
+    mainSizing.widthMode = "fill";
+    changes.push("width → fill");
+  } else if (/\b(?:hug\s+width|fit\s+width|shrink\s+to\s+fit)\b/i.test(lower)) {
+    mainSizing.widthMode = "hug";
+    changes.push("width → hug");
+  }
+
+  // Approved Studio FX interactive/animated background fast-path
+  let mainFx: SceneNode["fx"] | undefined;
+  if (/\b(?:remove|clear|no|disable)\s+(?:the\s+)?(?:fx|effect|animation|pixel|particles|spotlight|mesh|background\s+effect)\b/i.test(lower)) {
+    mainFx = null;
+    changes.push("removed interactive FX");
+  } else if (
+    /\b(?:pixel|pixels|pixelated|mosaic)\b/i.test(lower) &&
+    /\b(?:background|bg|grid|interactive|animated|hover|cursor|respond|effect)\b/i.test(lower)
+  ) {
+    mainFx = {
+      kind: "pixel-grid",
+      cellSize: 18,
+      intensity: 0.88,
+      speed: 1.0,
+      interactive: true,
+    };
+    changes.push("added Studio FX interactive pixel-grid background");
+  } else if (/\b(?:dot\s*matrix|dot\s*grid|interactive\s+dots|reactive\s+dots)\b/i.test(lower)) {
+    mainFx = {
+      kind: "dot-matrix",
+      cellSize: 20,
+      intensity: 0.85,
+      speed: 1.0,
+      interactive: true,
+    };
+    changes.push("added Studio FX interactive dot-matrix background");
+  } else if (/\b(?:spotlight|cursor\s+glow|magnetic\s+glow|follow\s+(?:the\s+)?cursor|hover\s+glow\s+background)\b/i.test(lower)) {
+    mainFx = {
+      kind: "spotlight",
+      intensity: 0.85,
+      speed: 1.0,
+      interactive: true,
+    };
+    changes.push("added Studio FX cursor spotlight background");
+  } else if (/\b(?:aurora|gradient\s+mesh|animated\s+gradient|fluid\s+background|mesh\s+background)\b/i.test(lower)) {
+    mainFx = {
+      kind: "gradient-mesh",
+      intensity: 0.85,
+      speed: 1.0,
+      interactive: true,
+    };
+    changes.push("added Studio FX animated gradient-mesh background");
+  } else if (/\b(?:grid\s+ripple|ripple\s+grid|blueprint\s+grid|interactive\s+grid)\b/i.test(lower)) {
+    mainFx = {
+      kind: "grid-ripple",
+      cellSize: 24,
+      intensity: 0.85,
+      speed: 1.0,
+      interactive: true,
+    };
+    changes.push("added Studio FX interactive grid-ripple background");
+  } else if (/\b(?:particles|particle\s+background|floating\s+particles|starfield)\b/i.test(lower)) {
+    mainFx = {
+      kind: "particles",
+      intensity: 0.85,
+      speed: 1.0,
+      interactive: true,
+    };
+    changes.push("added Studio FX interactive particles background");
+  }
+
+  // Approved Motion (`motion/react`) micro-interaction & animation fast-path
+  let mainMotion: SceneNode["motion"] | undefined;
+  const motionDraft: NonNullable<SceneNode["motion"]> = { ...(node.motion ?? {}) };
+  let motionChanged = false;
+  if (/\b(?:float|floating|levitate|bobbing)\b/i.test(lower)) {
+    motionDraft.preset = "float";
+    motionChanged = true;
+    changes.push("motion → float (motion/react)");
+  } else if (/\b(?:pulse|pulsing|breathe|breathing)\b/i.test(lower)) {
+    motionDraft.preset = "pulse";
+    motionChanged = true;
+    changes.push("motion → pulse (motion/react)");
+  } else if (/\b(?:shimmer|glint)\b/i.test(lower)) {
+    motionDraft.preset = "shimmer";
+    motionChanged = true;
+    changes.push("motion → shimmer (motion/react)");
+  } else if (/\b(?:fade\s*(?:in|up)|entrance\s+animation)\b/i.test(lower)) {
+    motionDraft.preset = "fade-up";
+    motionChanged = true;
+    changes.push("motion → fade-up (motion/react)");
+  }
+  if (/\b(?:lift|elevate|pop)\s+(?:on\s+)?hover\b/i.test(lower)) {
+    motionDraft.hoverEffect = "lift";
+    motionDraft.tapEffect = motionDraft.tapEffect ?? "press";
+    motionChanged = true;
+    changes.push("hover → spring lift (motion/react)");
+  } else if (/\b(?:scale|grow|zoom)\s+(?:on\s+)?hover\b/i.test(lower)) {
+    motionDraft.hoverEffect = "scale";
+    motionDraft.tapEffect = motionDraft.tapEffect ?? "press";
+    motionChanged = true;
+    changes.push("hover → spring scale (motion/react)");
+  } else if (/\b(?:tilt|rotate)\s+(?:on\s+)?hover\b/i.test(lower)) {
+    motionDraft.hoverEffect = "tilt";
+    motionChanged = true;
+    changes.push("hover → spring tilt (motion/react)");
+  } else if (/\b(?:bouncy|springy|spring\s+animation)\b/i.test(lower)) {
+    motionDraft.hoverEffect = motionDraft.hoverEffect ?? "lift";
+    motionDraft.tapEffect = "bounce";
+    motionDraft.spring = "bouncy";
+    motionChanged = true;
+    changes.push("motion → bouncy spring (motion/react)");
+  }
+  if (motionChanged) {
+    mainMotion = motionDraft;
+  }
+
   if (changes.length === 0) return null;
 
   const mainPatch: DirectNodePatch = { nodeId: node.id };
   if (Object.keys(mainStyles).length > 0) mainPatch.styles = mainStyles;
+  if (Object.keys(mainSizing).length > 0) mainPatch.sizing = mainSizing;
   if (mainTextContent !== undefined || Object.keys(mainTextStyle).length > 0) {
     mainPatch.text = {
       ...(mainTextContent !== undefined ? { content: mainTextContent } : {}),
@@ -526,11 +672,105 @@ export function parseDeterministicDirectPatches(
   if (Object.keys(mainGrid).length > 0) mainPatch.grid = mainGrid;
   if (Object.keys(mainVector).length > 0) mainPatch.vector = mainVector;
   if (mainHidden !== undefined) mainPatch.hidden = mainHidden;
+  if (mainFx !== undefined) mainPatch.fx = mainFx;
+  if (mainMotion !== undefined) mainPatch.motion = mainMotion;
 
   return {
     patches: [mainPatch, ...patches],
     summary: changes.join(", "),
   };
+}
+
+const ALLOWED_STYLE_KEYS = new Set([
+  "background",
+  "backgroundGradient",
+  "color",
+  "opacity",
+  "borderRadius",
+  "borderColor",
+  "borderWidth",
+  "borderStyle",
+  "boxShadow",
+  "backdropBlur",
+  "overflow",
+  "cursor",
+  "transition",
+  "transform",
+]);
+
+function sanitizePatch(raw: DirectNodePatch): DirectNodePatch | null {
+  if (!raw || typeof raw.nodeId !== "string") return null;
+  const out: DirectNodePatch = { nodeId: raw.nodeId };
+  let hasRealChange = false;
+
+  if (raw.name !== undefined) {
+    out.name = raw.name;
+    hasRealChange = true;
+  }
+  if (raw.hidden !== undefined) {
+    out.hidden = raw.hidden;
+    hasRealChange = true;
+  }
+  if (raw.styles && typeof raw.styles === "object") {
+    const cleanStyles: Partial<StyleProps> = {};
+    for (const [k, v] of Object.entries(raw.styles)) {
+      if (ALLOWED_STYLE_KEYS.has(k) && v !== undefined) {
+        (cleanStyles as Record<string, unknown>)[k] = v;
+      }
+    }
+    if (Object.keys(cleanStyles).length > 0) {
+      out.styles = cleanStyles;
+      hasRealChange = true;
+    }
+  }
+  if (raw.sizing && typeof raw.sizing === "object" && Object.keys(raw.sizing).length > 0) {
+    out.sizing = raw.sizing;
+    hasRealChange = true;
+  }
+  if (raw.stack && typeof raw.stack === "object" && Object.keys(raw.stack).length > 0) {
+    out.stack = raw.stack;
+    hasRealChange = true;
+  }
+  if (raw.grid && typeof raw.grid === "object" && Object.keys(raw.grid).length > 0) {
+    out.grid = raw.grid;
+    hasRealChange = true;
+  }
+  if (raw.text && typeof raw.text === "object") {
+    out.text = raw.text;
+    hasRealChange = true;
+  }
+  if (raw.vector && typeof raw.vector === "object") {
+    out.vector = raw.vector;
+    hasRealChange = true;
+  }
+  if (raw.stateStyles && typeof raw.stateStyles === "object") {
+    out.stateStyles = raw.stateStyles;
+    hasRealChange = true;
+  }
+  if (raw.replaceWithInstance && typeof raw.replaceWithInstance.componentId === "string") {
+    out.replaceWithInstance = raw.replaceWithInstance;
+    hasRealChange = true;
+  }
+  if (raw.instancePropOverrides && typeof raw.instancePropOverrides === "object") {
+    out.instancePropOverrides = raw.instancePropOverrides;
+    hasRealChange = true;
+  }
+  if (raw.fx !== undefined) {
+    const cleanFx = sanitizeFxSpec(raw.fx);
+    if (cleanFx !== undefined) {
+      out.fx = cleanFx;
+      hasRealChange = true;
+    }
+  }
+  if (raw.motion !== undefined) {
+    const cleanMotion = sanitizeMotionSpec(raw.motion);
+    if (cleanMotion !== undefined) {
+      out.motion = cleanMotion;
+      hasRealChange = true;
+    }
+  }
+
+  return hasRealChange ? out : null;
 }
 
 /**
@@ -567,11 +807,15 @@ export async function callLocalQwenDirectPatches(params: {
     type: n.type,
     parentId: n.parentId,
     children: n.children,
+    sizing: n.sizing,
     styles: n.styles,
+    stateStyles: n.stateStyles,
     stack: n.stack,
     grid: n.grid,
     text: n.text,
     instance: n.instance,
+    fx: n.fx,
+    motion: n.motion,
   }));
 
   const tokenSummary = params.tokens.colors
@@ -589,9 +833,12 @@ export async function callLocalQwenDirectPatches(params: {
     "Available CSS color tokens: " + tokenSummary,
     "REUSABLE COMPONENT LIBRARY (use `replaceWithInstance` whenever the user asks to swap/replace an element with an existing component!):",
     catalogBlock,
-    'Return ONLY a single raw JSON object with this exact shape: {"patches":[{"nodeId":"...","styles":{"color":"#FFFFFF","background":"...","borderRadius":"...","borderWidth":1,"borderColor":"..."},"text":{"content":"...","style":{"fontSize":32,"fontWeight":600,"fontFamily":"...","textAlign":"center"}},"stack":{"direction":"row","gap":"16px","paddingTop":"24px","paddingRight":"24px","paddingBottom":"24px","paddingLeft":"24px"},"replaceWithInstance":{"componentId":"<id from library>","propOverrides":{"title":"..."}}}],"summaries":{"<annotationId>":"concise 4-8 word summary of what changed"}}',
-    "If an annotation asks to replace a button/element with an existing component from the library, emit `replaceWithInstance` with that exact `componentId` and preserve the existing label via `propOverrides`.",
-    "If an annotation asks to change text color on a container stack, patch both the container and its descendant text node IDs so every text node updates cleanly.",
+    formatApprovedLibrariesForPrompt(),
+    'Return ONLY a single raw JSON object with this exact shape: {"patches":[{"nodeId":"...","sizing":{"widthMode":"fill|hug|fixed","heightMode":"fill|hug|fixed","width":320,"height":200},"styles":{"color":"#FFFFFF","background":"...","borderRadius":"...","borderWidth":1,"borderColor":"...","boxShadow":"..."},"stateStyles":{"hover":{"background":"...","transform":"translateY(-2px)"}},"text":{"content":"...","style":{"fontSize":32,"fontWeight":600,"fontFamily":"...","textAlign":"center"}},"stack":{"direction":"row","gap":"16px","align":"stretch","paddingTop":"24px","paddingRight":"24px","paddingBottom":"24px","paddingLeft":"24px"},"fx":{"kind":"pixel-grid","color":"#FFFFFF","cellSize":18,"intensity":0.85,"interactive":true},"motion":{"preset":"float","hoverEffect":"lift","tapEffect":"press","spring":"snappy"},"replaceWithInstance":{"componentId":"<id from library>","propOverrides":{"title":"..."}}}],"summaries":{"<annotationId>":"concise 4-8 word summary of what changed"}}',
+    "- For full-height / stretching inside a horizontal row, patch `sizing: { heightMode: \"fill\" }` on the child AND `stack: { align: \"stretch\" }` on its row parent.",
+    "- For interactive/animated backgrounds or hover motion, ALWAYS emit real `fx` and/or `motion` objects from the Approved Libraries above — NEVER fake them with just `cursor: crosshair`!",
+    "- If an annotation asks to replace a button/element with an existing component from the library, emit `replaceWithInstance` with that exact `componentId` and preserve the existing label via `propOverrides`.",
+    "- If an annotation asks to change text color on a container stack, patch both the container and its descendant text node IDs so every text node updates cleanly.",
   ].join("\n");
 
   const userPrompt = JSON.stringify({
@@ -630,9 +877,10 @@ export async function callLocalQwenDirectPatches(params: {
       patches?: DirectNodePatch[];
       summaries?: Record<string, string>;
     };
-    const validPatches = (Array.isArray(parsed?.patches) ? parsed.patches : []).filter(
-      (p) => p && typeof p.nodeId === "string" && Boolean(params.subtreeNodes[p.nodeId])
-    );
+    const validPatches = (Array.isArray(parsed?.patches) ? parsed.patches : [])
+      .filter((p) => p && typeof p.nodeId === "string" && Boolean(params.subtreeNodes[p.nodeId]))
+      .map(sanitizePatch)
+      .filter((p): p is DirectNodePatch => p !== null);
     return {
       patches: validPatches,
       summaries: parsed?.summaries && typeof parsed.summaries === "object" ? parsed.summaries : {},

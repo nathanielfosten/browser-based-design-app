@@ -10,6 +10,7 @@ import type {
 } from "@/types/document";
 import type { AIExplorationResult, AIVariationContext } from "@/lib/ai-variations";
 import { createSeededRng, type CreativeSeedRoll } from "@/lib/creative-seed";
+import { sanitizeFxSpec, sanitizeMotionSpec } from "@/lib/approved-libraries";
 
 export interface ComponentCatalogEntry {
   id: string;
@@ -170,6 +171,9 @@ export interface RawAiNode {
   variant?: Record<string, string>;
   variantSelection?: Record<string, string>;
   instance?: Record<string, unknown>;
+  // Approved Studio FX & Motion (`motion/react`)
+  fx?: Record<string, unknown> | null;
+  motion?: Record<string, unknown> | null;
   // Children
   children?: RawAiNode[];
 }
@@ -577,6 +581,9 @@ export function hydrateNodeTree(
     stateStyles.active = extractStyles({ styles: raw.activeStyles });
   }
 
+  const cleanFx = sanitizeFxSpec(raw.fx);
+  const cleanMotion = sanitizeMotionSpec(raw.motion);
+
   const base: SceneNode = {
     id,
     name: raw.name?.trim() || (type === "text" ? "Text" : type === "vector" ? "Icon" : "Container"),
@@ -587,6 +594,8 @@ export function hydrateNodeTree(
     positioning: { mode: "flow" },
     styles,
     ...(Object.keys(stateStyles).length > 0 ? { stateStyles } : {}),
+    ...(cleanFx ? { fx: cleanFx } : {}),
+    ...(cleanMotion ? { motion: cleanMotion } : {}),
   };
 
   if (type === "text") {

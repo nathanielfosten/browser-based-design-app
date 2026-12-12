@@ -65,10 +65,11 @@ const ScaledVariationPreview: React.FC<ScaledVariationPreviewProps> = ({
   }, [doc, nodeId, isCompact]);
 
   // Compact widgets (buttons, badges, inputs, toggles, toasts): render at crisp 1:1 native scale!
+  // Note: pointer-events stay active (DomNodeRenderer is readOnly) so interactive FX & motion springs work live on hover!
   if (isCompact) {
     return (
       <div
-        className="studio-doc-root pointer-events-none relative mx-auto flex min-h-[172px] w-full items-center justify-center overflow-hidden rounded-xl border border-slate-900/10 bg-white p-7 select-none"
+        className="studio-doc-root relative mx-auto flex min-h-[172px] w-full items-center justify-center overflow-hidden rounded-xl border border-slate-900/10 bg-white p-7 select-none"
         style={{
           backgroundImage:
             "radial-gradient(rgba(15, 23, 42, 0.08) 1px, transparent 1px)",
@@ -88,7 +89,7 @@ const ScaledVariationPreview: React.FC<ScaledVariationPreviewProps> = ({
 
   return (
     <div
-      className="studio-doc-root pointer-events-none relative mx-auto overflow-hidden rounded-xl border border-slate-900/10 bg-white select-none"
+      className="studio-doc-root relative mx-auto overflow-hidden rounded-xl border border-slate-900/10 bg-white select-none"
       style={{
         width: `${CARD_PREVIEW_WIDTH}px`,
         height: `${scaledHeight}px`,
@@ -96,7 +97,7 @@ const ScaledVariationPreview: React.FC<ScaledVariationPreviewProps> = ({
     >
       <div
         ref={innerRef}
-        className="pointer-events-none select-none"
+        className="select-none"
         style={{
           width: `${DESKTOP_PREVIEW_WIDTH}px`,
           transform: `scale(${PREVIEW_SCALE})`,

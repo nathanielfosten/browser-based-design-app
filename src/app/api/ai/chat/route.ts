@@ -29,6 +29,7 @@ import {
   formatCreativeSeedDirective,
   rollCreativeSeed,
 } from "@/lib/creative-seed";
+import { formatApprovedLibrariesForPrompt } from "@/lib/approved-libraries";
 
 export const maxDuration = 300;
 import {
@@ -666,6 +667,7 @@ export async function POST(req: Request) {
         `Typography: ${context.tokens.typography.map((t) => `${t.name}(${t.fontFamily} ${t.fontSize}px)`).join(", ")}`,
         "REUSABLE COMPONENT LIBRARY (MUST reuse existing components via `{\"type\":\"instance\",\"componentId\":\"...\",\"props\":{...}}` whenever this design uses a Button, Badge, Card, or Metric!):",
         catalogBlock,
+        formatApprovedLibrariesForPrompt(),
       ].join("\n");
 
       const hydrateSinglePayload = (
@@ -982,6 +984,7 @@ export async function POST(req: Request) {
       tokenSummary,
       "REUSABLE COMPONENT LIBRARY (REUSE existing components via `{\"type\":\"instance\",\"componentId\":\"<id>\",\"props\":{...}}` whenever this design uses a Button, Badge, Card, or Metric!):",
       catalogBlock,
+      formatApprovedLibrariesForPrompt(),
     ].join("\n");
 
     // If user is asking to remake/tweak the active exploration without restating the subject

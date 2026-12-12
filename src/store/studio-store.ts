@@ -896,6 +896,26 @@ export const useStudioStore = create<StudioState>()(
             if (patch.vector && node.vector) {
               node.vector = { ...node.vector, ...patch.vector };
             }
+            if (patch.stateStyles) {
+              node.stateStyles = {
+                ...(node.stateStyles ?? {}),
+                ...(patch.stateStyles.hover
+                  ? { hover: { ...(node.stateStyles?.hover ?? {}), ...patch.stateStyles.hover } }
+                  : {}),
+                ...(patch.stateStyles.active
+                  ? { active: { ...(node.stateStyles?.active ?? {}), ...patch.stateStyles.active } }
+                  : {}),
+                ...(patch.stateStyles.focus
+                  ? { focus: { ...(node.stateStyles?.focus ?? {}), ...patch.stateStyles.focus } }
+                  : {}),
+              };
+            }
+            if (patch.fx !== undefined) {
+              node.fx = patch.fx;
+            }
+            if (patch.motion !== undefined) {
+              node.motion = patch.motion;
+            }
           }
         });
         if (appliedCount > 0) {

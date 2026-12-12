@@ -347,7 +347,16 @@ function compileNodeTailwindClasses(
   if (sizing.heightMode === "fixed" && sizing.height !== undefined) {
     cls.push(`h-[${sizing.height}px]`);
   } else if (sizing.heightMode === "fill") {
-    cls.push(parentDirection === "col" ? "flex-1 min-h-0" : "h-full");
+    cls.push(
+      parentDirection === "col"
+        ? "flex-1 min-h-0"
+        : parentDirection === "row"
+          ? "self-stretch h-auto"
+          : "h-full"
+    );
+  }
+  if (node.fx) {
+    cls.push("overflow-hidden");
   }
   if (sizing.maxWidth !== undefined) cls.push(`max-w-[${sizing.maxWidth}px]`);
   if (sizing.minHeight !== undefined) cls.push(`min-h-[${sizing.minHeight}px]`);

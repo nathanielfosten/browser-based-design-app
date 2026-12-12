@@ -2036,6 +2036,165 @@ export function RightInspector({
                 </div>
               </div>
             )}
+
+            {/* Interactive FX (Studio Canvas FX) & Motion (motion/react) */}
+            {baseNode &&
+              (baseNode.type === "stack" ||
+                baseNode.type === "grid" ||
+                baseNode.type === "instance") && (
+              <div className="border-b border-slate-900/10 px-3 py-3">
+                <div className="mb-2 flex items-center justify-between">
+                  <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                    Interactive FX & Motion
+                  </span>
+                  <span className="rounded bg-indigo-50 px-1.5 py-0.5 font-mono text-[9px] font-medium text-indigo-700">
+                    motion · fx
+                  </span>
+                </div>
+
+                {/* Surface Interactive Canvas FX */}
+                {(baseNode.type === "stack" || baseNode.type === "grid") && (
+                  <div className="space-y-2 pb-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[10px] font-medium text-slate-600">Surface FX</span>
+                      <select
+                        value={baseNode.fx?.kind ?? "none"}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          if (val === "none") {
+                            updateNode(baseNode.id, { fx: null }, true);
+                          } else {
+                            updateNode(
+                              baseNode.id,
+                              {
+                                fx: {
+                                  kind: val as NonNullable<typeof baseNode.fx>["kind"],
+                                  cellSize: baseNode.fx?.cellSize ?? 18,
+                                  intensity: baseNode.fx?.intensity ?? 0.85,
+                                  speed: baseNode.fx?.speed ?? 1.0,
+                                  interactive: true,
+                                },
+                              },
+                              true
+                            );
+                          }
+                        }}
+                        className="rounded border border-slate-900/12 bg-white px-2 py-1 text-[10px] font-medium text-slate-800 outline-none focus:border-indigo-500"
+                      >
+                        <option value="none">None</option>
+                        <option value="pixel-grid">Pixel Grid (Cursor)</option>
+                        <option value="dot-matrix">Dot Matrix (Cursor)</option>
+                        <option value="spotlight">Cursor Spotlight</option>
+                        <option value="gradient-mesh">Gradient Mesh</option>
+                        <option value="grid-ripple">Grid Ripple</option>
+                        <option value="particles">Floating Particles</option>
+                      </select>
+                    </div>
+
+                    {baseNode.fx && (
+                      <div className="grid grid-cols-2 gap-2 rounded-lg border border-slate-900/8 bg-[#F8F9FB] p-2">
+                        <div className="space-y-1">
+                          <div className="flex items-center justify-between text-[9px] text-slate-600">
+                            <span>Intensity</span>
+                            <span className="font-mono">{Math.round((baseNode.fx.intensity ?? 0.85) * 100)}%</span>
+                          </div>
+                          <input
+                            type="range"
+                            min={10}
+                            max={100}
+                            value={Math.round((baseNode.fx.intensity ?? 0.85) * 100)}
+                            onChange={(e) =>
+                              updateNode(
+                                baseNode.id,
+                                { fx: { ...baseNode.fx!, intensity: Number(e.target.value) / 100 } },
+                                false
+                              )
+                            }
+                            className="h-1 w-full cursor-pointer appearance-none rounded-full bg-slate-200 accent-indigo-600"
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <div className="flex items-center justify-between text-[9px] text-slate-600">
+                            <span>Cell Size</span>
+                            <span className="font-mono">{baseNode.fx.cellSize ?? 18}px</span>
+                          </div>
+                          <input
+                            type="range"
+                            min={10}
+                            max={40}
+                            value={baseNode.fx.cellSize ?? 18}
+                            onChange={(e) =>
+                              updateNode(
+                                baseNode.id,
+                                { fx: { ...baseNode.fx!, cellSize: Number(e.target.value) } },
+                                false
+                              )
+                            }
+                            className="h-1 w-full cursor-pointer appearance-none rounded-full bg-slate-200 accent-indigo-600"
+                          />
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* Motion (motion/react) */}
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="space-y-1">
+                    <span className="text-[9px] font-medium text-slate-500">Motion Preset</span>
+                    <select
+                      value={baseNode.motion?.preset ?? "none"}
+                      onChange={(e) =>
+                        updateNode(
+                          baseNode.id,
+                          {
+                            motion: {
+                              ...(baseNode.motion ?? {}),
+                              preset: e.target.value as NonNullable<typeof baseNode.motion>["preset"],
+                            },
+                          },
+                          true
+                        )
+                      }
+                      className="w-full rounded border border-slate-900/12 bg-white px-1.5 py-1 text-[10px] font-medium text-slate-800 outline-none focus:border-indigo-500"
+                    >
+                      <option value="none">None</option>
+                      <option value="fade-up">Fade Up</option>
+                      <option value="scale-in">Scale In</option>
+                      <option value="float">Float Loop</option>
+                      <option value="pulse">Pulse Loop</option>
+                      <option value="shimmer">Shimmer</option>
+                    </select>
+                  </div>
+                  <div className="space-y-1">
+                    <span className="text-[9px] font-medium text-slate-500">Hover Physics</span>
+                    <select
+                      value={baseNode.motion?.hoverEffect ?? "none"}
+                      onChange={(e) =>
+                        updateNode(
+                          baseNode.id,
+                          {
+                            motion: {
+                              ...(baseNode.motion ?? {}),
+                              hoverEffect: e.target.value as NonNullable<typeof baseNode.motion>["hoverEffect"],
+                              tapEffect: e.target.value === "none" ? "none" : (baseNode.motion?.tapEffect ?? "press"),
+                            },
+                          },
+                          true
+                        )
+                      }
+                      className="w-full rounded border border-slate-900/12 bg-white px-1.5 py-1 text-[10px] font-medium text-slate-800 outline-none focus:border-indigo-500"
+                    >
+                      <option value="none">None</option>
+                      <option value="lift">Spring Lift</option>
+                      <option value="scale">Spring Scale</option>
+                      <option value="glow">Glow Lift</option>
+                      <option value="tilt">Micro Tilt</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+            )}
           </>
         )}
 

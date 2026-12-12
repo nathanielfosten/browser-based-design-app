@@ -100,6 +100,8 @@ export function stylePropsToCssDeclarations(styles: Partial<StyleProps>): string
     decls.push(`box-shadow: ${styles.boxShadow} !important`);
   if (styles.backdropBlur !== undefined)
     decls.push(`backdrop-filter: blur(${styles.backdropBlur}px) !important`);
+  if (styles.transform !== undefined)
+    decls.push(`transform: ${styles.transform} !important`);
   return decls;
 }
 
@@ -177,6 +179,9 @@ export function compileNodeToReactStyle(
       css.minWidth = sizing.minWidth !== undefined ? `${sizing.minWidth}px` : 0;
     } else {
       css.width = "100%";
+      if (parentDirection === "col" || parentDirection === "grid") {
+        css.alignSelf = "stretch";
+      }
     }
   } else {
     // hug
@@ -190,11 +195,22 @@ export function compileNodeToReactStyle(
     if (parentDirection === "col") {
       css.flex = "1 1 0%";
       css.minHeight = sizing.minHeight !== undefined ? `${sizing.minHeight}px` : 0;
+    } else if (parentDirection === "row") {
+      // CRITICAL CSS Flexbox rule: inside a flex-row whose own height is `fit-content`/`auto`,
+      // `height: 100%` collapses to auto! `alignSelf: "stretch"` + `height: "auto"` actually
+      // stretches the child to match the tallest sibling's full height!
+      css.alignSelf = "stretch";
+      css.height = "auto";
+    } else if (parentDirection === "grid") {
+      css.alignSelf = "stretch";
+      css.height = "100%";
     } else {
       css.height = "100%";
     }
   } else {
-    css.height = "fit-content";
+    // hug: inside a flex-row, use `auto` so parent `align: "stretch"` works natively when desired,
+    // while `fit-content` is used in column/root flow
+    css.height = parentDirection === "row" ? "auto" : "fit-content";
   }
 
   if (sizing.minWidth !== undefined) css.minWidth = `${sizing.minWidth}px`;
@@ -251,6 +267,7 @@ export function compileNodeToReactStyle(
   }
   if (mergedStyles.overflow) css.overflow = mergedStyles.overflow;
   if (mergedStyles.cursor) css.cursor = mergedStyles.cursor;
+  if (mergedStyles.transform) css.transform = mergedStyles.transform;
 
   // Text compilation (with live hover-preview font support)
   if (node.type === "text" && node.text) {

@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import { motion } from "motion/react";
 import type {
   BreakpointKey,
   DesignDocument,
@@ -10,6 +11,8 @@ import type {
   SceneNode,
 } from "@/types/document";
 import { compileNodeToReactStyle } from "@/lib/css-compiler";
+import { resolveMotionProps } from "@/lib/motion-runtime";
+import { InteractiveFxLayer } from "@/components/canvas/InteractiveFxLayer";
 import { resolveNodeForBreakpoint } from "@/lib/breakpoint-resolver";
 import {
   getComponentVariantRootId,
@@ -204,8 +207,11 @@ export function PrototypeNodeRenderer({
   // -------------------------------------------------------------------------
   if (resolvedNode.type === "stack") {
     const nextDir = resolvedNode.stack?.direction ?? "col";
-    return (
-      <div {...commonProps} style={finalStyle}>
+    const mp = resolveMotionProps(resolvedNode.motion);
+    const st = resolvedNode.fx ? { ...finalStyle, overflow: "hidden" as const } : finalStyle;
+    const kids = (
+      <>
+        {resolvedNode.fx && <InteractiveFxLayer fx={resolvedNode.fx} />}
         {resolvedNode.children.map((cid) => (
           <PrototypeNodeRenderer
             key={cid}
@@ -220,6 +226,26 @@ export function PrototypeNodeRenderer({
             instanceContext={instanceContext}
           />
         ))}
+      </>
+    );
+    if (mp) {
+      return (
+        <motion.div
+          {...commonProps}
+          style={st}
+          initial={mp.initial}
+          animate={mp.animate}
+          whileHover={mp.whileHover}
+          whileTap={mp.whileTap}
+          transition={mp.transition}
+        >
+          {kids}
+        </motion.div>
+      );
+    }
+    return (
+      <div {...commonProps} style={st}>
+        {kids}
       </div>
     );
   }
@@ -228,8 +254,11 @@ export function PrototypeNodeRenderer({
   // 4. GRID (CSS Grid)
   // -------------------------------------------------------------------------
   if (resolvedNode.type === "grid") {
-    return (
-      <div {...commonProps} style={finalStyle}>
+    const mp = resolveMotionProps(resolvedNode.motion);
+    const st = resolvedNode.fx ? { ...finalStyle, overflow: "hidden" as const } : finalStyle;
+    const kids = (
+      <>
+        {resolvedNode.fx && <InteractiveFxLayer fx={resolvedNode.fx} />}
         {resolvedNode.children.map((cid) => (
           <PrototypeNodeRenderer
             key={cid}
@@ -244,6 +273,26 @@ export function PrototypeNodeRenderer({
             instanceContext={instanceContext}
           />
         ))}
+      </>
+    );
+    if (mp) {
+      return (
+        <motion.div
+          {...commonProps}
+          style={st}
+          initial={mp.initial}
+          animate={mp.animate}
+          whileHover={mp.whileHover}
+          whileTap={mp.whileTap}
+          transition={mp.transition}
+        >
+          {kids}
+        </motion.div>
+      );
+    }
+    return (
+      <div {...commonProps} style={st}>
+        {kids}
       </div>
     );
   }

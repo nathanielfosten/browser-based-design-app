@@ -366,18 +366,10 @@ export function sanitizeDialsSpec(raw: unknown): DialControlDef[] | undefined {
 
 export function formatApprovedLibrariesForPrompt(): string {
   return [
-    "APPROVED INTERACTIVE, SHADER & ANIMATION LIBRARIES (ALWAYS use these real installed libraries — NEVER fake them with static CSS!):",
-    "1. **Paper Shaders (`@paper-design/shaders-react`)** — real WebGL GPU shader background on any `stack` or `grid`:",
-    '   - `shader: { "kind": "mesh-gradient" | "grain-gradient" | "dithering" | "dot-orbit" | "dot-grid" | "warp" | "neuro-noise" | "liquid-metal" | "god-rays" | "smoke-ring" | "metaballs" | "pulsing-border", "colors": ["#4F46E5", "#9333EA", "#0F172A"], "colorBack": "#0F172A", "speed": 0.8, "scale": 1.0, "distortion": 0.6, "swirl": 0.3, "opacity": 0.95 }`',
-    "2. **Studio Interactive Canvas FX** — 60fps pointer-tracked cursor-reactive surface background on any `stack` or `grid`:",
-    '   - `fx: { "kind": "pixel-grid" | "dot-matrix" | "spotlight" | "gradient-mesh" | "grid-ripple" | "particles", "color": "#FFFFFF" | "var(--color-accent)", "cellSize": 18, "intensity": 0.85, "speed": 1.0, "interactive": true }`',
-    "3. **Motion (`motion/react`)** — spring physics, entrance & ambient animations on any node:",
-    '   - `motion: { "preset": "fade-up" | "scale-in" | "float" | "pulse" | "shimmer" | "none", "hoverEffect": "lift" | "scale" | "glow" | "tilt" | "none", "tapEffect": "press" | "bounce" | "none", "spring": "snappy" | "smooth" | "bouncy" }`',
-    "4. **Vaul (`vaul`)** — physics-driven slide-up / side drawer (children render inside the drawer sheet):",
-    '   - `widget: { "kind": "vaul-drawer", "direction": "bottom" | "right" | "left", "triggerLabel": "Open Drawer", "title": "Drawer Title", "description": "Optional subtitle", "showHandle": true }`',
-    "5. **Embla Carousel (`embla-carousel-react`)** — smooth interactive slider/carousel (direct `children` become draggable slides):",
-    '   - `widget: { "kind": "carousel", "slidesPerView": 1 | 2 | 3, "gap": 16, "loop": true, "autoplay": false, "showArrows": true, "showDots": true }`',
-    "6. **DialKit Controls** — optional custom live parameter sliders/toggles exposed in the Right Sidebar's DialKit panel:",
-    '   - `dials: [{ "id": "d1", "label": "Speed", "type": "number", "target": "shader.speed", "min": 0, "max": 2.5, "step": 0.1 }]` (Paper Shaders, FX, Motion, Vaul & Carousel also auto-populate DialKit controls!).',
+    "APPROVED LIBRARIES (optional — use only when animation/shader/drawer/carousel fits the prompt):",
+    '- Paper Shaders: `shader:{kind:"mesh-gradient"|"grain-gradient"|"dithering"|"dot-orbit"|"warp"|"neuro-noise"|"liquid-metal"|"god-rays"|"metaballs",colors:[...],speed:0.8}`',
+    '- Interactive FX: `fx:{kind:"pixel-grid"|"dot-matrix"|"spotlight"|"gradient-mesh"|"grid-ripple"|"particles",color:"var(--color-accent)",interactive:true}`',
+    '- Motion: `motion:{preset:"fade-up"|"scale-in"|"float"|"pulse"|"shimmer",hoverEffect:"lift"|"scale"|"glow"|"tilt",tapEffect:"press"|"bounce",spring:"snappy"|"smooth"|"bouncy"}`',
+    '- Widgets: `widget:{kind:"vaul-drawer",direction:"bottom"|"right",triggerLabel:"...",title:"..."}` or `widget:{kind:"carousel",slidesPerView:2,gap:16,loop:true}`',
   ].join("\n");
 }

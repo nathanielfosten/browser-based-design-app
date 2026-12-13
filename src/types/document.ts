@@ -575,6 +575,12 @@ export interface DirectNodePatch {
   widget?: InteractiveWidgetSpec | null;
   /** Attach or update DialKit custom parameter definitions */
   dials?: DialControlDef[];
+  /** Append newly generated or cloned Auto-Layout child subtrees inside this container node */
+  appendChildren?: {
+    rootIds: string[];
+    nodes: Record<string, SceneNode>;
+    insertIndex?: number;
+  };
 }
 
 export interface ProjectSummary {

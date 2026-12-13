@@ -264,6 +264,13 @@ export interface StudioState {
     newOption: import("@/types/document").AIExplorationOption,
     newNodes: Record<string, SceneNode>
   ) => void;
+  replaceExplorationOptions: (
+    explorationId: string,
+    newOptions: import("@/types/document").AIExplorationOption[],
+    newNodes: Record<string, SceneNode>,
+    seed?: number,
+    seedCode?: string
+  ) => void;
   pickExplorationWinner: (
     explorationId: string,
     optionId: string,
@@ -944,6 +951,30 @@ export const useStudioStore = create<StudioState>()(
             }
             if (patch.dials !== undefined) {
               node.dials = patch.dials;
+            }
+            if (patch.appendChildren && patch.appendChildren.rootIds.length > 0) {
+              const { rootIds, nodes: newNodesMap, insertIndex } = patch.appendChildren;
+              for (const [nid, newNode] of Object.entries(newNodesMap)) {
+                s.doc.nodes[nid] = { ...newNode };
+              }
+              const validRoots: string[] = [];
+              for (const rid of rootIds) {
+                if (s.doc.nodes[rid]) {
+                  s.doc.nodes[rid].parentId = node.id;
+                  validRoots.push(rid);
+                }
+              }
+              if (validRoots.length > 0) {
+                if (
+                  typeof insertIndex === "number" &&
+                  insertIndex >= 0 &&
+                  insertIndex <= node.children.length
+                ) {
+                  node.children.splice(insertIndex, 0, ...validRoots);
+                } else {
+                  node.children.push(...validRoots);
+                }
+              }
             }
           }
         });
@@ -1879,6 +1910,28 @@ export const useStudioStore = create<StudioState>()(
           }
           Object.assign(s.doc.nodes, newNodes);
           exp.options[optionIndex] = newOption;
+        });
+        scheduleSave();
+      },
+
+      replaceExplorationOptions: (explorationId, newOptions, newNodes, seed, seedCode) => {
+        set((s) => {
+          const exp = s.doc.explorations.find((e) => e.id === explorationId);
+          if (!exp || newOptions.length === 0) return;
+          pushSnapshot(s);
+          const purge = (id: string) => {
+            const n = s.doc.nodes[id];
+            if (!n) return;
+            for (const cid of n.children) purge(cid);
+            delete s.doc.nodes[id];
+          };
+          for (const prevOpt of exp.options) {
+            if (prevOpt?.rootNodeId) purge(prevOpt.rootNodeId);
+          }
+          Object.assign(s.doc.nodes, newNodes);
+          exp.options = newOptions;
+          if (seed !== undefined) exp.seed = seed;
+          if (seedCode !== undefined) exp.seedCode = seedCode;
         });
         scheduleSave();
       },

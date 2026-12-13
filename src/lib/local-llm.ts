@@ -789,11 +789,143 @@ export async function callLocalQwenChatReply(params: {
   }
 }
 
+const WORD_TO_NUM: Record<string, number> = {
+  two: 2,
+  three: 3,
+  four: 4,
+  five: 5,
+  six: 6,
+  third: 3,
+  fourth: 4,
+  fifth: 5,
+  sixth: 6,
+};
+
+/**
+ * Extracts an explicit requested item/tier/card/column count from the user prompt
+ * (e.g. "3-tier pricing card" -> 3, "three pricing cards" -> 3, "missing a third tier" -> 3, "4 feature cards" -> 4).
+ */
+export function extractRequestedItemCount(prompt: string): number | null {
+  const lower = prompt.toLowerCase();
+  const numNounRx =
+    /\b([2-6]|two|three|four|five|six)\s*[-]?\s*(?:tier|tiers|plan|plans|card|cards|column|columns|col|cols|pricing\s+cards?|pricing\s+tiers?|feature\s+cards?|testimonial\s+cards?|items?)\b/i;
+  const m1 = lower.match(numNounRx);
+  if (m1?.[1]) {
+    const n = Number(m1[1]) || WORD_TO_NUM[m1[1]] || 0;
+    if (n >= 2 && n <= 6) return n;
+  }
+
+  // Ordinal cues like "missing a third tier" / "add a 3rd column"
+  const ordRx =
+    /\b(?:missing|add|need|needs|want)\s+(?:a\s+|the\s+)?(3rd|4th|5th|6th|third|fourth|fifth|sixth)\s+(?:tier|plan|card|column|col|item)\b/i;
+  const m2 = lower.match(ordRx);
+  if (m2?.[1]) {
+    const raw = m2[1].toLowerCase();
+    const n = raw.startsWith("3") || raw === "third"
+      ? 3
+      : raw.startsWith("4") || raw === "fourth"
+        ? 4
+        : raw.startsWith("5") || raw === "fifth"
+          ? 5
+          : 6;
+    return n;
+  }
+
+  return null;
+}
+
+/**
+ * Inspects a generated AiNodeSpec tree for truncated/incomplete multi-column grids or missing tiers.
+ * Returns a concrete diagnostic string when invalid, or `null` when structurally complete.
+ */
+export function detectIncompleteTreeIssue(
+  tree: unknown,
+  prompt: string,
+  finishReason?: string | null
+): string | null {
+  if (!tree || typeof tree !== "object") {
+    return "Tree root is empty or invalid.";
+  }
+
+  const requestedCount = extractRequestedItemCount(prompt);
+  let underfilledGrid: { columns: number; actual: number; name: string } | null = null;
+  let maxCardContainerChildren = 0;
+
+  const walk = (node: unknown, depth: number) => {
+    if (!node || typeof node !== "object" || depth > 10) return;
+    const rec = node as Record<string, unknown>;
+    const type = String(rec.type ?? "stack").toLowerCase();
+    const children = Array.isArray(rec.children) ? rec.children : [];
+
+    if (type === "grid") {
+      const gObj = (rec.grid && typeof rec.grid === "object"
+        ? (rec.grid as Record<string, unknown>)
+        : {}) as Record<string, unknown>;
+      const cols = Number(rec.columns ?? gObj.columns ?? 0);
+      if (Number.isFinite(cols) && cols >= 2) {
+        if (children.length < cols) {
+          underfilledGrid = {
+            columns: Math.round(cols),
+            actual: children.length,
+            name: String(rec.name ?? "Grid"),
+          };
+        }
+        if (children.length > maxCardContainerChildren) {
+          maxCardContainerChildren = children.length;
+        }
+      }
+    } else if (type === "stack") {
+      const sObj = (rec.stack && typeof rec.stack === "object"
+        ? (rec.stack as Record<string, unknown>)
+        : {}) as Record<string, unknown>;
+      const dir = String(rec.direction ?? sObj.direction ?? "col").toLowerCase();
+      // Count structured card children inside horizontal rows (or stacked tier lists)
+      const structuredKids = children.filter(
+        (c) =>
+          c &&
+          typeof c === "object" &&
+          ["stack", "grid", "instance"].includes(
+            String((c as Record<string, unknown>).type ?? "").toLowerCase()
+          )
+      );
+      if (
+        (dir === "row" || dir === "horizontal" || dir === "h") &&
+        structuredKids.length > maxCardContainerChildren
+      ) {
+        maxCardContainerChildren = structuredKids.length;
+      }
+    }
+
+    for (const c of children) walk(c, depth + 1);
+  };
+
+  walk(tree, 0);
+
+  if (finishReason === "length") {
+    if (underfilledGrid) {
+      const ug = underfilledGrid as { columns: number; actual: number; name: string };
+      return `Output was truncated at max_tokens — grid "${ug.name}" declared ${ug.columns} columns but only produced ${ug.actual} children.`;
+    }
+    return "Output hit max_tokens and was truncated mid-JSON.";
+  }
+
+  if (underfilledGrid) {
+    const ug = underfilledGrid as { columns: number; actual: number; name: string };
+    return `Grid "${ug.name}" declares ${ug.columns} columns but only has ${ug.actual} child item(s) — leaving ${ug.columns - ug.actual} empty column(s).`;
+  }
+
+  if (requestedCount && requestedCount >= 2 && maxCardContainerChildren > 0 && maxCardContainerChildren < requestedCount) {
+    return `Prompt explicitly requested ${requestedCount} tiers/cards/columns, but the card layout only contains ${maxCardContainerChildren}.`;
+  }
+
+  return null;
+}
+
 /**
  * Unified, freeform Qwen 4 MLX design-director turn!
  * Generates each variation (A, B, C) as a focused, compact single-tree call that shares
  * an identical system prompt prefix (taking full advantage of Apple Silicon MLX APC caching!).
- * This avoids giant 10KB JSON syntax failures while maximizing creative fidelity per direction.
+ * Enforces structural completeness (no truncated 2-of-3 grids!) with automatic retry if needed.
  */
 export async function callLocalQwenFreeformTurn(params: {
   baseUrl: string;
@@ -801,6 +933,8 @@ export async function callLocalQwenFreeformTurn(params: {
   apiKey?: string;
   systemPrompt: string;
   userPrompt: string;
+  refinementFeedback?: string;
+  existingOptions?: Array<{ label: string; subtitle: string }>;
   history?: LocalChatHistoryEntry[];
   forceBuild?: boolean;
   seedRoll?: CreativeSeedRoll;
@@ -876,7 +1010,8 @@ export async function callLocalQwenFreeformTurn(params: {
       : '- ONLY if the user message is conversational feedback/critique/rejection/question (NOT a design request): {"kind":"reply","message":"Your concise, helpful response"}',
     "",
     "DESIGN & AUTO-LAYOUT RULES:",
-    '- MATCH EXACT ELEMENT SCALE: button -> single standalone button (width: "hug", 2–5 nodes); input -> standalone input (width: 340–400); toast/badge/toggle -> compact widget (width: "hug" or 300–420); hero/navbar/pricing/section -> full-width (width: "fill", 8–14 crisp, high-impact nodes).',
+    '- MATCH EXACT ELEMENT SCALE: button -> single standalone button (width: "hug", 2–5 nodes); input -> standalone input (width: 340–400); toast/badge/toggle -> compact widget (width: "hug" or 300–420); hero/navbar/pricing/section -> full-width (width: "fill").',
+    "- COMPLETE GRIDS & REQUESTED COUNTS (CRITICAL): If the user asks for N tiers, cards, columns, or plans (e.g. 3-tier pricing, 4 feature cards), EVERY SINGLE ONE of the N items MUST be completely emitted inside the grid/row (a `columns: 3` grid MUST have 3 complete child cards, NEVER 2!). Keep each card crisp and scannable (title, price/metric, 3–4 short bullet features, 1 CTA) so all cards finish cleanly without hitting token limits.",
     "- STAY HARMONIOUS WITH ACTIVE DESIGN SYSTEM TOKENS (`var(--color-accent)`, `var(--color-surface)`, `var(--color-canvas)`, `var(--color-text)`, `var(--color-border)`, active font families) while faithfully executing the specific rolled art-direction brief in the user message.",
     '- COMPONENT REUSE (CRITICAL): Whenever a design needs a Button/CTA, Badge, Metric, or Card that ALREADY EXISTS in the Reusable Component Library listed above, DO NOT rebuild it from scratch — emit a live nested Component Instance node: `{"type":"instance","componentId":"<exact id>","props":{"<propKey>":"<contextual label>"}}`!',
     "- STRICT AUTO LAYOUT NODE DSL: `type`: \"stack\" | \"grid\" | \"text\" | \"vector\" | \"instance\". Stacks: `direction` (\"row\"|\"col\"), `gap`, `padding`, `align`, `justify`, `width` (\"hug\"|\"fill\"|number), `height` (\"hug\"|\"fill\"|number), `styles`, `hoverStyles`, `shader`, `fx`, `motion`, `widget`, `dials`, `children`. Grids: `columns`, `gap`, `padding`, `width`, `styles`, `shader`, `fx`, `motion`, `dials`, `children`. Text: `content`, `fontFamily`, `fontSize`, `fontWeight`, `letterSpacing`, `lineHeight`, `color`, `motion`. Vector: `pathData`, `viewBox`, `fill`, `stroke`, `strokeWidth`, `width`, `height`, `motion`. Instance: `componentId`, `props`, `motion`.",
@@ -886,35 +1021,67 @@ export async function callLocalQwenFreeformTurn(params: {
     .filter(Boolean)
     .join("\n");
 
+  const combinedCountPrompt = [params.userPrompt, params.refinementFeedback ?? ""]
+    .filter(Boolean)
+    .join(" ");
+  const requestedCount = extractRequestedItemCount(combinedCountPrompt);
+
   const runSingleCall = async (
     slotIdx: 0 | 1 | 2,
-    temperatureOverride?: number
+    temperatureOverride?: number,
+    correctiveHint?: string,
+    maxTokensOverride?: number,
+    trimHistoryForMemory = false
   ): Promise<
     | { kind: "reply"; message: string }
     | { kind: "variation"; payload: FreeformVariationPayload }
   > => {
-    const slotBrief = params.seedRoll
-      ? formatSingleSeededDirection(params.seedRoll, slotIdx)
-      : `Craft Variation ${["A", "B", "C"][slotIdx]} with a bold, distinctive studio aesthetic.`;
+    const existingOpt = params.existingOptions?.[slotIdx];
+    const slotBrief = existingOpt && params.refinementFeedback
+      ? [
+          `PRESERVE EXISTING OPTION ${["A", "B", "C"][slotIdx]} ART DIRECTION: "${existingOpt.label}"${existingOpt.subtitle ? ` — ${existingOpt.subtitle}` : ""}.`,
+          `APPLY USER CRITIQUE / FIX TO THIS OPTION: "${params.refinementFeedback}"`,
+          "Keep this option's visual aesthetic and layout identity while completely fixing the user's feedback.",
+        ].join("\n")
+      : params.seedRoll
+        ? formatSingleSeededDirection(params.seedRoll, slotIdx)
+        : `Craft Variation ${["A", "B", "C"][slotIdx]} with a bold, distinctive studio aesthetic.`;
+
+    const countRequirement = requestedCount
+      ? `MANDATORY ITEM COUNT: You MUST include ALL ${requestedCount} complete tiers/cards/columns inside your grid/row (never leave an empty column!). Keep each card concise (title, price, 3 short 1-line features, 1 CTA) so all ${requestedCount} cards fit cleanly in compact minified JSON.`
+      : "";
 
     const userMessage = [
       `DESIGN REQUEST: "${params.userPrompt}"`,
+      params.refinementFeedback ? `USER REFINEMENT / FIX: "${params.refinementFeedback}"` : "",
+      countRequirement,
+      correctiveHint ? `RETRY CORRECTION REQUIRED: ${correctiveHint}` : "",
       "",
       slotBrief,
       "",
-      "Return ONLY the single JSON object for this ONE variation.",
-    ].join("\n");
+      "Return ONLY the single compact minified JSON object for this ONE variation.",
+    ]
+      .filter(Boolean)
+      .join("\n");
 
     // CRITICAL: Pass conversation history to ALL 3 variations so Options B and C
     // always have the exact same context as Option A (never hallucinating unrelated cards!)
+    const effectiveSystemPrompt = trimHistoryForMemory
+      ? [
+          "Principal UI Architect. Return ONLY compact single-line JSON: {\"kind\":\"variation\",\"label\":\"...\",\"subtitle\":\"...\",\"rationale\":\"...\",\"tree\":{...}}.",
+          "Nodes: stack(direction,gap,padding,align,justify,width,styles,hoverStyles,children), grid(columns,gap,padding,width,styles,children), text(content,fontSize,fontWeight,color), instance(componentId,props).",
+          "CRITICAL: If N tiers/cards/columns are requested (e.g. 3-tier pricing), emit ALL N complete cards inside the grid (never 2 of 3!). Keep each card crisp (title, price, 3 short features, 1 CTA).",
+        ].join("\n")
+      : sharedSystemPrompt;
+    const historyToSend = trimHistoryForMemory ? [] : sanitizedHistory;
     const messages: Array<{ role: "system" | "user" | "assistant"; content: string }> = [
-      { role: "system", content: sharedSystemPrompt },
-      ...sanitizedHistory,
+      { role: "system", content: effectiveSystemPrompt },
+      ...historyToSend,
       { role: "user", content: userMessage },
     ];
 
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), params.timeoutMs ?? 90_000);
+    const timer = setTimeout(() => controller.abort(), params.timeoutMs ?? 120_000);
     try {
       const derivedSeed = params.seedRoll
         ? (params.seedRoll.seed + slotIdx * 7919) >>> 0
@@ -925,7 +1092,7 @@ export async function callLocalQwenFreeformTurn(params: {
         messages,
         temperature: temperatureOverride ?? params.seedRoll?.temperature ?? 0.6,
         top_p: 0.92,
-        max_tokens: 2200,
+        max_tokens: maxTokensOverride ?? 3200,
         stream: false,
         enable_thinking: false,
       };
@@ -944,8 +1111,12 @@ export async function callLocalQwenFreeformTurn(params: {
         throw new Error(`HTTP ${res.status}: ${errText.slice(0, 240)}`);
       }
       const data = (await res.json()) as {
-        choices?: Array<{ message?: { content?: string } }>;
+        choices?: Array<{
+          finish_reason?: string | null;
+          message?: { content?: string };
+        }>;
       };
+      const finishReason = data.choices?.[0]?.finish_reason ?? null;
       const raw = data.choices?.[0]?.message?.content ?? "";
       if (!raw.trim()) {
         throw new Error("Local MLX Qwen returned an empty response");
@@ -956,6 +1127,7 @@ export async function callLocalQwenFreeformTurn(params: {
         if (
           slotIdx === 0 &&
           !params.forceBuild &&
+          !params.refinementFeedback &&
           (parsed?.kind === "reply" ||
             (typeof parsed?.message === "string" && !parsed?.tree && !parsed?.root && !Array.isArray(parsed?.variations)))
         ) {
@@ -966,28 +1138,45 @@ export async function callLocalQwenFreeformTurn(params: {
         }
 
         // Accept either single-variation shape `{ label, tree }` or wrapped `{ variations: [v] }`
+        let payload: FreeformVariationPayload | null = null;
         if (parsed?.tree || parsed?.root) {
-          return {
-            kind: "variation",
-            payload: parsed as unknown as FreeformVariationPayload,
-          };
-        }
-        if (Array.isArray(parsed?.variations)) {
+          payload = parsed as unknown as FreeformVariationPayload;
+        } else if (Array.isArray(parsed?.variations)) {
           const first = (parsed.variations as FreeformVariationPayload[]).find(
             (v) => v && (v.tree || v.root)
           );
-          if (first) {
-            return { kind: "variation", payload: first };
-          }
+          if (first) payload = first;
         }
-        throw new Error("Missing `tree` node in single-variation JSON");
+
+        if (!payload) {
+          throw new Error("Missing `tree` node in single-variation JSON");
+        }
+
+        // Verify structural completeness (catch max_tokens truncation or 2-of-3 underfilled grids!)
+        const treeObj = payload.tree ?? payload.root;
+        const issue = detectIncompleteTreeIssue(treeObj, combinedCountPrompt, finishReason);
+        if (issue) {
+          throw new Error(`INCOMPLETE_TREE: ${issue}`);
+        }
+
+        return {
+          kind: "variation",
+          payload,
+        };
       } catch (parseErr) {
         const textOnly = stripThinkingTags(raw);
         const looksLikeJson =
           /^\s*[{[]/.test(textOnly) ||
           /"tree"\s*:/.test(textOnly) ||
           /"variations"\s*:/.test(textOnly);
-        if (slotIdx === 0 && textOnly && !params.forceBuild && !looksLikeJson) {
+        if (
+          slotIdx === 0 &&
+          textOnly &&
+          !params.forceBuild &&
+          !params.refinementFeedback &&
+          !looksLikeJson &&
+          !(parseErr instanceof Error && parseErr.message.startsWith("INCOMPLETE_TREE:"))
+        ) {
           return { kind: "reply", message: textOnly };
         }
         throw parseErr;
@@ -1015,9 +1204,22 @@ export async function callLocalQwenFreeformTurn(params: {
       if (/fetch failed|ECONNREFUSED|ENOTFOUND|network/i.test(msg)) {
         throw err;
       }
-      // Single clean retry at lower temperature for just this 1 variation
+      const isApcBudget = /APC prefill memory budget|context length|memory reserve/i.test(msg);
+      const correctiveHint = msg.startsWith("INCOMPLETE_TREE:")
+        ? `${msg.replace("INCOMPLETE_TREE:", "").trim()} Emit super compact single-line JSON (3 short bullet points, 1 CTA per card) with ALL requested columns/tiers completely populated.`
+        : isApcBudget
+          ? "Keep JSON extra compact (short labels, 3 short bullet points, 1 CTA per card) while including all requested columns/tiers."
+          : "Ensure valid compact minified JSON with all requested cards/columns completely closed.";
+      // Single clean retry tuned for MLX APC memory budget
+      const retryMaxTokens = isApcBudget ? 2400 : 3400;
       try {
-        const retryOutcome = await runSingleCall(slotIdx, 0.35);
+        const retryOutcome = await runSingleCall(
+          slotIdx,
+          0.35,
+          correctiveHint,
+          retryMaxTokens,
+          isApcBudget
+        );
         if (retryOutcome.kind === "reply") {
           return { kind: "reply", message: retryOutcome.message };
         }
@@ -1102,25 +1304,41 @@ export async function callLocalQwenSingleOptionFix(params: {
     "Return ONLY a single raw minified JSON object (no markdown fences, no commentary):",
     '{"kind":"variation","label":"...","subtitle":"...","rationale":"...","tree":{...}}',
     '- COMPONENT REUSE (CRITICAL): Whenever the design uses a Button/CTA, Badge, Metric, or Card from the Reusable Component Library above, emit a live Component Instance `{"type":"instance","componentId":"<exact id>","props":{"<propKey>":"<label>"}}` instead of rebuilding it!',
-    '- Keep Auto Layout crisp and clean: use 2-col or 3-col grids only with explicit gap (>=16px), clear padding, proper width ("fill" for sections, "hug" for buttons/widgets), and 8–14 clean nodes for sections.',
+    '- Keep Auto Layout crisp and clean: use 2-col or 3-col grids only with explicit gap (>=16px), clear padding, proper width ("fill" for sections, "hug" for buttons/widgets), and COMPLETE child counts (a `columns: 3` grid MUST have 3 full child cards, NEVER 2!).',
     "- STRICT AUTO LAYOUT NODE DSL: `type`: \"stack\" | \"grid\" | \"text\" | \"vector\" | \"instance\".",
   ].join("\n");
 
-  const userMsg = [
+  const combinedCountPrompt = `${params.originalPrompt} ${params.userFeedback}`;
+  const requestedCount = extractRequestedItemCount(combinedCountPrompt);
+
+  const userMsgBase = [
     `ORIGINAL DESIGN REQUEST: "${params.originalPrompt}"`,
     `CURRENT OPTION ${params.optionLetter}: "${params.existingOptionLabel}"${params.existingOptionSubtitle ? ` (${params.existingOptionSubtitle})` : ""}`,
     `USER FIX / REMAKE FEEDBACK: "${params.userFeedback}"`,
+    requestedCount
+      ? `MANDATORY ITEM COUNT: You MUST include ALL ${requestedCount} complete tiers/cards/columns inside your grid/row (never leave an empty column!). Keep each card concise (3–4 short features, 1 CTA) so the full JSON completes cleanly.`
+      : "",
     "",
     "Direction guidance (adapt to address the user's feedback cleanly without layout bugs):",
     slotBrief,
     "",
-    `Return ONLY the single JSON object replacing Option ${params.optionLetter}.`,
-  ].join("\n");
+    `Return ONLY the single compact minified JSON object replacing Option ${params.optionLetter}.`,
+  ]
+    .filter(Boolean)
+    .join("\n");
 
-  const attempt = async (temperature: number): Promise<FreeformVariationPayload> => {
+  const attempt = async (
+    temperature: number,
+    correctiveHint?: string,
+    maxTokens = 3200
+  ): Promise<FreeformVariationPayload> => {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), params.timeoutMs ?? 90_000);
+    const timer = setTimeout(() => controller.abort(), params.timeoutMs ?? 120_000);
     try {
+      const userMsg = correctiveHint
+        ? `${userMsgBase}\n\nRETRY CORRECTION REQUIRED: ${correctiveHint}`
+        : userMsgBase;
+
       const requestBody: Record<string, unknown> = {
         model: params.modelId,
         messages: [
@@ -1130,7 +1348,7 @@ export async function callLocalQwenSingleOptionFix(params: {
         ],
         temperature,
         top_p: 0.9,
-        max_tokens: 2400,
+        max_tokens: maxTokens,
         stream: false,
         enable_thinking: false,
       };
@@ -1149,20 +1367,35 @@ export async function callLocalQwenSingleOptionFix(params: {
         throw new Error(`HTTP ${res.status}: ${errText.slice(0, 240)}`);
       }
       const data = (await res.json()) as {
-        choices?: Array<{ message?: { content?: string } }>;
+        choices?: Array<{
+          finish_reason?: string | null;
+          message?: { content?: string };
+        }>;
       };
+      const finishReason = data.choices?.[0]?.finish_reason ?? null;
       const raw = data.choices?.[0]?.message?.content ?? "";
       const parsed = extractJsonFromLlmOutput(raw) as Record<string, unknown>;
+      let payload: FreeformVariationPayload | null = null;
       if (parsed?.tree || parsed?.root) {
-        return parsed as unknown as FreeformVariationPayload;
-      }
-      if (Array.isArray(parsed?.variations)) {
+        payload = parsed as unknown as FreeformVariationPayload;
+      } else if (Array.isArray(parsed?.variations)) {
         const first = (parsed.variations as FreeformVariationPayload[]).find(
           (v) => v && (v.tree || v.root)
         );
-        if (first) return first;
+        if (first) payload = first;
       }
-      throw new Error("Single-option fix JSON missing `tree`");
+      if (!payload) {
+        throw new Error("Single-option fix JSON missing `tree`");
+      }
+      const issue = detectIncompleteTreeIssue(
+        payload.tree ?? payload.root,
+        combinedCountPrompt,
+        finishReason
+      );
+      if (issue) {
+        throw new Error(`INCOMPLETE_TREE: ${issue}`);
+      }
+      return payload;
     } finally {
       clearTimeout(timer);
     }
@@ -1175,6 +1408,10 @@ export async function callLocalQwenSingleOptionFix(params: {
     if (/fetch failed|ECONNREFUSED|ENOTFOUND|network/i.test(msg)) {
       throw err;
     }
-    return await attempt(0.3);
+    const isApcBudget = /APC prefill memory budget|context length|memory reserve/i.test(msg);
+    const hint = msg.startsWith("INCOMPLETE_TREE:")
+      ? `${msg.replace("INCOMPLETE_TREE:", "").trim()} Emit compact single-line JSON with ALL requested columns/tiers completely populated.`
+      : "Emit valid compact minified JSON with all requested columns/tiers completely populated.";
+    return await attempt(0.3, hint, isApcBudget ? 2400 : 3400);
   }
 }

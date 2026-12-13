@@ -14,6 +14,7 @@ import {
   callLocalQwenDirectPatches,
   enforceTargetStateOnPatches,
   parseDeterministicDirectPatches,
+  resolveStructuralPatchOps,
   type AnnotationApplyResult,
   type AnnotationEditItem,
 } from "@/lib/direct-component-editor";
@@ -118,7 +119,7 @@ export async function POST(req: Request) {
           const { text } = await generateText({
             model,
             system:
-              'Apply surgical JSON patches to the specified nodeIds. Return ONLY valid JSON: {"patches":[{"nodeId":"...","styles":{...},"text":{...},"stack":{...},"replaceWithInstance":{"componentId":"...","propOverrides":{...}}}],"summaries":{"<annotationId>":"short summary"}}.\nReusable Component Library:\n' +
+              'Apply surgical JSON patches to the specified nodeIds. Return ONLY valid JSON: {"patches":[{"nodeId":"...","styles":{...},"stateStyles":{"hover":{...}},"text":{...},"stack":{...},"grid":{...},"replaceWithInstance":{"componentId":"...","propOverrides":{...}},"cloneChild":{"sourceNodeId":"...","name":"...","textOverrides":["..."]},"appendNodes":[{...}]}],"summaries":{"<annotationId>":"short summary"}}.\nUse `cloneChild` to add a style-matched sibling card/tier with fresh copy, or `appendNodes` to generate brand-new Auto Layout elements.\nReusable Component Library:\n' +
               formatComponentCatalogForPrompt(componentCatalog, componentId),
             prompt: JSON.stringify({
               componentName,
@@ -127,12 +128,14 @@ export async function POST(req: Request) {
             }),
           });
           const parsed = extractJsonFromLlmOutput(text) as {
-            patches?: DirectNodePatch[];
+            patches?: unknown[];
             summaries?: Record<string, string>;
           };
           const valid = enforceTargetStateOnPatches(
-            (Array.isArray(parsed?.patches) ? parsed.patches : []).filter(
-              (p) => p && typeof p.nodeId === "string" && Boolean(subtreeNodes[p.nodeId])
+            resolveStructuralPatchOps(
+              Array.isArray(parsed?.patches) ? parsed.patches : [],
+              subtreeNodes,
+              tokens
             ),
             remainingForLlm,
             subtreeNodes

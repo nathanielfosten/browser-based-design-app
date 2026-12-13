@@ -35,6 +35,16 @@ type AIChatApiResponse =
       assistantMessage: string;
       provider: string;
     }
+  | {
+      kind: "update-exploration";
+      explorationId: string;
+      options: AIExplorationOption[];
+      nodes: Record<string, SceneNode>;
+      seed?: number;
+      seedCode?: string;
+      assistantMessage: string;
+      provider: string;
+    }
   | ({ kind: "variations" } & AIExplorationResult);
 
 const PROMPTS_BY_WORKFLOW: Record<ActiveChatWorkflow, string[]> = {
@@ -120,6 +130,7 @@ export function AIStudioChat() {
   const addChatMessage = useStudioStore((s) => s.addChatMessage);
   const registerExploration = useStudioStore((s) => s.registerExploration);
   const replaceExplorationOption = useStudioStore((s) => s.replaceExplorationOption);
+  const replaceExplorationOptions = useStudioStore((s) => s.replaceExplorationOptions);
   const revertExploration = useStudioStore((s) => s.revertExploration);
   const pickExplorationWinner = useStudioStore((s) => s.pickExplorationWinner);
   const setSelectedNodeIds = useStudioStore((s) => s.setSelectedNodeIds);
@@ -292,6 +303,29 @@ export function AIStudioChat() {
           return;
         }
 
+        // All-Options Critique / Refinement: update all 3 option cards IN PLACE instead of stacking a new strip!
+        if (data.kind === "update-exploration") {
+          replaceExplorationOptions(
+            data.explorationId,
+            data.options,
+            data.nodes,
+            data.seed,
+            data.seedCode
+          );
+          addChatMessage({
+            id: `msg_${Math.random().toString(36).slice(2, 9)}`,
+            role: "assistant",
+            content:
+              data.assistantMessage ||
+              "Updated all 3 variations in place based on your feedback.",
+            createdAt: new Date().toISOString(),
+            explorationId: data.explorationId,
+            provider: data.provider || providerBadge.label,
+          });
+          showToast("Updated all 3 options in place");
+          return;
+        }
+
         // Conversational Q&A reply: ZERO canvas mutations!
         if (data.kind === "reply" || !("exploration" in data) || !data.exploration) {
           addChatMessage({
@@ -359,6 +393,7 @@ export function AIStudioChat() {
       setActiveSpace,
       registerExploration,
       replaceExplorationOption,
+      replaceExplorationOptions,
       showToast,
     ]
   );

@@ -8,7 +8,9 @@ import type {
 import { extractJsonFromLlmOutput } from "@/lib/local-llm";
 import {
   formatComponentCatalogForPrompt,
+  hydrateNodeTree,
   type ComponentCatalogEntry,
+  type RawAiNode,
 } from "@/lib/freeform-ai-tree";
 import {
   formatApprovedLibrariesForPrompt,
@@ -1293,8 +1295,240 @@ function sanitizePatch(raw: DirectNodePatch): DirectNodePatch | null {
       hasRealChange = true;
     }
   }
+  if (
+    raw.appendChildren &&
+    Array.isArray(raw.appendChildren.rootIds) &&
+    raw.appendChildren.rootIds.length > 0 &&
+    raw.appendChildren.nodes &&
+    typeof raw.appendChildren.nodes === "object"
+  ) {
+    out.appendChildren = raw.appendChildren;
+    hasRealChange = true;
+  }
 
   return hasRealChange ? out : null;
+}
+
+interface RawStructuralPatchInput extends DirectNodePatch {
+  cloneChild?: {
+    sourceNodeId?: string;
+    name?: string;
+    insertIndex?: number;
+    textOverrides?: string[] | Record<string, string>;
+    styleOverrides?: Partial<StyleProps>;
+  };
+  appendNodes?: RawAiNode[];
+  insertIndex?: number;
+}
+
+/**
+ * Deep-clones an existing sibling card/tier/item subtree with fresh unique IDs and swaps in
+ * fresh LLM-provided copy (`textOverrides`) across its ordered text layers & instance labels.
+ * Preserves 100% of sibling visual styling while using ~10x fewer LLM output tokens!
+ */
+function cloneSubtreeWithTextOverrides(
+  sourceNodeId: string,
+  parentId: string,
+  subtreeNodes: Record<string, SceneNode>,
+  options?: {
+    name?: string;
+    textOverrides?: string[] | Record<string, string>;
+    styleOverrides?: Partial<StyleProps>;
+  }
+): { rootId: string; nodes: Record<string, SceneNode> } | null {
+  const source = subtreeNodes[sourceNodeId];
+  if (!source) return null;
+
+  const stamp = `gen_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+  let counter = 0;
+  const newNodes: Record<string, SceneNode> = {};
+  const orderedTextNodeIds: string[] = [];
+  const orderedInstanceEntries: Array<{ nodeId: string; propKey: string }> = [];
+
+  const cloneNode = (oldId: string, nextParentId: string | null): string => {
+    const orig = subtreeNodes[oldId];
+    if (!orig) return "";
+    const newId = `${stamp}_${counter++}`;
+    const cloned: SceneNode = JSON.parse(JSON.stringify(orig)) as SceneNode;
+    cloned.id = newId;
+    cloned.parentId = nextParentId;
+    cloned.children = [];
+    newNodes[newId] = cloned;
+
+    if (cloned.type === "text" && cloned.text) {
+      orderedTextNodeIds.push(newId);
+    } else if (cloned.type === "instance" && cloned.instance?.propOverrides) {
+      for (const [k, v] of Object.entries(cloned.instance.propOverrides)) {
+        if (typeof v === "string") {
+          orderedInstanceEntries.push({ nodeId: newId, propKey: k });
+        }
+      }
+    }
+
+    for (const cid of orig.children) {
+      const clonedChildId = cloneNode(cid, newId);
+      if (clonedChildId) cloned.children.push(clonedChildId);
+    }
+    return newId;
+  };
+
+  const rootId = cloneNode(sourceNodeId, parentId);
+  if (!rootId || !newNodes[rootId]) return null;
+
+  if (options?.name) {
+    newNodes[rootId].name = options.name;
+  }
+  if (options?.styleOverrides) {
+    const cleanStyle = sanitizeStyleMap(options.styleOverrides);
+    if (cleanStyle) {
+      newNodes[rootId].styles = { ...newNodes[rootId].styles, ...cleanStyle };
+    }
+  }
+
+  const overrides = options?.textOverrides;
+  if (Array.isArray(overrides) && overrides.length > 0) {
+    let idx = 0;
+    for (const tid of orderedTextNodeIds) {
+      if (idx >= overrides.length) break;
+      const val = overrides[idx++];
+      if (typeof val === "string" && newNodes[tid]?.text) {
+        newNodes[tid].text!.content = val;
+      }
+    }
+    for (const inst of orderedInstanceEntries) {
+      if (idx >= overrides.length) break;
+      const val = overrides[idx++];
+      if (typeof val === "string" && newNodes[inst.nodeId]?.instance) {
+        newNodes[inst.nodeId].instance!.propOverrides[inst.propKey] = val;
+      }
+    }
+  } else if (overrides && typeof overrides === "object") {
+    for (const [oldTextId, newText] of Object.entries(overrides)) {
+      if (typeof newText !== "string") continue;
+      // Match by original node name or original text content
+      for (const cloned of Object.values(newNodes)) {
+        if (
+          cloned.type === "text" &&
+          cloned.text &&
+          (cloned.name.toLowerCase() === oldTextId.toLowerCase() ||
+            cloned.text.content === oldTextId)
+        ) {
+          cloned.text.content = newText;
+          break;
+        }
+      }
+    }
+  }
+
+  return { rootId, nodes: newNodes };
+}
+
+/**
+ * Resolves structural LLM patch ops (`cloneChild` and/or freeform `appendNodes`)
+ * into hydrated `DirectNodePatch.appendChildren` payloads ready for the Zustand store!
+ */
+export function resolveStructuralPatchOps(
+  rawPatches: unknown[],
+  subtreeNodes: Record<string, SceneNode>,
+  tokens: DesignTokens
+): DirectNodePatch[] {
+  const out: DirectNodePatch[] = [];
+
+  for (const item of rawPatches) {
+    if (!item || typeof item !== "object") continue;
+    const raw = item as RawStructuralPatchInput;
+    if (typeof raw.nodeId !== "string" || !subtreeNodes[raw.nodeId]) continue;
+
+    const targetNode = subtreeNodes[raw.nodeId];
+    const patchCopy: DirectNodePatch = { ...raw };
+    const appendRootIds: string[] = [];
+    const appendNodesMap: Record<string, SceneNode> = {};
+    let insertIndex: number | undefined =
+      typeof raw.cloneChild?.insertIndex === "number"
+        ? raw.cloneChild.insertIndex
+        : typeof raw.insertIndex === "number"
+          ? raw.insertIndex
+          : undefined;
+
+    // 1. Token-efficient cloneChild (clones an existing sibling card/tier/item & fills fresh copy)
+    if (raw.cloneChild && typeof raw.cloneChild === "object") {
+      const candidateSourceId =
+        (raw.cloneChild.sourceNodeId && subtreeNodes[raw.cloneChild.sourceNodeId]
+          ? raw.cloneChild.sourceNodeId
+          : null) ??
+        // Fallback: if LLM referenced a container or omitted sourceNodeId, clone its last structured child!
+        [...targetNode.children]
+          .reverse()
+          .find((cid) => {
+            const c = subtreeNodes[cid];
+            return c && (c.type === "stack" || c.type === "grid" || c.type === "instance");
+          }) ??
+        targetNode.children[targetNode.children.length - 1] ??
+        null;
+
+      if (candidateSourceId) {
+        const cloned = cloneSubtreeWithTextOverrides(
+          candidateSourceId,
+          targetNode.id,
+          subtreeNodes,
+          {
+            name: raw.cloneChild.name,
+            textOverrides: raw.cloneChild.textOverrides,
+            styleOverrides: raw.cloneChild.styleOverrides,
+          }
+        );
+        if (cloned) {
+          appendRootIds.push(cloned.rootId);
+          Object.assign(appendNodesMap, cloned.nodes);
+        }
+      }
+    }
+
+    // 2. Freeform appendNodes (hydrates brand-new AiNodeSpec subtrees via hydrateNodeTree)
+    if (Array.isArray(raw.appendNodes) && raw.appendNodes.length > 0) {
+      const prefix = `add_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`;
+      const counter = { n: 0 };
+      for (const spec of raw.appendNodes.slice(0, 6)) {
+        if (!spec || typeof spec !== "object") continue;
+        const hydratedRootId = hydrateNodeTree(
+          spec,
+          targetNode.id,
+          appendNodesMap,
+          prefix,
+          counter,
+          tokens,
+          0
+        );
+        if (hydratedRootId) {
+          appendRootIds.push(hydratedRootId);
+        }
+      }
+    }
+
+    if (appendRootIds.length > 0) {
+      patchCopy.appendChildren = {
+        rootIds: appendRootIds,
+        nodes: appendNodesMap,
+        ...(insertIndex !== undefined ? { insertIndex } : {}),
+      };
+      // If appending into a CSS grid that had fewer columns than the new total child count (up to 4), bump columns automatically
+      if (
+        targetNode.type === "grid" &&
+        targetNode.grid &&
+        !patchCopy.grid?.columns
+      ) {
+        const newTotal = targetNode.children.length + appendRootIds.length;
+        if (newTotal > targetNode.grid.columns && newTotal <= 4) {
+          patchCopy.grid = { ...(patchCopy.grid ?? {}), columns: newTotal };
+        }
+      }
+    }
+
+    const clean = sanitizePatch(patchCopy);
+    if (clean) out.push(clean);
+  }
+
+  return out;
 }
 
 /**
@@ -1336,23 +1570,60 @@ export async function callLocalQwenDirectPatches(params: {
     for (const cid of n.children) addTree(cid, maxDepth - 1);
   };
 
+  const collectOrderedTexts = (rootId: string): string[] => {
+    const texts: string[] = [];
+    const instLabels: string[] = [];
+    const walk = (id: string) => {
+      const n = params.subtreeNodes[id];
+      if (!n) return;
+      if (n.type === "text" && n.text) {
+        texts.push(n.text.content);
+      } else if (n.type === "instance" && n.instance?.propOverrides) {
+        for (const v of Object.values(n.instance.propOverrides)) {
+          if (typeof v === "string") instLabels.push(v);
+        }
+      }
+      for (const cid of n.children) walk(cid);
+    };
+    walk(rootId);
+    return [...texts, ...instLabels];
+  };
+
   const enrichedAnnotations = params.annotations.map((ann) => {
     const tNode = params.subtreeNodes[ann.targetNodeId];
     const similar = tNode
       ? findSimilarTargetsForAnnotation(tNode, ann.instruction, params.subtreeNodes)
       : [];
+    let templateChild: { sourceNodeId: string; name: string; orderedTexts: string[] } | undefined;
     if (tNode) {
-      addTree(tNode.id, 4);
+      addTree(tNode.id, 5);
       if (tNode.parentId && params.subtreeNodes[tNode.parentId]) {
         relevantIds.add(tNode.parentId);
       }
-      for (const s of similar) addTree(s.id, 3);
+      for (const s of similar) addTree(s.id, 4);
+
+      if ((tNode.type === "grid" || tNode.type === "stack") && tNode.children.length > 0) {
+        const lastStructuredChildId = [...tNode.children]
+          .reverse()
+          .find((cid) => {
+            const c = params.subtreeNodes[cid];
+            return c && (c.type === "stack" || c.type === "grid" || c.type === "instance");
+          });
+        if (lastStructuredChildId && params.subtreeNodes[lastStructuredChildId]) {
+          templateChild = {
+            sourceNodeId: lastStructuredChildId,
+            name: params.subtreeNodes[lastStructuredChildId].name,
+            orderedTexts: collectOrderedTexts(lastStructuredChildId),
+          };
+        }
+      }
     }
     const targetState = detectTargetStateScope(ann.instruction) ?? "default";
     return {
       ...ann,
       targetState,
       similarNodeIds: similar.map((n) => n.id),
+      ...(templateChild ? { templateChild } : {}),
     };
   });
 
@@ -1397,7 +1668,10 @@ export async function callLocalQwenDirectPatches(params: {
     "REUSABLE COMPONENT LIBRARY (use `replaceWithInstance` whenever the user asks to swap/replace an element with an existing component!):",
     catalogBlock,
     formatApprovedLibrariesForPrompt(),
-    'Return ONLY a single raw minified JSON object: {"patches":[{"nodeId":"...","sizing":{...},"styles":{...},"stateStyles":{"hover":{...}},"text":{...},"stack":{...},"fx":{...},"shader":{...},"motion":{...},"replaceWithInstance":{...}}],"summaries":{"<annotationId>":"concise 4-8 word summary"}}',
+    'Return ONLY a single raw minified JSON object: {"patches":[{"nodeId":"...","sizing":{...},"styles":{...},"stateStyles":{"hover":{...}},"text":{...},"stack":{...},"grid":{...},"fx":{...},"shader":{...},"motion":{...},"replaceWithInstance":{...},"cloneChild":{"sourceNodeId":"...","name":"...","textOverrides":["..."]},"appendNodes":[{...}]}],"summaries":{"<annotationId>":"concise 4-8 word summary"}}',
+    "- ADDING NEW CONTENT / CARDS / TIERS / ELEMENTS (IMPORTANT!):",
+    '  1. PREFERRED (Token-efficient & 100% style-matched): When adding another card, tier, column, list item, or sibling to a container (`grid`/`stack`) that ALREADY has sibling items, emit `cloneChild: {"sourceNodeId":"<id of an existing sibling card>","name":"<new card name>","textOverrides":["<text 1>","<text 2>",...]}` on the container `nodeId`, supplying fresh realistic data in the exact order of the source card\'s text layers!',
+    '  2. BRAND-NEW ELEMENTS: When adding something that has no existing sibling template (e.g. a new badge, subtitle, CTA button, icon, or section), emit `appendNodes: [{"type":"stack"|"grid"|"text"|"vector"|"instance","name":"...","content":"...","styles":{...},"children":[...]}]` on the container `nodeId` (use `{"type":"instance","componentId":"<id>","props":{...}}` for existing library components!).',
     '- STRICT STATE ISOLATION: When an annotation has `targetState: "hover"` (or `"active"` / `"focus"`), put ALL style changes EXCLUSIVELY inside `stateStyles.hover` (or `stateStyles[targetState]`) and DO NOT emit top-level `styles`!',
     "- BULK / SIMILAR ELEMENT AWARENESS: Whenever the user says 'every card', 'all cards', 'all quotes', or plural language, emit patches for EVERY ID in `similarNodeIds`, not just `targetNodeId`!",
     "- For full-height / stretching inside a horizontal row, patch `sizing: { heightMode: \"fill\" }` on the child AND `stack: { align: \"stretch\" }` on its row parent.",
@@ -1409,50 +1683,72 @@ export async function callLocalQwenDirectPatches(params: {
     nodes: compactNodes,
   });
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), params.timeoutMs ?? 90_000);
-  try {
-    const res = await fetch(endpoint, {
-      method: "POST",
-      headers,
-      body: JSON.stringify({
-        model: params.modelId,
-        messages: [
-          { role: "system", content: systemPrompt },
-          { role: "user", content: userPrompt },
-        ],
-        temperature: 0.25,
-        top_p: 0.9,
-        max_tokens: 1800,
-        stream: false,
-        enable_thinking: false,
-      }),
-      signal: controller.signal,
-    });
-    if (!res.ok) {
-      throw new Error(`HTTP ${res.status}`);
+  const runDirectCall = async (compactRetry = false) => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), params.timeoutMs ?? 90_000);
+    try {
+      const promptToSend = compactRetry
+        ? [
+            `Edit HTML/CSS component "${params.componentName}". Return ONLY minified JSON: {"patches":[{"nodeId":"...","styles":{...},"stateStyles":{"hover":{...}},"text":{...},"stack":{...},"grid":{...},"cloneChild":{"sourceNodeId":"...","name":"...","textOverrides":["..."]},"appendNodes":[{...}]}],"summaries":{"<annId>":"short summary"}}.`,
+            "Use `cloneChild` to add a style-matched sibling card with fresh copy, or `appendNodes` for brand-new elements (`type`: stack|grid|text|vector|instance). For `targetState:\"hover\"`, emit ONLY `stateStyles.hover`.",
+          ].join("\n")
+        : systemPrompt;
+
+      const res = await fetch(endpoint, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          model: params.modelId,
+          messages: [
+            { role: "system", content: promptToSend },
+            { role: "user", content: userPrompt },
+          ],
+          temperature: 0.25,
+          top_p: 0.9,
+          max_tokens: compactRetry ? 1600 : 2400,
+          stream: false,
+          enable_thinking: false,
+        }),
+        signal: controller.signal,
+      });
+      if (!res.ok) {
+        const errText = await res.text().catch(() => "");
+        throw new Error(`HTTP ${res.status}: ${errText.slice(0, 180)}`);
+      }
+      const data = (await res.json()) as {
+        choices?: Array<{ message?: { content?: string } }>;
+      };
+      const raw = data.choices?.[0]?.message?.content ?? "";
+      const parsed = extractJsonFromLlmOutput(raw) as {
+        patches?: unknown[];
+        summaries?: Record<string, string>;
+      };
+      const resolvedPatches = resolveStructuralPatchOps(
+        Array.isArray(parsed?.patches) ? parsed.patches : [],
+        params.subtreeNodes,
+        params.tokens
+      );
+      const validPatches = enforceTargetStateOnPatches(
+        resolvedPatches,
+        params.annotations,
+        params.subtreeNodes
+      );
+      return {
+        patches: validPatches,
+        summaries: parsed?.summaries && typeof parsed.summaries === "object" ? parsed.summaries : {},
+      };
+    } finally {
+      clearTimeout(timer);
     }
-    const data = (await res.json()) as {
-      choices?: Array<{ message?: { content?: string } }>;
-    };
-    const raw = data.choices?.[0]?.message?.content ?? "";
-    const parsed = extractJsonFromLlmOutput(raw) as {
-      patches?: DirectNodePatch[];
-      summaries?: Record<string, string>;
-    };
-    const validPatches = enforceTargetStateOnPatches(
-      (Array.isArray(parsed?.patches) ? parsed.patches : [])
-        .filter((p) => p && typeof p.nodeId === "string" && Boolean(params.subtreeNodes[p.nodeId]))
-        .map(sanitizePatch)
-        .filter((p): p is DirectNodePatch => p !== null),
-      params.annotations,
-      params.subtreeNodes
-    );
-    return {
-      patches: validPatches,
-      summaries: parsed?.summaries && typeof parsed.summaries === "object" ? parsed.summaries : {},
-    };
-  } finally {
-    clearTimeout(timer);
+  };
+
+  try {
+    return await runDirectCall(false);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (/HTTP 500|APC prefill memory budget|context length/i.test(msg)) {
+      return await runDirectCall(true);
+    }
+    throw err;
   }
 }

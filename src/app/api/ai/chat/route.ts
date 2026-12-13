@@ -171,6 +171,55 @@ function detectSingleOptionTarget(
 }
 
 /**
+ * Detects when the user is critiquing or asking to fix/refine ALL options in the
+ * currently active exploration (e.g. "Each of these is only two tiers. You're missing
+ * a third tier in all of them.", "make all of them darker", "add a 3rd column to each")
+ * so we preserve the original subject & update the 3 options IN PLACE instead of
+ * spawning a duplicate stacked exploration strip!
+ */
+function detectAllOptionsRefinement(
+  prompt: string,
+  activeExploration?: ActiveExplorationSummary | null,
+  mode: AIChatMode = "auto"
+): boolean {
+  if (mode === "ask") return false;
+  if (!activeExploration || !activeExploration.prompt || activeExploration.options.length === 0) {
+    return false;
+  }
+  const lower = prompt.trim().toLowerCase();
+
+  // Pure vague rejection ("I don't like any of your options", "these look bad") stays conversational
+  const isVagueRejectionOnly =
+    /\b(?:i\s+don'?t\s+like|don'?t\s+like|dont\s+like|hate\s+(?:these|them|all)|none\s+of\s+(?:these|them)|start\s+over|scrap\s+(?:these|them|all))\b/i.test(
+      lower
+    ) &&
+    !/\b(?:missing|add|make|use|with|change|update|fix|darker|lighter|bolder|simpler|column|tier|card|button|cta|icon|more|less)\b/i.test(
+      lower
+    );
+  if (isVagueRejectionOnly) return false;
+
+  // Don't hijack if user explicitly asks to build a brand-new unrelated component type
+  const origLower = activeExploration.prompt.toLowerCase();
+  const asksForDifferentNewThing =
+    /\b(?:create|build|generate|make\s+me|design)\s+(?:a|an|new)\s+(?:button|toast|navbar|footer|hero|modal|drawer|form|login|signup|sidebar|testimonial|pricing|faq|bento|dashboard|table|chart|badge|input|search)\b/i.test(
+      lower
+    ) &&
+    !origLower.split(/\s+/).some((w) => w.length >= 4 && lower.includes(w));
+  if (asksForDifferentNewThing) return false;
+
+  // Explicit reference to current options / missing items / style tweaks across them
+  return (
+    /\b(?:each\s+of\s+(?:these|them)|all\s+of\s+(?:them|these)|in\s+all\s+of\s+them|every\s+(?:one|option)|all\s+(?:3|three|options)|these\s+(?:options|variations|designs|cards|three)|(?:they(?:'re|\s+are)?|you(?:'re|\s+are)?|all)\s+missing|missing\s+(?:a|the)\s+(?:third|3rd|fourth|4th|second|2nd|extra|another|cta|button|tier|column|card)|only\s+(?:two|2|one|1)\s+(?:tiers?|columns?|cards?|plans?|items?)|add\s+(?:a|the)\s+(?:third|3rd|fourth|4th|extra|another)\s+(?:tier|column|card|plan|item)|(?:make|change|update|fix|remake|redo|rework|regenerate)\s+(?:them|these|all|each)|try\s+again|use\s+our|with\s+our)\b/i.test(
+      lower
+    ) ||
+    (prompt.length < 75 &&
+      /\b(?:darker|lighter|more\s+contrast|less\s+busy|simpler|bolder|cleaner|more\s+minimal|more\s+modern|more\s+colorful|bigger\s+text|tighter)\b/i.test(
+        lower
+      ))
+  );
+}
+
+/**
  * Classifies a chat prompt as conversational Q&A / critique / feedback ("reply")
  * vs. 3-variation visual generation ("variations").
  */
@@ -803,7 +852,13 @@ export async function POST(req: Request) {
       }
     }
 
-    const intent = detectIntent(prompt, mode);
+    const isAllOptionsRefinement = detectAllOptionsRefinement(
+      prompt,
+      body.activeExploration,
+      mode
+    );
+
+    const intent = isAllOptionsRefinement ? "variations" : detectIntent(prompt, mode);
 
     // -------------------------------------------------------------------------
     // Branch 1: Conversational Q&A / Design Critique (NO canvas mutations!)
@@ -933,9 +988,49 @@ export async function POST(req: Request) {
       },
     });
 
+    // When critiquing/refining ALL options of the active exploration, preserve the original
+    // subject prompt + existing option art directions and update the 3 options IN PLACE!
+    const effectivePrompt =
+      isAllOptionsRefinement && body.activeExploration?.prompt
+        ? body.activeExploration.prompt
+        : prompt;
+    const refinementFeedback = isAllOptionsRefinement ? prompt : undefined;
+    const existingOptionsForRefinement =
+      isAllOptionsRefinement && body.activeExploration?.options?.length
+        ? body.activeExploration.options.map((o) => ({
+            label: o.label,
+            subtitle: o.subtitle,
+          }))
+        : undefined;
+
+    const buildVariationsOrUpdateResponse = (
+      hydrated: ReturnType<typeof decorateExploration<ReturnType<typeof hydrateFreeformVariations>>>,
+      customMessage?: string
+    ) => {
+      if (isAllOptionsRefinement && body.activeExploration) {
+        return NextResponse.json({
+          kind: "update-exploration" as const,
+          explorationId: body.activeExploration.id,
+          options: hydrated.exploration.options,
+          nodes: hydrated.nodes,
+          seed: hydrated.exploration.seed,
+          seedCode: hydrated.exploration.seedCode,
+          assistantMessage:
+            customMessage ??
+            `Updated all ${hydrated.exploration.options.length} variations in place for **"${effectivePrompt}"** based on your feedback.`,
+          provider: hydrated.provider,
+        });
+      }
+      return NextResponse.json({
+        kind: "variations" as const,
+        ...hydrated,
+        ...(customMessage ? { assistantMessage: customMessage } : {}),
+      });
+    };
+
     const buildOfflineVariations = (providerLabel = "Local Studio") => {
       const compact = generateOfflineCompactWidgetVariations(
-        prompt,
+        effectivePrompt,
         generationContext,
         decision.workflowMode,
         seedRoll
@@ -944,7 +1039,7 @@ export async function POST(req: Request) {
         return decorateExploration({ ...compact, provider: providerLabel });
       }
       const fallbackSection = generateOfflineSeededSectionVariations(
-        prompt,
+        effectivePrompt,
         generationContext,
         decision.workflowMode,
         seedRoll
@@ -954,7 +1049,7 @@ export async function POST(req: Request) {
 
     if (resolved.kind === "local") {
       const localResult = buildOfflineVariations("Local Studio");
-      return NextResponse.json({ kind: "variations" as const, ...localResult });
+      return buildVariationsOrUpdateResponse(localResult);
     }
 
     const tokenSummary = [
@@ -987,20 +1082,6 @@ export async function POST(req: Request) {
       formatApprovedLibrariesForPrompt(),
     ].join("\n");
 
-    // If user is asking to remake/tweak the active exploration without restating the subject
-    // (e.g. "remake all 3 with our button"), anchor on activeExploration.prompt so all 3 stay on-topic!
-    const isShortFollowUpRefinement =
-      Boolean(body.activeExploration?.prompt) &&
-      prompt.length < 70 &&
-      /\b(?:remake|redo|try again|all\s+3|all\s+three|use\s+our|with\s+our|darker|lighter|more\s+contrast|simpler|bolder)\b/i.test(
-        prompt
-      ) &&
-      !prompt.toLowerCase().includes(body.activeExploration!.prompt.toLowerCase().slice(0, 12));
-
-    const effectivePrompt = isShortFollowUpRefinement
-      ? `${body.activeExploration!.prompt} — Refinement: ${prompt}`
-      : prompt;
-
     try {
       if (resolved.kind === "local-qwen") {
         const turn = await callLocalQwenFreeformTurn({
@@ -1009,8 +1090,10 @@ export async function POST(req: Request) {
           apiKey: resolved.apiKey,
           systemPrompt,
           userPrompt: effectivePrompt,
+          refinementFeedback,
+          existingOptions: existingOptionsForRefinement,
           history: recentHistory,
-          forceBuild: mode === "create",
+          forceBuild: mode === "create" || isAllOptionsRefinement,
           seedRoll,
         });
 
@@ -1026,14 +1109,14 @@ export async function POST(req: Request) {
           hydrateFreeformVariations(
             turn.variations,
             turn.summary,
-            prompt,
+            effectivePrompt,
             generationContext,
             resolved.label,
             decision.workflowMode,
             seedRoll
           )
         );
-        return NextResponse.json({ kind: "variations" as const, ...hydrated });
+        return buildVariationsOrUpdateResponse(hydrated);
       }
 
       // Cloud providers (Anthropic / Google / OpenAI) use the same seeded freeform tree contract
@@ -1050,11 +1133,16 @@ export async function POST(req: Request) {
         formatCreativeSeedDirective(seedRoll),
         "",
         "Return ONLY raw JSON (no markdown fences):",
-        mode === "create"
+        mode === "create" || isAllOptionsRefinement
           ? '{"kind":"variations","summary":"...","variations":[{"label":"...","subtitle":"...","rationale":"...","tree":{...}}, ...3 total]}'
           : 'Either {"kind":"reply","message":"..."} for feedback/questions, OR {"kind":"variations","summary":"...","variations":[...3 genuinely distinct recursive Auto-Layout trees following Variation A, B, C above...]} for design requests.',
+        "COMPLETE GRIDS: If the prompt asks for N tiers/cards/columns (e.g. 3-tier pricing), EVERY SINGLE ONE of the N items MUST be completely emitted inside the grid (a columns:3 grid MUST have 3 full child cards, never 2!).",
         'Match the exact scale requested: a button -> 3 standalone buttons (width: "hug"); an input -> 3 standalone inputs; a toast/badge -> 3 compact widgets; sections -> width: "fill".',
       ].join("\n");
+
+      const cloudUserPrompt = isAllOptionsRefinement
+        ? `Original request: "${effectivePrompt}". Update all 3 variations (${existingOptionsForRefinement?.map((o) => o.label).join(", ") ?? "A, B, C"}) to fix this feedback completely: "${prompt}".`
+        : prompt;
 
       const { text } = await generateText({
         model,
@@ -1066,14 +1154,15 @@ export async function POST(req: Request) {
             role: m.role,
             content: m.content,
           })),
-          { role: "user", content: prompt },
+          { role: "user", content: cloudUserPrompt },
         ],
       });
 
       const parsed = extractJsonFromLlmOutput(text) as Record<string, unknown>;
       if (
-        parsed?.kind === "reply" ||
-        (typeof parsed?.message === "string" && !Array.isArray(parsed?.variations))
+        !isAllOptionsRefinement &&
+        (parsed?.kind === "reply" ||
+          (typeof parsed?.message === "string" && !Array.isArray(parsed?.variations)))
       ) {
         return NextResponse.json({
           kind: "reply" as const,
@@ -1093,14 +1182,14 @@ export async function POST(req: Request) {
         hydrateFreeformVariations(
           rawVars,
           String(parsed.summary ?? "Designed 3 distinct variations tailored to your prompt."),
-          prompt,
+          effectivePrompt,
           generationContext,
           resolved.label,
           decision.workflowMode,
           seedRoll
         )
       );
-      return NextResponse.json({ kind: "variations" as const, ...hydrated });
+      return buildVariationsOrUpdateResponse(hydrated);
     } catch (llmError) {
       console.warn(
         `[Studio AI] Provider ${resolved.label} failed, falling back to Local Studio Engine:`,
@@ -1126,13 +1215,10 @@ export async function POST(req: Request) {
             : `Local MLX Qwen returned an unexpected format (${errMsg.slice(0, 90)}) — showing Local Studio fallback.`
         : null;
 
-      return NextResponse.json({
-        kind: "variations" as const,
-        ...fallback,
-        assistantMessage: hint
-          ? `${fallback.assistantMessage}\n\n*(${hint})*`
-          : fallback.assistantMessage,
-      });
+      const fallbackMsg = hint
+        ? `${fallback.assistantMessage}\n\n*(${hint})*`
+        : fallback.assistantMessage;
+      return buildVariationsOrUpdateResponse(fallback, fallbackMsg);
     }
   } catch (err) {
     console.error("[Studio AI] Unexpected error:", err);

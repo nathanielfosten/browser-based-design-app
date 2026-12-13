@@ -5,6 +5,7 @@ import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { createOpenAI } from "@ai-sdk/openai";
 import type {
   AIProviderSettings,
+  ComponentDefinition,
   DesignTokens,
   DirectNodePatch,
   SceneNode,
@@ -36,6 +37,7 @@ interface EditComponentRequest {
   annotations?: AnnotationEditItem[];
   tokens?: DesignTokens;
   componentCatalog?: ComponentCatalogEntry[];
+  components?: Record<string, ComponentDefinition>;
   aiSettings?: Partial<AIProviderSettings>;
 }
 
@@ -48,6 +50,7 @@ export async function POST(req: Request) {
     const annotations = Array.isArray(body.annotations) ? body.annotations : [];
     const tokens = body.tokens ?? createDefaultTokens();
     const componentCatalog = Array.isArray(body.componentCatalog) ? body.componentCatalog : [];
+    const components = body.components ?? undefined;
 
     if (annotations.length === 0) {
       return NextResponse.json({ error: "No annotations provided" }, { status: 400 });
@@ -64,7 +67,8 @@ export async function POST(req: Request) {
         subtreeNodes,
         tokens,
         componentCatalog,
-        componentId
+        componentId,
+        components
       );
       if (det && det.patches.length > 0) {
         allPatches.push(...det.patches);
@@ -135,7 +139,8 @@ export async function POST(req: Request) {
             resolveStructuralPatchOps(
               Array.isArray(parsed?.patches) ? parsed.patches : [],
               subtreeNodes,
-              tokens
+              tokens,
+              components
             ),
             remainingForLlm,
             subtreeNodes
@@ -178,6 +183,7 @@ export async function POST(req: Request) {
           annotations: remainingForLlm,
           tokens,
           componentCatalog,
+          components,
         });
 
         allPatches.push(...llmRes.patches);

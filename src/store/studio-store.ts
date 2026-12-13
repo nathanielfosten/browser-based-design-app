@@ -1651,6 +1651,46 @@ export const useStudioStore = create<StudioState>()(
         const page =
           state.doc.pages.find((p) => p.id === state.activePageId) ?? state.doc.pages[0];
         let resolvedParent = parentId;
+        let targetLabel = page?.name ?? "Page";
+
+        // When editing a master component, insert into the selected container inside THAT component!
+        if (
+          !resolvedParent &&
+          state.activeSpace === "edit-component" &&
+          state.activeComponentId &&
+          state.doc.components[state.activeComponentId]
+        ) {
+          if (state.activeComponentId === componentId) {
+            get().showToast(`Cannot nest "${comp.name}" inside itself`);
+            return null;
+          }
+          const activeComp = state.doc.components[state.activeComponentId];
+          const activeCompRoot = getComponentVariantRootId(
+            activeComp,
+            activeComp.defaultVariant
+          );
+          if (activeCompRoot) {
+            const selected = state.selectedNodeIds[0];
+            const selNode =
+              selected && isNodeInSubtree(state.doc.nodes, selected, activeCompRoot)
+                ? state.doc.nodes[selected]
+                : null;
+            if (selNode && (selNode.type === "stack" || selNode.type === "grid")) {
+              resolvedParent = selNode.id;
+              targetLabel = selNode.name;
+            } else if (
+              selNode?.parentId &&
+              isNodeInSubtree(state.doc.nodes, selNode.parentId, activeCompRoot)
+            ) {
+              resolvedParent = selNode.parentId;
+              targetLabel = state.doc.nodes[selNode.parentId]?.name ?? activeComp.name;
+            } else {
+              resolvedParent = activeCompRoot;
+              targetLabel = activeComp.name;
+            }
+          }
+        }
+
         if (!resolvedParent && page) {
           const selected = state.selectedNodeIds[0];
           const selNode =
@@ -1685,7 +1725,7 @@ export const useStudioStore = create<StudioState>()(
             slotChildren: {},
           },
         });
-        get().showToast(`Added ${comp.name} to ${page?.name ?? "Page"}`);
+        get().showToast(`Added ${comp.name} to ${targetLabel}`);
         return id;
       },
 

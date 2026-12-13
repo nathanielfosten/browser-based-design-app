@@ -63,6 +63,7 @@ export function LayersTree() {
   const setSelectedNodeIds = useStudioStore((s) => s.setSelectedNodeIds);
   const toggleSelectNodeId = useStudioStore((s) => s.toggleSelectNodeId);
   const updateNode = useStudioStore((s) => s.updateNode);
+  const deleteSelected = useStudioStore((s) => s.deleteSelected);
   const moveNodeInFlow = useStudioStore((s) => s.moveNodeInFlow);
   const instantiateComponent = useStudioStore((s) => s.instantiateComponent);
 
@@ -267,25 +268,39 @@ export function LayersTree() {
             </span>
           )}
 
-          {/* Visibility toggle */}
+          {/* Visibility toggle & quick delete */}
           {!isRoot && (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                updateNode(node.id, { hidden: !node.hidden });
-              }}
-              title={node.hidden ? "Show Layer" : "Hide Layer"}
-              className={`p-0.5 rounded text-[#9CA3AF] hover:text-[#111827] transition-opacity cursor-pointer ${
-                node.hidden ? "opacity-100" : "opacity-0 group-hover:opacity-100"
-              }`}
-            >
-              {node.hidden ? (
-                <EyeOff className="w-3 h-3" />
-              ) : (
-                <Eye className="w-3 h-3" />
-              )}
-            </button>
+            <div className="flex items-center gap-0.5 shrink-0">
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  updateNode(node.id, { hidden: !node.hidden });
+                }}
+                title={node.hidden ? "Show Layer" : "Hide Layer"}
+                className={`p-0.5 rounded text-[#9CA3AF] hover:text-[#111827] transition-opacity cursor-pointer ${
+                  node.hidden ? "opacity-100" : "opacity-0 group-hover:opacity-100"
+                }`}
+              >
+                {node.hidden ? (
+                  <EyeOff className="w-3 h-3" />
+                ) : (
+                  <Eye className="w-3 h-3" />
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setSelectedNodeIds([node.id]);
+                  deleteSelected();
+                }}
+                title="Delete Layer"
+                className="p-0.5 rounded text-[#9CA3AF] hover:text-rose-600 opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
+              >
+                <Trash2 className="w-3 h-3" />
+              </button>
+            </div>
           )}
         </div>
 
@@ -408,12 +423,19 @@ export function LayersTree() {
         <span className="text-[10px] font-semibold uppercase tracking-wider text-[#4B5563] truncate">
           {treeHeaderLabel}
         </span>
-        {activeSpace === "pages" && Object.keys(doc.components).length > 0 ? (
+        {(activeSpace === "pages" || activeSpace === "edit-component") &&
+        Object.values(doc.components).some(
+          (c) => activeSpace !== "edit-component" || c.id !== activeComponentId
+        ) ? (
           <button
             type="button"
             onClick={() => setInsertCompOpen((v) => !v)}
             className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border border-purple-200 bg-purple-50 text-[9.5px] font-semibold text-purple-700 hover:bg-purple-100 transition-colors cursor-pointer shrink-0"
-            title="Insert a reusable component instance onto this page"
+            title={
+              activeSpace === "edit-component"
+                ? "Insert a reusable component inside the selected container"
+                : "Insert a reusable component instance onto this page"
+            }
           >
             <Plus className="w-2.5 h-2.5" />
             <span>Insert Component</span>
@@ -423,11 +445,13 @@ export function LayersTree() {
         )}
       </div>
 
-      {insertCompOpen && activeSpace === "pages" && (
+      {insertCompOpen && (activeSpace === "pages" || activeSpace === "edit-component") && (
         <div className="px-2.5 py-2 border-b border-purple-200/70 bg-purple-50/40 space-y-1">
           <div className="flex items-center justify-between">
             <span className="text-[9.5px] font-semibold uppercase tracking-wider text-purple-700">
-              Insert from Components Library
+              {activeSpace === "edit-component"
+                ? "Insert into Selected Layer"
+                : "Insert from Components Library"}
             </span>
             <button
               type="button"
@@ -438,20 +462,22 @@ export function LayersTree() {
             </button>
           </div>
           <div className="flex flex-wrap gap-1 pt-0.5">
-            {Object.values(doc.components).map((comp) => (
-              <button
-                key={comp.id}
-                type="button"
-                onClick={() => {
-                  instantiateComponent(comp.id);
-                  setInsertCompOpen(false);
-                }}
-                className="inline-flex items-center gap-1 rounded-md border border-purple-200 bg-white px-2 py-1 text-[10.5px] font-medium text-slate-800 hover:border-purple-400 hover:bg-purple-50 hover:text-purple-800 transition-colors cursor-pointer"
-              >
-                <Diamond className="w-2.5 h-2.5 text-purple-600" />
-                <span>{comp.name}</span>
-              </button>
-            ))}
+            {Object.values(doc.components)
+              .filter((c) => activeSpace !== "edit-component" || c.id !== activeComponentId)
+              .map((comp) => (
+                <button
+                  key={comp.id}
+                  type="button"
+                  onClick={() => {
+                    instantiateComponent(comp.id);
+                    setInsertCompOpen(false);
+                  }}
+                  className="inline-flex items-center gap-1 rounded-md border border-purple-200 bg-white px-2 py-1 text-[10.5px] font-medium text-slate-800 hover:border-purple-400 hover:bg-purple-50 hover:text-purple-800 transition-colors cursor-pointer"
+                >
+                  <Diamond className="w-2.5 h-2.5 text-purple-600" />
+                  <span>{comp.name}</span>
+                </button>
+              ))}
           </div>
         </div>
       )}

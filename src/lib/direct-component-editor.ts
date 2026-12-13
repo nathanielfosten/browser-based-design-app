@@ -1,4 +1,5 @@
 import type {
+  ComponentDefinition,
   DesignTokens,
   DirectNodePatch,
   SceneNode,
@@ -402,7 +403,8 @@ export function parseDeterministicDirectPatches(
   subtreeNodes: Record<string, SceneNode>,
   tokens: DesignTokens,
   componentCatalog?: ComponentCatalogEntry[],
-  activeComponentId?: string | null
+  activeComponentId?: string | null,
+  components?: Record<string, ComponentDefinition>
 ): { patches: DirectNodePatch[]; summary: string } | null {
   const rootTarget = subtreeNodes[annotation.targetNodeId];
   if (!rootTarget) return null;
@@ -419,7 +421,8 @@ export function parseDeterministicDirectPatches(
       subtreeNodes,
       tokens,
       componentCatalog,
-      activeComponentId
+      activeComponentId,
+      components
     );
   }
 
@@ -431,7 +434,8 @@ export function parseDeterministicDirectPatches(
       subtreeNodes,
       tokens,
       componentCatalog,
-      activeComponentId
+      activeComponentId,
+      components
     );
     if (res && res.patches.length > 0) {
       mergedPatches.push(...res.patches);
@@ -451,7 +455,8 @@ function parseSingleNodeDeterministicPatch(
   subtreeNodes: Record<string, SceneNode>,
   tokens: DesignTokens,
   componentCatalog?: ComponentCatalogEntry[],
-  activeComponentId?: string | null
+  activeComponentId?: string | null,
+  components?: Record<string, ComponentDefinition>
 ): { patches: DirectNodePatch[]; summary: string } | null {
   const node = subtreeNodes[annotation.targetNodeId];
   if (!node) return null;
@@ -517,6 +522,143 @@ function parseSingleNodeDeterministicPatch(
             ? ` ("${String(propOverrides[firstTextProp.key])}")`
             : ""
         }`,
+      };
+    }
+  }
+
+  // 0b. Instant 0-Token "Add a button / Add our <component>" Fast-Path!
+  // Avoids LLM roundtrips and prevents empty ghost stacks when inserting buttons or library components.
+  const wantsAddButtonOrComponent =
+    /\b(?:add|insert|put|append|place)\b/i.test(lower) &&
+    /\b(?:button|btn|cta|component)\b/i.test(lower) &&
+    !/\b(?:tier|card|column|section|pricing|testimonial|row\s+of|grid\s+of)\b/i.test(lower);
+
+  if (wantsAddButtonOrComponent) {
+    const containerNode =
+      node.type === "stack" || node.type === "grid"
+        ? node
+        : node.parentId && subtreeNodes[node.parentId]
+          ? subtreeNodes[node.parentId]
+          : null;
+
+    if (containerNode) {
+      const quotedLabel =
+        raw.match(/(?:saying|labeled|label|text|reading|called|with\s+text)\s+["“']([^"”']+)["”']/i)?.[1] ??
+        raw.match(/["“']([^"”']+)["”']/)?.[1];
+      const matchedComp =
+        componentCatalog && componentCatalog.length > 0
+          ? findMatchingCatalogComponent(raw, componentCatalog, activeComponentId)
+          : null;
+
+      const stamp = `btn_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+
+      // Prefer a live nested instance of the user's reusable Button component if one exists!
+      if (matchedComp && (!components || components[matchedComp.id])) {
+        const firstTextProp = matchedComp.props.find((p) => p.type === "text");
+        const propOverrides: Record<string, string | boolean> = {};
+        if (firstTextProp && quotedLabel?.trim()) {
+          propOverrides[firstTextProp.key] = quotedLabel.trim();
+        }
+        const instId = `${stamp}_inst`;
+        const instNode: SceneNode = {
+          id: instId,
+          name: matchedComp.name,
+          type: "instance",
+          parentId: containerNode.id,
+          children: [],
+          sizing: { widthMode: "hug", heightMode: "hug" },
+          positioning: { mode: "flow" },
+          styles: {},
+          instance: {
+            componentId: matchedComp.id,
+            variantSelection: { ...matchedComp.defaultVariant },
+            propOverrides,
+            nodeOverrides: {},
+            slotChildren: {},
+          },
+        };
+        return {
+          patches: [
+            {
+              nodeId: containerNode.id,
+              appendChildren: {
+                rootIds: [instId],
+                nodes: { [instId]: instNode },
+              },
+            },
+          ],
+          summary: `Added live "${matchedComp.name}" instance inside ${containerNode.name}${
+            quotedLabel ? ` ("${quotedLabel}")` : ""
+          }`,
+        };
+      }
+
+      // Otherwise append a crisp, token-bound Auto Layout button (never a 0x0 empty stack!)
+      const labelText = quotedLabel?.trim() || "Get Started";
+      const btnId = `${stamp}_root`;
+      const txtId = `${stamp}_label`;
+      const btnNode: SceneNode = {
+        id: btnId,
+        name: `${labelText} Button`,
+        type: "stack",
+        parentId: containerNode.id,
+        children: [txtId],
+        sizing: { widthMode: "hug", heightMode: "hug" },
+        positioning: { mode: "flow" },
+        stack: {
+          direction: "row",
+          gap: "8px",
+          paddingTop: "10px",
+          paddingRight: "18px",
+          paddingBottom: "10px",
+          paddingLeft: "18px",
+          align: "center",
+          justify: "center",
+          wrap: false,
+        },
+        styles: {
+          background: "var(--color-accent)",
+          borderRadius: "var(--radius-sm)",
+          cursor: "pointer",
+          transition: "all 160ms ease",
+        },
+        stateStyles: {
+          hover: {
+            opacity: 0.92,
+            boxShadow: "var(--shadow-sm)",
+          },
+        },
+      };
+      const txtNode: SceneNode = {
+        id: txtId,
+        name: "Button Label",
+        type: "text",
+        parentId: btnId,
+        children: [],
+        sizing: { widthMode: "hug", heightMode: "hug" },
+        positioning: { mode: "flow" },
+        styles: { color: "#FFFFFF" },
+        text: {
+          content: labelText,
+          style: {
+            fontFamily: tokens.typography[0]?.fontFamily || "Inter",
+            fontSize: 13,
+            fontWeight: 600,
+            lineHeight: 1.2,
+          },
+        },
+      };
+      return {
+        patches: [
+          {
+            nodeId: containerNode.id,
+            appendChildren: {
+              rootIds: [btnId],
+              nodes: { [btnId]: btnNode, [txtId]: txtNode },
+            },
+          },
+        ],
+        summary: `Added "${labelText}" button inside ${containerNode.name}`,
       };
     }
   }
@@ -1430,7 +1572,8 @@ function cloneSubtreeWithTextOverrides(
 export function resolveStructuralPatchOps(
   rawPatches: unknown[],
   subtreeNodes: Record<string, SceneNode>,
-  tokens: DesignTokens
+  tokens: DesignTokens,
+  components?: Record<string, ComponentDefinition>
 ): DirectNodePatch[] {
   const out: DirectNodePatch[] = [];
 
@@ -1484,7 +1627,7 @@ export function resolveStructuralPatchOps(
       }
     }
 
-    // 2. Freeform appendNodes (hydrates brand-new AiNodeSpec subtrees via hydrateNodeTree)
+    // 2. Freeform appendNodes (hydrates brand-new AiNodeSpec subtrees via hydrateNodeTree WITH live components!)
     if (Array.isArray(raw.appendNodes) && raw.appendNodes.length > 0) {
       const prefix = `add_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`;
       const counter = { n: 0 };
@@ -1497,9 +1640,55 @@ export function resolveStructuralPatchOps(
           prefix,
           counter,
           tokens,
-          0
+          0,
+          components
         );
         if (hydratedRootId) {
+          // Defensive guard: never allow an empty 0x0 invisible stack named "Button" / "CTA"!
+          const hRoot = appendNodesMap[hydratedRootId];
+          if (
+            hRoot &&
+            hRoot.type === "stack" &&
+            hRoot.children.length === 0 &&
+            /\b(?:button|btn|cta)\b/i.test(hRoot.name)
+          ) {
+            const labelId = `${prefix}_lbl_${counter.n++}`;
+            const labelContent =
+              hRoot.name.replace(/\b(?:button|btn|cta)\b/gi, "").trim() || "Get Started";
+            hRoot.sizing = { widthMode: "hug", heightMode: "hug" };
+            hRoot.stack = {
+              direction: "row",
+              gap: "8px",
+              paddingTop: "10px",
+              paddingRight: "18px",
+              paddingBottom: "10px",
+              paddingLeft: "18px",
+              align: "center",
+              justify: "center",
+              wrap: false,
+            };
+            hRoot.styles = {
+              background: "var(--color-accent)",
+              borderRadius: "var(--radius-sm)",
+              cursor: "pointer",
+              ...hRoot.styles,
+            };
+            hRoot.children = [labelId];
+            appendNodesMap[labelId] = {
+              id: labelId,
+              name: "Label",
+              type: "text",
+              parentId: hydratedRootId,
+              children: [],
+              sizing: { widthMode: "hug", heightMode: "hug" },
+              positioning: { mode: "flow" },
+              styles: { color: "#FFFFFF" },
+              text: {
+                content: labelContent,
+                style: { fontFamily: "Inter", fontSize: 13, fontWeight: 600, lineHeight: 1.2 },
+              },
+            };
+          }
           appendRootIds.push(hydratedRootId);
         }
       }
@@ -1545,6 +1734,7 @@ export async function callLocalQwenDirectPatches(params: {
   annotations: AnnotationEditItem[];
   tokens: DesignTokens;
   componentCatalog?: ComponentCatalogEntry[];
+  components?: Record<string, ComponentDefinition>;
   timeoutMs?: number;
 }): Promise<{ patches: DirectNodePatch[]; summaries: Record<string, string> }> {
   const baseUrl = params.baseUrl.replace(/\/+$/, "");
@@ -1726,7 +1916,8 @@ export async function callLocalQwenDirectPatches(params: {
       const resolvedPatches = resolveStructuralPatchOps(
         Array.isArray(parsed?.patches) ? parsed.patches : [],
         params.subtreeNodes,
-        params.tokens
+        params.tokens,
+        params.components
       );
       const validPatches = enforceTargetStateOnPatches(
         resolvedPatches,

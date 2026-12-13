@@ -197,6 +197,11 @@ function MasterNodeView({
   previewTypographyTokenId,
   depth = 0,
 }: MasterNodeViewProps) {
+  const [isEditingText, setIsEditingText] = useState(false);
+  const updateNodeText = useStudioStore((s) => s.updateNodeText);
+  const activeTool = useStudioStore((s) => s.activeTool);
+  const motionReplayKey = useStudioStore((s) => s.motionReplayKey);
+
   const node = doc.nodes[nodeId];
   if (!node || node.hidden || depth > 14) return null;
 
@@ -369,14 +374,57 @@ function MasterNodeView({
     );
   }
 
-  // Text node
+  // Text node (double-click to edit text inline in Select mode!)
   if (node.type === "text" && node.text) {
     return (
       <div
         data-master-node-id={node.id}
         data-state-source={node.id}
-        onClick={handleClick}
-        style={{ ...reactStyle, ...selectionStyle }}
+        onClick={(e) => {
+          if (isEditingText) {
+            e.stopPropagation();
+            return;
+          }
+          handleClick(e);
+        }}
+        onDoubleClick={(e) => {
+          if (activeTool === "comment") return;
+          e.stopPropagation();
+          setIsEditingText(true);
+        }}
+        contentEditable={isEditingText}
+        suppressContentEditableWarning
+        onBlur={(e) => {
+          if (!isEditingText) return;
+          const next = e.currentTarget.textContent ?? "";
+          if (next !== node.text?.content) {
+            updateNodeText(node.id, { content: next });
+          }
+          setIsEditingText(false);
+        }}
+        onKeyDown={(e) => {
+          if (!isEditingText) return;
+          if (e.key === "Escape") {
+            e.preventDefault();
+            e.currentTarget.textContent = node.text?.content ?? "";
+            setIsEditingText(false);
+          } else if (e.key === "Enter" && !e.shiftKey) {
+            e.preventDefault();
+            (e.currentTarget as HTMLElement).blur();
+          }
+        }}
+        style={{
+          ...reactStyle,
+          ...selectionStyle,
+          ...(isEditingText
+            ? {
+                outline: "2px solid #4F46E5",
+                outlineOffset: "2px",
+                cursor: "text",
+                userSelect: "text",
+              }
+            : {}),
+        }}
       >
         {node.text.content}
       </div>
@@ -391,7 +439,6 @@ function MasterNodeView({
         ? "grid"
         : null;
 
-  const motionReplayKey = useStudioStore((s) => s.motionReplayKey);
   const motionProps = resolveMotionProps(node.motion);
   const containerStyle: React.CSSProperties = {
     ...reactStyle,
@@ -938,6 +985,7 @@ export function ComponentsSpace() {
   const [targetAxisName, setTargetAxisName] = useState<string>("");
   const [isRenamingComp, setIsRenamingComp] = useState(false);
   const [renameCompDraft, setRenameCompDraft] = useState("");
+  const [insertMenuOpen, setInsertMenuOpen] = useState(false);
 
   const composerTextareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -1077,6 +1125,7 @@ export function ComponentsSpace() {
               latestState.doc.components,
               latestState.doc.nodes
             ),
+            components: latestState.doc.components,
             aiSettings: latestState.aiSettings,
           }),
         });
@@ -1568,6 +1617,141 @@ export function ComponentsSpace() {
                       </button>
                     );
                   })}
+                </div>
+
+                {/* + Insert Element / Reusable Component into Selected Container */}
+                <div className="relative">
+                  <button
+                    type="button"
+                    onClick={() => setInsertMenuOpen((v) => !v)}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-900/12 bg-white px-3 py-1.5 text-[11px] font-semibold text-slate-700 transition-colors hover:border-purple-300 hover:bg-purple-50 hover:text-purple-800"
+                    title="Insert a Button, Text, Stack, or Reusable Component into the selected layer"
+                  >
+                    <Plus className="h-3.5 w-3.5 text-purple-600" />
+                    Insert
+                  </button>
+                  {insertMenuOpen && (
+                    <div
+                      className="absolute right-0 top-full z-40 mt-1.5 w-56 rounded-xl border border-slate-900/12 bg-white p-2 shadow-xl"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <div className="px-2 py-1 text-[9.5px] font-semibold uppercase tracking-wider text-slate-400">
+                        Insert Element
+                      </div>
+                      <div className="grid grid-cols-3 gap-1 px-1 pb-2">
+                        {(
+                          [
+                            { label: "Button", kind: "button" },
+                            { label: "Text", kind: "text" },
+                            { label: "Stack", kind: "stack" },
+                          ] as const
+                        ).map((item) => (
+                          <button
+                            key={item.kind}
+                            type="button"
+                            onClick={() => {
+                              const compRoot = getComponentVariantRootId(
+                                activeComponent,
+                                activeComponent.defaultVariant
+                              );
+                              const sel = selectedNodeIds[0]
+                                ? doc.nodes[selectedNodeIds[0]]
+                                : null;
+                              const parentId =
+                                sel && (sel.type === "stack" || sel.type === "grid")
+                                  ? sel.id
+                                  : sel?.parentId ?? compRoot;
+                              if (parentId) {
+                                if (item.kind === "button") {
+                                  const btnId = addNode(parentId, {
+                                    name: "Button",
+                                    type: "stack",
+                                    sizing: { widthMode: "hug", heightMode: "hug" },
+                                    positioning: { mode: "flow" },
+                                    stack: {
+                                      direction: "row",
+                                      gap: "8px",
+                                      paddingTop: "10px",
+                                      paddingRight: "18px",
+                                      paddingBottom: "10px",
+                                      paddingLeft: "18px",
+                                      align: "center",
+                                      justify: "center",
+                                      wrap: false,
+                                    },
+                                    styles: {
+                                      background: "var(--color-accent)",
+                                      borderRadius: "var(--radius-sm)",
+                                      cursor: "pointer",
+                                    },
+                                    stateStyles: {
+                                      hover: { opacity: 0.92, boxShadow: "var(--shadow-sm)" },
+                                    },
+                                  });
+                                  if (btnId) {
+                                    addNode(btnId, {
+                                      name: "Label",
+                                      type: "text",
+                                      sizing: { widthMode: "hug", heightMode: "hug" },
+                                      positioning: { mode: "flow" },
+                                      styles: { color: "#FFFFFF" },
+                                      text: {
+                                        content: "Get Started",
+                                        style: {
+                                          fontFamily:
+                                            doc.tokens.typography[0]?.fontFamily || "Inter",
+                                          fontSize: 13,
+                                          fontWeight: 600,
+                                        },
+                                      },
+                                    });
+                                    setSelectedNodeIds([btnId]);
+                                    showToast("Inserted Button into selected layer");
+                                  }
+                                } else {
+                                  const spec = createEditToolNodeSpec(item.kind);
+                                  if (spec) {
+                                    const newId = addNode(parentId, spec);
+                                    if (newId) setSelectedNodeIds([newId]);
+                                    showToast(`Inserted ${spec.name}`);
+                                  }
+                                }
+                              }
+                              setInsertMenuOpen(false);
+                            }}
+                            className="cursor-pointer rounded-md border border-slate-900/10 bg-[#F7F8FA] px-2 py-1.5 text-[10.5px] font-medium text-slate-700 hover:border-purple-300 hover:bg-purple-50 hover:text-purple-800"
+                          >
+                            + {item.label}
+                          </button>
+                        ))}
+                      </div>
+                      {componentList.filter((c) => c.id !== activeComponent.id).length > 0 && (
+                        <>
+                          <div className="border-t border-slate-900/8 px-2 pt-2 pb-1 text-[9.5px] font-semibold uppercase tracking-wider text-purple-600">
+                            Reusable Components
+                          </div>
+                          <div className="max-h-44 space-y-0.5 overflow-y-auto px-1">
+                            {componentList
+                              .filter((c) => c.id !== activeComponent.id)
+                              .map((comp) => (
+                                <button
+                                  key={comp.id}
+                                  type="button"
+                                  onClick={() => {
+                                    instantiateComponent(comp.id);
+                                    setInsertMenuOpen(false);
+                                  }}
+                                  className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-[11px] font-medium text-slate-700 hover:bg-purple-50 hover:text-purple-900"
+                                >
+                                  <Component className="h-3 w-3 shrink-0 text-purple-600" />
+                                  <span className="truncate">{comp.name}</span>
+                                </button>
+                              ))}
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  )}
                 </div>
 
                 {/* + Add Variant */}
